@@ -111,10 +111,31 @@ function rmGitDirs(dir) {
   for (const p of found) rmSync(p, { recursive: true, force: true });
 }
 
+/** The official GNU mirror of a GMP or MPFR release file (gmplib.org often refuses automated downloads). */
+export function gnuMirror(url) {
+  const name = basename(new URL(url).pathname);
+  const m = name.match(/^(gmp|mpfr)-[\d.]+\.tar\.\w+$/);
+  return m ? `https://ftp.gnu.org/gnu/${m[1]}/${name}` : null;
+}
+
+/** Downloads with retries; falls back to the GNU mirror for GMP and MPFR. Returns the URL used. */
 async function download(url, file) {
-  const res = await fetch(url, { redirect: "follow" });
-  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
-  await pipeline(Readable.fromWeb(res.body), createWriteStream(file));
+  let last;
+  for (const u of [url, gnuMirror(url)].filter(Boolean)) {
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const res = await fetch(u, { redirect: "follow", headers: { "user-agent": "curl/8" } });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        await pipeline(Readable.fromWeb(res.body), createWriteStream(file));
+        return u;
+      } catch (e) {
+        last = `${u}: ${e.cause?.message ?? e.message}`;
+        console.log(`  download failed (${attempt}/3): ${last}`);
+        await new Promise((r) => setTimeout(r, 3000 * attempt));
+      }
+    }
+  }
+  throw new Error(last);
 }
 
 async function main([wasmDir, packageDir, outDir]) {
@@ -140,8 +161,8 @@ async function main([wasmDir, packageDir, outDir]) {
     } else {
       mkdirSync(dir, { recursive: true });
       const file = join(dir, decodeURIComponent(basename(new URL(t.url).pathname)));
-      await download(t.url, file);
-      report.push(`- ${t.name}: ${t.url} (the file itself)`);
+      const used = await download(t.url, file);
+      report.push(`- ${t.name}: ${t.url} (the file itself${used === t.url ? "" : `, from the mirror ${used}`})`);
     }
     console.log(report[report.length - 1]);
   }
