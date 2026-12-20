@@ -17,7 +17,7 @@
   },
   "dependencies": {
     "fflate": "^0.8.4",
-    "@anthropic-ai/sdk": "^1.18.0"
+    "@anthropic-ai/sdk": "^1.22.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

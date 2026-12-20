@@ -22,6 +22,6 @@
     "openscad-wasm-prebuilt": "1.2.0",
     "vitest": "^5.1.2",
     "fflate": "^0.8.4",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.16"
   }
 }

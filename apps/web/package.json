@@ -23,7 +23,7 @@
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "clipper-lib": "^6.4.2",
-    "i18next": "^27.2.11",
+    "i18next": "^27.2.13",
     "openscad-wasm-prebuilt": "1.2.0",
     "qrcode-generator": "^1.5.2",
     "react": "^19.3.1",
@@ -33,13 +33,13 @@
   },
   "devDependencies": {
     "@types/clipper-lib": "^6.4.0",
-    "@types/react": "^19.0.0",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.0.0",
     "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^6.3.1",
     "fake-indexeddb": "^6.2.9",
     "typescript": "^7.0.2",
-    "vite": "^8.4.2",
+    "vite": "^8.4.4",
     "vitest": "^5.1.2"
   }
 }
