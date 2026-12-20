@@ -2,15 +2,16 @@ name: openscad-source
 
 # Partailor Online ships OpenSCAD compiled to WebAssembly (npm package openscad-wasm-prebuilt, GPL). Whoever passes
 # it on has to keep its source available (GPLv3 §6), so this keeps a copy as a release of this repository, which
-# the licence notice of the app (licenses.txt) links to: the openscad-wasm build scripts with OpenSCAD and every
-# submodule at the commits they pin, and the npm package as shipped. Started by hand once per package version
-# (Actions → openscad-source → Run workflow); an existing release for the version is left alone.
+# the licence notice of the app (licenses.txt) links to: the openscad-wasm build scripts, OpenSCAD and every library
+# they fetch, each pinned to the version the shipped binary reports (scripts/openscad-source.mjs), and the npm
+# package as shipped. Started by hand once per package version (Actions → openscad-source → Run workflow); an
+# existing release for the version is left alone (delete it first to collect again).
 
 on:
   workflow_dispatch:
     inputs:
       ref:
-        description: "openscad-wasm commit or tag the package was built from (empty: tag v<version> or <version>, else the default branch)"
+        description: "openscad-wasm commit or tag the package was built from (empty: tag v<version> or <version>, else the package's gitHead, else the default branch)"
         required: false
         default: ""
 
@@ -43,26 +44,37 @@ jobs:
               if git rev-parse -q --verify "refs/tags/$candidate" >/dev/null; then ref="$candidate"; break; fi
             done
           fi
+          # Else the commit the npm package names as its source.
+          if [ -z "$ref" ]; then ref=$(npm view "openscad-wasm-prebuilt@$version" gitHead 2>/dev/null || true); fi
           if [ -n "$ref" ]; then git checkout --quiet "$ref"; fi
-          git submodule update --init --recursive --quiet
+          wasm_commit=$(git rev-parse HEAD)
+          rm -rf .git
+          cd ..
+          # The npm package as shipped; the shipped binary tells which OpenSCAD and library versions it holds.
+          npm pack --silent "openscad-wasm-prebuilt@$version" >/dev/null
+          mkdir package && tar xzf openscad-wasm-prebuilt-*.tgz -C package --strip-components=1
+          # OpenSCAD and every library the build fetches, pinned (scripts/openscad-source.mjs).
+          node ../scripts/openscad-source.mjs openscad-wasm package sources
           {
             echo "Source of OpenSCAD as shipped in Partailor Online (npm package openscad-wasm-prebuilt $version)."
             echo
-            echo "openscad-wasm: https://github.com/lorenzowritescode/openscad-wasm"
-            echo "commit: $(git rev-parse HEAD) (${ref:-default branch})"
+            echo "Build scripts: openscad-wasm https://github.com/lorenzowritescode/openscad-wasm"
+            echo "commit: $wasm_commit (${ref:-default branch})"
             echo "collected: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
             echo
-            echo "Submodules (OpenSCAD and what it pins):"
-            git submodule status --recursive
-            echo
-            echo "Build: see README.md and the Makefile in openscad-wasm; they name the exact versions of the"
-            echo "libraries OpenSCAD is linked with and where the build fetches them."
+            echo "openscad-wasm-source-$version.tar.gz holds openscad-wasm/ (build scripts, patches) and"
+            echo "sources/ (OpenSCAD and every library its Makefile fetches, in the folders it fetches them to)."
+            echo "To build: copy sources/libs and sources/res into openscad-wasm/, unpack the downloaded archives"
+            echo "(Boost, GMP, MPFR) and apply openscad-wasm/patches as the Makefile does, then run make there."
             echo "Licence: OpenSCAD is GPL-2.0-or-later, see COPYING in the source."
-          } > ../SOURCE-INFO.txt
-          cd ..
-          tar --exclude=.git -czf "openscad-wasm-source-$version.tar.gz" openscad-wasm
-          npm pack --silent "openscad-wasm-prebuilt@$version" >/dev/null
-          cp SOURCE-INFO.txt notes.md
+            echo
+            cat sources/PINNED.txt
+          } > SOURCE-INFO.txt
+          cp SOURCE-INFO.txt sources/
+          tar -czf "openscad-wasm-source-$version.tar.gz" openscad-wasm sources
+          ls -la "openscad-wasm-source-$version.tar.gz"
+          # Release notes are limited in length; the full list is in SOURCE-INFO.txt.
+          head -c 120000 SOURCE-INFO.txt > notes.md
           gh release create "$tag" "openscad-wasm-source-$version.tar.gz" openscad-wasm-prebuilt-*.tgz SOURCE-INFO.txt \
             -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "OpenSCAD source ($version)" --notes-file notes.md
           echo "Release: https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag" >> "$GITHUB_STEP_SUMMARY"
