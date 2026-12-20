@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.env
+data/
+apps/web/public/vendor/
+.DS_Store
+dist-static/

@@ -1,0 +1,141 @@
+import { storageKey } from "../mode";
+import { readJson, writeJson } from "../storage";
+import type { DesignEvent } from "./api";
+/** Design conversation state, shown by DesignChat and saved with part versions. */
+
+export interface RenderStep {
+  attempt: number;
+  ok: boolean;
+  size?: [number, number, number];
+  errors: string[];
+}
+
+export type Entry =
+  | { role: "user"; text: string; measurements?: Measurement[]; /** Thumbnails of attached photos. */ photos?: string[] }
+  | { role: "assistant"; text: string; renders: RenderStep[]; costUsd?: number; model?: string; error?: string; errorDetail?: string; pending?: boolean; awaitRender?: boolean };
+
+export interface Measurement {
+  label: string;
+  value: number;
+}
+
+export interface ChatState {
+  history: unknown[];
+  entries: Entry[];
+  totalCostUsd: number;
+  /** A turn running on the server and how many of its events were applied, so it can be resumed after a reload. */
+  job?: { id: string; seen: number };
+  /**
+   * Whether the conversation is about the code in the editor: false while a conversation that started from scratch
+   * has not produced a part yet (Claude may first ask for measurements). Missing in older saved chats: treat as true.
+   */
+  hasPart?: boolean;
+  /** Copy mode: the conversation runs in the AI chat; Partailor builds the prompts and takes the answers. */
+  manual?: ManualState;
+}
+
+export interface ManualState {
+  /** The instructions were already sent in this AI chat conversation. */
+  started: boolean;
+  /** Prompt waiting to be copied to the AI chat; afterwards Partailor waits for the pasted answer. */
+  prompt?: string;
+  /** Code taken from the last pasted answer, to tell the user's own edits apart. */
+  lastCode?: string;
+  /** Photos (data URLs) the user still has to attach in the AI chat. */
+  photos?: string[];
+}
+
+/**
+ * Splits a reply pasted from the AI chat into the OpenSCAD code and the text around it. Takes the last
+ * openscad/scad block, else the last block that looks like OpenSCAD (unlabelled, or mislabelled as c, cpp, text … by
+ * some chats); a paste that is only code counts as code too.
+ */
+export function extractScad(reply: string): { code?: string; text: string } {
+  const blocks = [...reply.matchAll(/```([\w+-]*)[ \t]*\r?\n([\s\S]*?)```/g)];
+  const pick =
+    [...blocks].reverse().find((b) => /^(open)?scad$/i.test(b[1]!)) ??
+    [...blocks].reverse().find((b) => !b[1] && looksLikeScad(b[2]!)) ??
+    [...blocks].reverse().find((b) => looksLikeScad(b[2]!));
+  if (pick) {
+    const text = reply.replace(pick[0], "").replace(/\n{3,}/g, "\n\n").trim();
+    return { code: pick[2]!.trimEnd() + "\n", text };
+  }
+  if (blocks.length === 0 && looksLikeScad(reply) && /;\s*$/m.test(reply) && !/^[A-ZÄÖÜ][^;{}\n]{60,}$/m.test(reply)) {
+    return { code: reply.trim() + "\n", text: "" };
+  }
+  return { text: reply.trim() };
+}
+
+function looksLikeScad(s: string): boolean {
+  return /include\s*<|use\s*<|\bmodule\s+\w+\s*\(|\b(cube|cylinder|difference|union|linear_extrude)\s*\(/.test(s);
+}
+
+const CHAT_KEY = storageKey("chat");
+export const EMPTY_CHAT: ChatState = { history: [], entries: [], totalCostUsd: 0 };
+
+export function loadChat(store?: Storage): ChatState {
+  const s = readJson<ChatState | null>(CHAT_KEY, null, store);
+  // A running turn is resumed from the server; without one, a pending entry can't finish anymore.
+  return s ? (s.job ? s : settledChat(s)) : EMPTY_CHAT;
+}
+
+/**
+ * Keeps the conversation across reloads. Photos and render previews make it large; when the browser's
+ * quota is hit they are left out of the saved copy (Claude then sees a note instead), and if even that
+ * does not fit the chat is only kept in memory.
+ */
+export function saveChat(chat: ChatState, store?: Storage): void {
+  if (writeJson(CHAT_KEY, chat, store)) return;
+  const entries = chat.entries.map((e) => (e.role === "user" && e.photos ? { ...e, photos: undefined } : e));
+  writeJson(CHAT_KEY, { ...chat, history: withoutImages(chat.history), entries }, store);
+}
+
+/** Replaces image blocks of a Claude message history (also inside tool results) with a short note. */
+export function withoutImages(value: unknown): unknown[] {
+  const strip = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(strip);
+    if (!v || typeof v !== "object") return v;
+    if ((v as { type?: unknown }).type === "image") return { type: "text", text: "(image left out to save space)" };
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, strip(x)]));
+  };
+  return Array.isArray(value) ? (strip(value) as unknown[]) : [];
+}
+
+/** Drops entries of a turn that can no longer finish (e.g. saved mid-turn). */
+export function settledChat(chat: ChatState): ChatState {
+  const { job: _job, ...rest } = chat;
+  return { ...rest, entries: chat.entries.filter((e) => !(e.role === "assistant" && e.pending)) };
+}
+
+/** Applies one event of the running turn to the conversation (pure, so a replay gives the same result). */
+export function applyEvent(c: ChatState, e: DesignEvent): ChatState {
+  const entries = [...c.entries];
+  const i = entries.length - 1;
+  const last = entries[i];
+  const job = c.job ? { ...c.job, seen: c.job.seen + 1 } : undefined;
+  const next: ChatState = { ...c, entries, ...(job ? { job } : {}) };
+  if (last?.role !== "assistant") return next;
+  switch (e.type) {
+    case "text":
+      entries[i] = { ...last, text: last.text + e.delta };
+      return next;
+    case "render":
+      entries[i] = { ...last, renders: [...last.renders, { attempt: e.attempt, ok: e.ok, errors: e.errors, ...(e.size ? { size: e.size } : {}) }] };
+      return next;
+    case "code":
+      return { ...next, hasPart: true };
+    case "done": {
+      // The final reply replaces streamed text from intermediate steps.
+      // Only Claude answers are priced; other providers bill their own way.
+      const priced = e.model.startsWith("claude-");
+      entries[i] = { ...last, text: e.reply || last.text, ...(priced ? { costUsd: e.usage.costUsd } : {}), model: e.model, pending: false };
+      const { job: _done, ...rest } = next;
+      return { ...rest, history: e.history, totalCostUsd: c.totalCostUsd + e.usage.costUsd };
+    }
+    case "error": {
+      entries[i] = { ...last, pending: false, error: e.code, ...(e.message ? { errorDetail: e.message } : {}) };
+      const { job: _failed, ...rest } = next;
+      return rest;
+    }
+  }
+}

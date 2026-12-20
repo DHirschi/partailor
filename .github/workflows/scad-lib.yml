@@ -1,0 +1,59 @@
+name: scad-lib
+
+# Packages the standalone OpenSCAD fit library (MIT): library files, README, LICENSE and the calibration plates
+# as STL, as a workflow artifact. Started by hand (Actions → scad-lib → Run workflow), it also publishes the package
+# as a GitHub release `scad-lib-<version>`, the permanent download to link from Printables and MakerWorld.
+
+on:
+  push:
+    branches: [main]
+    paths: ["packages/scad-lib/**", ".github/workflows/scad-lib.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test -w packages/scad-lib
+      - run: npm run release -w packages/scad-lib | tee release.txt
+      - run: |
+          {
+            echo "### Partailor OpenSCAD library"
+            cat release.txt
+            echo
+            echo "Download the package **partailor-openscad** below. Texts for Printables and MakerWorld: docs/publish/calibration-plate.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: partailor-openscad
+          path: packages/scad-lib/dist/*.zip
+          if-no-files-found: error
+      - name: GitHub release
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          zip=$(ls packages/scad-lib/dist/partailor-openscad-*.zip)
+          version=$(basename "$zip" .zip | sed 's/^partailor-openscad-//')
+          tag="scad-lib-$version"
+          printf '%s\n' \
+            "Partailor OpenSCAD fit library (MIT) with both calibration plates as STL." \
+            "" \
+            "How to use it: packages/scad-lib/README.md. Share your measured values in the tolerance atlas: atlas/README.md." \
+            > notes.md
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" "$zip" --clobber -R "$GITHUB_REPOSITORY"
+          else
+            gh release create "$tag" "$zip" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "OpenSCAD fit library $version" --notes-file notes.md
+          fi
+          echo "Release: https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag" >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,939 @@
+import { SettingsDialog } from "./components/SettingsDialog";
+import { EDITION, STATIC, storageKey } from "./mode";
+import { systemInfo, type SystemInfo } from "./system/api";
+import {
+  calibrationDefines,
+  type CalibrationSetup,
+  parseCustomizer,
+  parseTranslations,
+  applyValues,
+  makerworldScad,
+  readShareFile,
+  shareFile,
+  estimateFilament,
+  estimatePrintTime,
+  parsePrintSettings,
+  setPrintSettings,
+  toDefineArgs,
+  toProfileScad,
+  withHistory,
+  isGeneratedStlPart,
+  joinMesh,
+  newStlPart,
+  nextFeatureNumber,
+  parseStl,
+  parseStlPart,
+  splitMesh,
+  stlPartCode,
+  featureName,
+  orientStlPart,
+  type Mat3,
+  type ScadValue,
+  type StlFeature,
+  parseFitEchoes,
+  printLine,
+  probeCode,
+  probeTag,
+  TRACE_DEFINES,
+  type FitUse,
+} from "@partailor/core";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { toast, Toasts } from "./toast";
+import { record, redo, startHistory, undo } from "./history";
+import { useTranslation } from "react-i18next";
+import calibrationScad from "@partailor/scad-lib/calibration.scad?raw";
+import p2fLib from "@partailor/scad-lib/partailor.scad?raw";
+import { CalibrationPanel } from "./components/CalibrationPanel";
+import { ProbeList } from "./components/ProbeList";
+import { ShareDialog } from "./components/ShareDialog";
+import { readShareHash, sharedPart, shareUrl, type SharedPart } from "./share/link";
+import { TEMPLATES } from "./templates";
+import { PlateBar } from "./components/PlateBar";
+import { addToPlate, plateItems, usePlate, usePlateView } from "./plate/store";
+import { plateCount, plateLayout, platePositions } from "./plate/export";
+import { oversize, SPEED_FACTOR } from "@partailor/core";
+import { usePrinterSpec } from "./printers";
+import { adoptLegacyWatts, useCosts } from "./costs";
+import { CodeEditor } from "./components/CodeEditor";
+import { DesignChat } from "./components/DesignChat";
+import { LibraryPanel } from "./components/LibraryPanel";
+import { TemplatePanel } from "./components/TemplatePanel";
+import { LogPanel } from "./components/LogPanel";
+import { ParamPanel } from "./components/ParamPanel";
+import { PrintPanel } from "./components/PrintPanel";
+import { PartBar, type OpenPart } from "./components/PartBar";
+import { ProfilePanel } from "./components/ProfilePanel";
+import { Viewer } from "./components/Viewer";
+import exampleBox from "@partailor/scad-lib/templates/sliding-lid-box.scad?raw";
+import { useRender } from "./scad/useRender";
+import { EMPTY_CHAT, loadChat, saveChat, settledChat, type ChatState } from "./design/chat";
+import { readJson, readText, writeJson, writeText } from "./storage";
+import { downloadBlob } from "./download";
+import { BackupReminder } from "./components/BackupReminder";
+import { SupportCard } from "./components/SupportCard";
+import { noteDownload } from "./support";
+import { useAmsMaterial } from "./ams";
+import { SafariHint } from "./components/SafariHint";
+import { InAppWarning } from "./components/InAppWarning";
+import { OutsideBanner } from "./components/OutsideBanner";
+import { WhatsNewDialog } from "./components/WhatsNew";
+import { UpdateReady } from "./components/UpdateReady";
+import { markChangesSeen, unseenChanges } from "./changes";
+import { HelpDialog, WelcomeCard } from "./components/Help";
+import { Icon } from "./components/Icon";
+import { LegalDialog, LegalLinks, useLegalPage } from "./components/Legal";
+import { dismissWelcome, welcomeDue } from "./welcome";
+import { noteSaved } from "./library/reminder";
+import { requestPersistence } from "./system/device";
+import { library, type Part } from "./library/api";
+import { captureThumbnail } from "./library/thumbnail";
+import { useFitSuggestion, useProfiles } from "./profiles";
+import { usePrintReminders } from "./part/reminders";
+import { PrintReminderCard } from "./components/PrintReminderCard";
+import { RateVersion } from "./components/RateVersion";
+import { buildExport, fileNameSuffix } from "./part/export";
+import { fileName, fingerprintValues, keepCompatible, partFingerprint } from "./part/values";
+import { fixed } from "./num";
+import { feedbackUrl } from "./beta";
+
+const CODE_KEY = storageKey("code.v2");
+const PART_KEY = storageKey("part");
+type Pane = "chat" | "templates" | "library" | "code";
+const PANES: Pane[] = ["chat", "templates", "library", "code"];
+/** Icons for the phone bar. */
+const NAV_ICONS = { adjust: "sliders", chat: "chat", templates: "grid", library: "library" } as const;
+/** Phone layout (same breakpoints as styles.css): one view at a time, chosen in the bar at the bottom. */
+const isPhone = () => window.matchMedia("(max-width: 800px), (max-width: 1000px) and (max-height: 500px) and (orientation: landscape)").matches;
+
+export function App() {
+  const { t, i18n } = useTranslation();
+  const [code, setCode] = useState(() => readText(CODE_KEY) ?? exampleBox);
+  const params = useMemo(() => parseCustomizer(code), [code]);
+  const paramTr = useMemo(() => parseTranslations(code, i18n.language), [code, i18n.language]);
+  const [values, setValues] = useState<Record<string, ScadValue>>({});
+  /** Open settings, `"costs"` scrolled to the print costs. */
+  const [settingsOpen, setSettingsOpen] = useState<boolean | "costs">(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [news, setNews] = useState(() => unseenChanges());
+  const [welcome, setWelcome] = useState(welcomeDue);
+  const closeWelcome = (thenHelp: boolean) => {
+    dismissWelcome();
+    setWelcome(false);
+    if (thenHelp) setHelpOpen(true);
+  };
+  const welcomeCard = (className: string) =>
+    welcome && <WelcomeCard className={className} onClose={() => closeWelcome(false)} onHelp={() => closeWelcome(true)} />;
+  const [sysInfo, setSysInfo] = useState<SystemInfo>();
+  const [legalPage, setLegalPage] = useLegalPage();
+  useEffect(() => {
+    if (!STATIC) systemInfo().then(setSysInfo, () => {});
+  }, []);
+  const [pane, setPane] = useState<Pane | null>(() => {
+    const p = readText(storageKey("pane"));
+    // First visit: the AI pane on a computer; on a phone "Adjust", which shows the model and its sliders.
+    return p === null ? (isPhone() ? null : "chat") : PANES.includes(p as Pane) ? (p as Pane) : null;
+  });
+  const [chat, setChat] = useState<ChatState>(loadChat);
+  const [chatBusy, setChatBusy] = useState(false);
+  const [openPart, setOpenPart] = useState<OpenPart | null>(() => readJson<OpenPart | null>(PART_KEY, null));
+  const [libraryRevision, setLibraryRevision] = useState(0);
+  const [saving, setSaving] = useState(false);
+  /** Template the current unsaved part started from; names it when it is saved on export. */
+  const [templateId, setTemplateId] = useState<string>();
+  /** File name of an imported part; names it when it is saved on export. */
+  const [importName, setImportName] = useState<string>();
+  const [importError, setImportError] = useState<string>();
+  /** A note on an imported STL, e.g. that it is not closed. */
+  const [importNote, setImportNote] = useState<{ text: string; warn: boolean }>();
+  const importRef = useRef<HTMLInputElement>(null);
+  /** Bumped when another part is loaded, so the 3D view returns to its default angle. */
+  const [viewKey, setViewKey] = useState(0);
+  /** Set when an export saved the part, until the part changes again. */
+  const [exportSaved, setExportSaved] = useState<{ name: string; n: number; fingerprint: string }>();
+  const [saveError, setSaveError] = useState<string>();
+  const canvasRef = useRef<HTMLCanvasElement>(undefined);
+  const { profile, start: profileStart, printer, setPrinter, savedPrinters, material, setMaterial, saveProfile, store: profileStore, error: profileError } = useProfiles();
+  const [calibration, setCalibration] = useState<CalibrationSetup>();
+  useAmsMaterial(material, setMaterial, (m, label) => toast(t("ams.switched", { material: m, filament: label })));
+  const profileScad = useMemo(() => toProfileScad(profile), [profile]);
+
+  useEffect(() => void writeText(CODE_KEY, code), [code]);
+  useEffect(() => void writeText(storageKey("pane"), pane ?? ""), [pane]);
+  useEffect(() => saveChat(chat), [chat]);
+  useEffect(() => void writeJson(PART_KEY, openPart), [openPart]);
+
+  // Keep user-set values that still fit the (possibly edited) parameter list.
+  useEffect(() => {
+    setValues((prev) => {
+      const next = keepCompatible(params, prev);
+      return fingerprintValues(next) === fingerprintValues(prev) ? prev : next;
+    });
+  }, [params]);
+
+  // Undo and redo for the parameter values; another part starts a fresh history.
+  const history = useRef(startHistory(values));
+  const restoring = useRef(false);
+  const [, setHistoryRevision] = useState(0);
+  useEffect(() => {
+    if (restoring.current) {
+      restoring.current = false;
+      return;
+    }
+    const next = record(history.current, values, Date.now(), (a, b) => fingerprintValues(a) === fingerprintValues(b));
+    if (next !== history.current) {
+      history.current = next;
+      setHistoryRevision((r) => r + 1);
+    }
+  }, [values]);
+  const step = (move: typeof undo) => {
+    const next = move(history.current);
+    if (next === history.current) return;
+    history.current = next;
+    restoring.current = true;
+    setValues(next.present);
+    setHistoryRevision((r) => r + 1);
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "z") return;
+      // Text fields and the code editor keep their own undo.
+      const el = e.target as HTMLElement | null;
+      if (el?.closest("input, textarea, select, [contenteditable=true], .cm-editor")) return;
+      e.preventDefault();
+      step(e.shiftKey ? redo : undo);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const { suggestion, dismiss: dismissSuggestion, rated: ratedPrints, counts: ratedCounts } = useFitSuggestion(profile, profileStore, libraryRevision);
+  const reminders = usePrintReminders();
+  const [thanks, setThanks] = useState(false);
+  /** The 3D view over the whole screen, with its tools and the size, but without the panels. */
+  const [fullscreen, setFullscreen] = useState(false);
+  // The phone's bottom bar: its real height (safe area included) lets the export row sit right on top of it.
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav || typeof ResizeObserver === "undefined") return;
+    const root = document.documentElement;
+    const measure = () => {
+      const h = nav.getBoundingClientRect().height;
+      if (h > 0) root.style.setProperty("--nav-real", `${h}px`);
+      else root.style.removeProperty("--nav-real");
+    };
+    const ro = new ResizeObserver(measure);
+    ro.observe(nav);
+    measure();
+    return () => {
+      ro.disconnect();
+      root.style.removeProperty("--nav-real");
+    };
+  }, []);
+  useEffect(() => {
+    if (!fullscreen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setFullscreen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [fullscreen]);
+  useEffect(() => {
+    if (!thanks) return;
+    const timer = setTimeout(() => setThanks(false), 8000);
+    return () => clearTimeout(timer);
+  }, [thanks]);
+  /** Feedback was saved for a part: its reminder is answered, and the profile suggestion may change. */
+  const onRated = (partId: string) => {
+    reminders.forget(partId);
+    setLibraryRevision((r) => r + 1);
+    setThanks(true);
+    toast(t("toast.rated"));
+  };
+
+  const fingerprint = useMemo(() => partFingerprint(code, values, material), [code, values, material]);
+  const dirty = !!openPart && openPart.saved !== fingerprint;
+
+  async function savePart(target: { name: string; note?: string } | { note: string }): Promise<OpenPart | undefined> {
+    setSaving(true);
+    setSaveError(undefined);
+    const thumbnail = rendered?.result.ok ? captureThumbnail(canvasRef.current) : undefined;
+    const version = {
+      code,
+      values,
+      profile,
+      chat: settledChat(chat),
+      ...(thumbnail ? { thumbnail } : {}),
+      ...(target.note ? { note: target.note } : {}),
+    };
+    try {
+      let next: OpenPart | undefined;
+      if ("name" in target) {
+        const r = await library.createPart(target.name, version);
+        next = { id: r.id, name: target.name, n: r.n, saved: fingerprint };
+      } else if (openPart) {
+        const n = await library.addVersion(openPart.id, version);
+        if (n === undefined) throw new Error(t("library.missing"));
+        next = { ...openPart, n, saved: fingerprint };
+      }
+      if (next) {
+        setOpenPart(next);
+        toast("name" in target ? t("toast.partSaved") : t("toast.versionSaved", { n: next.n }));
+      }
+      if (next && library.kind === "browser") {
+        noteSaved();
+        // Ask the browser to keep the library now that there is something to keep (Firefox asks the user).
+        void requestPersistence();
+      }
+      setTemplateId(undefined);
+      setLibraryRevision((r) => r + 1);
+      return next;
+    } catch (e) {
+      setSaveError((e as Error).message);
+      return undefined;
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const discardOk = () => !dirty || window.confirm(t("part.confirmDiscard"));
+
+  /**
+   * Shows another part and clears what belonged to the previous one. Without `code` the editor keeps its
+   * code and values (a new part from the current one).
+   */
+  function switchPart(next: { code?: string; values?: Record<string, ScadValue>; openPart?: OpenPart; chat?: ChatState; templateId?: string; importName?: string }) {
+    setOpenPart(next.openPart ?? null);
+    setChat(next.chat ?? EMPTY_CHAT);
+    setTemplateId(next.templateId);
+    setImportName(next.importName);
+    setImportNote(undefined);
+    setSaveError(undefined);
+    if (next.code === undefined) return;
+    setCalibration(undefined);
+    setCode(next.code);
+    setValues(next.values ?? {});
+    history.current = startHistory(next.values ?? {});
+    restoring.current = true;
+    setViewKey((k) => k + 1);
+  }
+
+  async function openVersion(part: Part, n: number) {
+    if (!discardOk()) return;
+    try {
+      const v = await library.getVersion(part.id, n);
+      if (!v) throw new Error(t("library.missing"));
+      const nextValues = keepCompatible(parseCustomizer(v.code), v.values as Record<string, ScadValue>);
+      setMaterial(v.material);
+      switchPart({
+        code: v.code,
+        values: nextValues,
+        chat: v.chat ? settledChat(v.chat as ChatState) : undefined,
+        openPart: { id: part.id, name: part.name, n, saved: partFingerprint(v.code, nextValues, v.material) },
+      });
+      if (isPhone()) setPane(null);
+    } catch (e) {
+      setSaveError((e as Error).message);
+    }
+  }
+
+  // Share links: the part travels in the URL after "#".
+  const [sharing, setSharing] = useState<{ url: string; title: string }>();
+  const openShare = (part: SharedPart, title: string) => setSharing({ url: shareUrl(window.location, part, STATIC ? undefined : __SHARE_BASE__ || undefined), title });
+  function shareCurrent() {
+    const name = openPart?.name ?? autoName();
+    openShare(sharedPart(code, values, TEMPLATES, openPart?.name ?? importName), name);
+  }
+  async function shareVersion(part: Part, n: number) {
+    try {
+      const v = await library.getVersion(part.id, n);
+      if (!v) throw new Error(t("library.missing"));
+      openShare(sharedPart(v.code, v.values as Record<string, ScadValue>, TEMPLATES, part.name), part.name);
+    } catch (e) {
+      toast((e as Error).message);
+    }
+  }
+  function openSharedLink() {
+    if (!window.location.hash.startsWith("#p=")) return;
+    const shared = readShareHash(window.location.hash);
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    if (!shared) return toast(t("shareLink.broken"));
+    const tpl = shared.template ? TEMPLATES.find((x) => x.id === shared.template) : undefined;
+    if (shared.template && !tpl) return toast(t("shareLink.unknownTemplate"));
+    if (!discardOk()) return;
+    const nextCode = tpl ? tpl.code : shared.code!;
+    const nextValues = keepCompatible(parseCustomizer(nextCode), shared.values);
+    switchPart({ code: nextCode, values: nextValues, ...(tpl ? { templateId: tpl.id } : shared.name ? { importName: shared.name } : {}) });
+    if (isPhone()) setPane(null);
+    toast(t("shareLink.opened"));
+  }
+  const openSharedRef = useRef(openSharedLink);
+  openSharedRef.current = openSharedLink;
+  useEffect(() => {
+    const onHash = () => openSharedRef.current();
+    onHash();
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  /** Starts a new, unsaved part from a template. */
+  function startFromTemplate(templateId: string, templateCode: string) {
+    if (!discardOk()) return;
+    switchPart({ code: templateCode, templateId });
+    // On a phone the pane covers the model: close it so the part is visible.
+    if (isPhone()) setPane(null);
+  }
+
+  /** Opens a .scad file or a zip holding one as a new, unsaved part; an .stl file becomes an adapted STL. */
+  async function importFile(file: File) {
+    setImportError(undefined);
+    setImportNote(undefined);
+    try {
+      if (/\.stl$/i.test(file.name)) {
+        const data = new Uint8Array(await file.arrayBuffer());
+        let made: ReturnType<typeof newStlPart>;
+        try {
+          made = newStlPart(file.name.replace(/\.stl$/i, ""), parseStl(data));
+        } catch (e) {
+          const why = (e as Error).message;
+          throw new Error(["too_big", "empty"].includes(why) ? `stl_${why}` : "stl_invalid");
+        }
+        if (!discardOk()) return;
+        switchPart({ code: made.code, importName: file.name.replace(/\.stl$/i, "") });
+        setImportNote({ text: t(made.openEdges ? "stl.open" : "stl.imported", { count: made.openEdges || made.triangles }), warn: made.openEdges > 0 });
+        if (isPhone()) setPane(null);
+        return;
+      }
+      const part = readShareFile(file.name, new Uint8Array(await file.arrayBuffer()));
+      if (discardOk()) switchPart({ code: part.code, importName: part.name });
+      if (isPhone()) setPane(null);
+    } catch (e) {
+      const code = (e as Error).message;
+      setImportError(t(["no_scad", "not_zip", "not_text", "stl_too_big", "stl_empty", "stl_invalid"].includes(code) ? `share.error.${code}` : "share.error.other"));
+    } finally {
+      if (importRef.current) importRef.current.value = "";
+    }
+  }
+
+  /** Downloads the code with the current slider values; with the library and profile as a zip if it uses them. */
+  function exportFile() {
+    const withValues = applyValues(code, params, effectiveValues);
+    const file = shareFile(fileName(openPart?.name ?? autoName()), withValues, { lib: p2fLib, profile: profileScad });
+    const blob = new Blob([file.data as BlobPart], { type: file.kind === "zip" ? "application/zip" : "text/plain" });
+    downloadBlob(blob, file.name);
+  }
+
+  /** One self-contained .scad for MakerWorld's customizer: library built in, generic fits with a tighter/looser choice. */
+  function exportMakerworld() {
+    try {
+      const scad = makerworldScad(applyValues(code, params, effectiveValues), p2fLib, { material: profile.material });
+      downloadBlob(new Blob([scad], { type: "text/plain" }), `${fileName(openPart?.name ?? autoName())}-makerworld.scad`);
+      toast(t("share.makerworldDone"));
+    } catch (e) {
+      const m = /^makerworld_param:(.+)$/.exec((e as Error).message);
+      toast(m ? t("share.makerworldTaken", { names: m[1] }) : t("share.error.other"));
+    }
+  }
+
+  const newPart = () => discardOk() && switchPart({});
+
+  const defines = useMemo(() => toDefineArgs(params, values), [params, values]);
+
+  // An adapted STL: features are added by tapping the model, as long as the code is the generated one.
+  const stlPart = useMemo(() => parseStlPart(code), [code]);
+  const stlEditable = useMemo(() => !!stlPart && isGeneratedStlPart(code), [stlPart, code]);
+  const editCode = useMemo(() => splitMesh(code), [code]);
+  const setStlFeatures = (features: StlFeature[]) => stlPart && setCode(stlPartCode({ ...stlPart, features }));
+  const featureTools = stlPart
+    ? {
+        list: stlPart.features,
+        editable: stlEditable,
+        onAdd: (f: Omit<StlFeature, "n">) => setStlFeatures([...stlPart.features, { ...f, n: nextFeatureNumber(stlPart.features, f.kind) }]),
+        onRemove: (f: StlFeature) => setStlFeatures(stlPart.features.filter((x) => x !== f)),
+        onOrient: (m: Mat3) => {
+          // Positions moved with the sliders turn too: they go into the features, and the sliders start over.
+          const moved = stlPart.features.map((f) => {
+            const name = featureName(f);
+            const at = (axis: "x" | "y" | "z", i: number) => {
+              const v = values[`${name}_${axis}`];
+              return typeof v === "number" ? v : f.pos[i]!;
+            };
+            return { ...f, pos: [at("x", 0), at("y", 1), at("z", 2)] as StlFeature["pos"] };
+          });
+          setCode(stlPartCode(orientStlPart({ ...stlPart, features: moved }, m)));
+          const names = new Set(stlPart.features.flatMap((f) => ["x", "y", "z"].map((a) => `${featureName(f)}_${a}`)));
+          setValues((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => !names.has(k))));
+        },
+      }
+    : undefined;
+
+  // In calibration mode the test piece is rendered instead of the part.
+  const source = useMemo(() => {
+    // The fit trace tells which fits the part uses, for its test pieces.
+    if (!calibration) return { code, defines: [...defines, ...TRACE_DEFINES] };
+    try {
+      return { code: calibrationScad, defines: calibrationDefines(calibration) };
+    } catch {
+      return undefined; // e.g. a half-typed diameter
+    }
+  }, [calibration, code, defines]);
+  const { rendered, busy, status, engineError, renderOnce } = useRender(source, profileScad);
+  // While the plate bar is open, the 3D view shows the plate as it goes into the 3MF.
+  const plate = usePlate();
+  const plateView = usePlateView();
+  const printerSpec = usePrinterSpec(printer);
+  const costs = useCosts();
+  // The power from the old browser-only cost settings goes to the printer in use, once the costs were moved.
+  useEffect(() => {
+    if (costs.updatedAt) void adoptLegacyWatts(printer);
+  }, [costs.updatedAt, printer]);
+  const bed = printerSpec.volume;
+  const platePreview = useMemo(() => {
+    if (!plateView.open || plate.length === 0 || calibration) return undefined;
+    const layout = plateLayout(plate, bed);
+    const shown = Math.min(plateView.plate, layout.plates - 1);
+    const positions = platePositions(layout, shown);
+    let top = 0;
+    for (let i = 2; i < positions.length; i += 3) top = Math.max(top, positions[i]!);
+    const bbox = { min: [0, 0, 0] as [number, number, number], max: [bed[0], bed[1], top] as [number, number, number], size: [bed[0], bed[1], top] as [number, number, number] };
+    return { positions, bbox, shown, plates: layout.plates };
+  }, [plate, plateView, calibration, bed]);
+  const fits = useMemo(() => (calibration || !rendered?.result ? [] : parseFitEchoes(rendered.result.echoes)), [rendered, calibration]);
+
+  const lastRender = useMemo(
+    () =>
+      rendered?.code !== undefined && !calibration
+        ? {
+            // Without an imported mesh, as the chat sees the code.
+            code: splitMesh(rendered.code).code,
+            ok: rendered.result.ok,
+            errors: rendered.result.errors,
+            warnings: rendered.result.warnings,
+            ...(rendered.result.ok && rendered.bbox ? { size: rendered.bbox.size } : {}),
+          }
+        : undefined,
+    [rendered, calibration],
+  );
+
+  const print = useMemo(() => parsePrintSettings(code), [code]);
+  const filament = useMemo(
+    () => (rendered?.result.ok && rendered.positions ? estimateFilament(rendered.positions, print.settings, profile.material) : undefined),
+    [rendered, print.settings, profile.material],
+  );
+
+  const printTime = filament && rendered?.bbox ? estimatePrintTime(filament, print.settings, rendered.bbox.size[2], SPEED_FACTOR[printerSpec.speed]) : undefined;
+  // A part larger than the chosen printer's build volume: say so under the preview (export stays possible).
+  const tooBig = !calibration && rendered?.result.ok && rendered.bbox ? oversize(rendered.bbox.size, bed) : [];
+
+  const effectiveValues = Object.fromEntries(params.map((p) => [p.name, values[p.name] ?? p.default]));
+
+  /** Name for a part saved on export: the template's, else the start of the first request, else the date. */
+  function autoName(): string {
+    if (templateId) return t(`templates.items.${templateId}.name`);
+    if (importName) return importName;
+    const first = chat.entries.find((e) => e.role === "user")?.text.trim().replace(/\s+/g, " ");
+    if (first) return first.length <= 40 ? first : `${first.slice(0, 40).replace(/\s+\S*$/, "")}…`;
+    return t("part.autoName", { date: new Date().toLocaleDateString(i18n.language) });
+  }
+
+  async function download(kind: "stl" | "3mf") {
+    const stl = rendered?.result.ok ? rendered.result.stl : undefined;
+    if (!stl || !rendered?.positions) return;
+    // Every exported part lands in the library, so feedback can be given after printing.
+    // The file is named for the version about to be saved; the download starts right away.
+    const saveOnExport = !calibration && (!openPart || dirty) && !saving;
+    const target = calibration ? undefined : saveOnExport ? { name: openPart?.name ?? autoName(), n: openPart ? openPart.n + 1 : 1 } : openPart ? { name: openPart.name, n: openPart.n } : undefined;
+    const file = buildExport({
+      kind,
+      stl,
+      positions: rendered.positions,
+      ...(calibration ? { calibration } : {}),
+      ...(target ? { target } : {}),
+      profile,
+      settings: print.settings,
+      values: effectiveValues,
+      code,
+      suffix: fileNameSuffix(code, effectiveValues, paramTr),
+      bodyLabel: (n) => t("export.body", { n }),
+    });
+    // Save before the download starts: on iOS the download sheet cancels requests still running ("Load failed").
+    if (saveOnExport && target) {
+      const note = t("part.exportNote", { kind: kind.toUpperCase() });
+      const savedFingerprint = fingerprint;
+      const saved = await savePart(openPart ? { note } : { name: target.name, note });
+      if (saved) {
+        setExportSaved({ name: saved.name, n: saved.n, fingerprint: savedFingerprint });
+        reminders.remember(saved.id, saved.n, saved.name);
+      }
+    } else if (!calibration && openPart) {
+      reminders.remember(openPart.id, openPart.n, openPart.name);
+    }
+    downloadBlob(file.blob, file.name);
+    toast(t("toast.download", { kind: kind.toUpperCase() }));
+    if (!calibration) noteDownload();
+  }
+
+  const canExport = !!rendered?.result.ok;
+  const size = rendered?.bbox?.size;
+  const shownPane = calibration ? null : pane;
+  /** The pane toggles and the phone bar stay visible while calibrating; using them returns to the part. */
+  const leaveCalibration = (p: Pane | null) => {
+    setCalibration(undefined);
+    setPane(p);
+  };
+  const errors = rendered?.result.errors.length ?? 0;
+  /** Renders the test piece for one fit; undefined (with a message) if that fails. */
+  async function renderProbe(u: FitUse) {
+    const probe = probeCode(u, printLine(print.settings));
+    const result = await renderOnce(probe);
+    if (!result?.ok || !result.stl) {
+      toast(t("probe.failed"));
+      return undefined;
+    }
+    return { code: probe, stl: result.stl, positions: parseStl(result.stl).positions };
+  }
+
+  async function downloadProbe(u: FitUse) {
+    const probe = await renderProbe(u);
+    if (!probe) return;
+    const file = buildExport({
+      kind: "3mf",
+      stl: probe.stl,
+      positions: probe.positions,
+      title: `${fileName(openPart?.name ?? autoName())}_${t("probe.file")}_${probeTag(u, fileName(t(`fit.${u.fit}`)))}`,
+      profile,
+      settings: print.settings,
+      values: {},
+      code: probe.code,
+      bodyLabel: (n) => t("export.body", { n }),
+    });
+    downloadBlob(file.blob, file.name);
+    toast(t("probe.started"));
+  }
+
+  async function putOnPlate(name: string, positions: Float32Array) {
+    await addToPlate({ name, positions, settings: print.settings, material: profile.material, grams: estimateFilament(positions, print.settings, profile.material).grams });
+    toast(t("plate.added", { count: plateCount(plateItems()) }));
+  }
+
+  async function probeOnPlate(u: FitUse) {
+    const probe = await renderProbe(u);
+    if (probe) await putOnPlate(`${openPart?.name ?? autoName()} – ${t("probe.file")} ${probeTag(u, t(`fit.${u.fit}`))}`, probe.positions);
+  }
+
+  const floating = rendered?.result.floating ?? 0;
+  const exportActions = (
+    <div className="export-actions">
+      <button disabled={!canExport || busy || saving} onClick={() => void download("3mf")} className="primary"><span className="label-long">{t("export.threemf")}</span><span className="label-short">3MF</span></button>
+      <button disabled={!canExport || busy || saving} onClick={() => void download("stl")}><span className="label-long">{t("export.stl")}</span><span className="label-short">STL</span></button>
+      {!calibration && (
+        <button disabled={!canExport || busy || !rendered?.positions} onClick={() => rendered?.positions && void putOnPlate(openPart?.name ?? autoName(), rendered.positions)} data-testid="plate-add">
+          {t("plate.add")}
+        </button>
+      )}
+      {!calibration && (
+        <button disabled={!code.trim()} onClick={shareCurrent} data-testid="share">
+          {t("shareLink.button")}
+        </button>
+      )}
+    </div>
+  );
+  // Probe pieces, the plate and the "saved" note: under the buttons on the desktop, scrolling with the page on phones.
+  const exportExtras = (
+    <div className="export-extras">
+      {!calibration && <ProbeList fits={fits} profile={profile} counts={ratedCounts} onDownload={downloadProbe} onPlate={probeOnPlate} disabled={!canExport} />}
+      <PlateBar printer={printerSpec} />
+      {exportSaved && exportSaved.fingerprint === fingerprint && !calibration && (
+        <p className="muted export-saved" data-testid="export-saved">{t("export.saved", { name: exportSaved.name, n: exportSaved.n })}</p>
+      )}
+    </div>
+  );
+  const exportButtons = (
+    <>
+      {exportExtras}
+      {exportActions}
+    </>
+  );
+
+  return (
+    <div className={`app ${shownPane ? `pane-${shownPane}` : "pane-none"}`}>
+      <header>
+        <div className="brand">
+          <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width={28} height={28} />
+          <div>
+            <h1>
+              Partailor <span className="edition">{EDITION}</span>{" "}
+              <a className="beta-badge" href={feedbackUrl()} target="_blank" rel="noreferrer" title={t("beta.title")} data-testid="beta-badge">Beta</a>
+            </h1>
+            <span className="muted tagline">{t("tagline")}</span>
+          </div>
+        </div>
+        <div className="header-actions">
+          <StatusBadge status={status} label={t(`status.${status}`)} detail={engineError} />
+          <button className="link lang-toggle" onClick={() => i18n.changeLanguage(i18n.language.startsWith("de") ? "en" : "de")}>
+            {t("lang")}
+          </button>
+          <button className="link help-button" onClick={() => setHelpOpen(true)} title={t("help.button")} aria-label={t("help.button")} data-testid="help-button">
+            <Icon name="help" size={18} />
+          </button>
+          <button className="link settings-button" onClick={() => setSettingsOpen(true)} title={t("settings.title")} aria-label={t("settings.title")}>
+            {sysInfo?.update.available ? <span className="update-dot">{t("update.badge")}</span> : <Icon name="settings" size={18} />}
+          </button>
+        </div>
+        <OutsideBanner onSetPassword={() => setSettingsOpen(true)} />
+      </header>
+      {/* On phones the sidebar sits far down, so the welcome card shows under the header instead. */}
+      {welcomeCard("welcome-top")}
+      <Toasts />
+      {sharing && <ShareDialog url={sharing.url} title={sharing.title} onClose={() => setSharing(undefined)} />}
+      {STATIC && <UpdateReady />}
+      {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
+      {news.length > 0 && !welcome && (
+        <WhatsNewDialog
+          changes={news}
+          onClose={() => {
+            markChangesSeen();
+            setNews([]);
+          }}
+        />
+      )}
+      {settingsOpen && <SettingsDialog focus={settingsOpen === "costs" ? "costs" : undefined} info={sysInfo} onInfo={setSysInfo} onClose={() => setSettingsOpen(false)} printer={printer} onPrinter={setPrinter} />}
+
+      <aside className="sidebar">
+        {welcomeCard("welcome-in-sidebar")}
+        {!calibration && reminders.due && (
+          <PrintReminderCard
+            key={`${reminders.due.partId}-${reminders.due.n}`}
+            reminder={reminders.due}
+            onRated={() => onRated(reminders.due!.partId)}
+            onSnooze={() => reminders.snooze(reminders.due!.partId)}
+            onForget={() => reminders.forget(reminders.due!.partId)}
+          />
+        )}
+        {thanks && <p className="chat-note rated-thanks" data-testid="rated-thanks">{t("remind.thanks")}</p>}
+        <ProfilePanel
+          profile={profile}
+          material={material}
+          onMaterial={setMaterial}
+          {...(calibration ? {} : { onPrinter: setPrinter, savedPrinters, rated: ratedPrints, counts: ratedCounts, start: profileStart })}
+          onCalibrate={calibration ? undefined : () => setCalibration({ kind: "printed", nominal: 8 })}
+          {...(suggestion && !calibration
+            ? {
+                suggestion: {
+                  changes: suggestion.changes,
+                  drift: suggestion.drift,
+                  onApply: () => {
+                    saveProfile(withHistory(suggestion.profile, profile, "feedback"));
+                    toast(t("toast.profileUpdated"));
+                  },
+                  onDismiss: () => dismissSuggestion(suggestion.key),
+                },
+              }
+            : {})}
+        />
+        {profileError && <p className="chat-note error sidebar-note">{t("profile.saveError")}</p>}
+        {calibration ? (
+          <CalibrationPanel
+            setup={calibration}
+            onSetup={setCalibration}
+            profile={profile}
+            onSave={saveProfile}
+            onClose={() => setCalibration(undefined)}
+            exportSlot={exportButtons}
+          />
+        ) : (
+          <>
+            {STATIC && <InAppWarning />}
+            {library.kind === "browser" && <SafariHint />}
+            {library.kind === "browser" && <BackupReminder />}
+            <SupportCard />
+            <PartBar
+              part={openPart}
+              dirty={dirty}
+              disabled={saving || chatBusy}
+              {...(saveError ? { error: saveError } : {})}
+              onSaveVersion={(note) => void savePart({ note })}
+              onSaveNew={(name) => void savePart({ name })}
+              onNew={newPart}
+            />
+            {openPart && (
+              <div className="part-rate" data-testid="part-rate">
+                <RateVersion
+                  key={`${openPart.id}-${openPart.n}`}
+                  partId={openPart.id}
+                  n={openPart.n}
+                  label={t("part.rate", { n: openPart.n })}
+                  onSaved={() => onRated(openPart.id)}
+                  onError={(e) => setSaveError(e.message)}
+                />
+              </div>
+            )}
+            {stlPart && (
+              <div className="stl-note" data-testid="stl-note">
+                {importNote && <p className={`chat-note${importNote.warn ? " error" : ""}`}>{importNote.text}</p>}
+                {stlPart.features.length === 0 && <p className="muted">{t("stl.hint")}</p>}
+                {!stlEditable && <p className="muted">{t("viewer.featureEdited")}</p>}
+              </div>
+            )}
+            <ParamPanel
+              params={params}
+              values={effectiveValues}
+              onChange={(name, v) => setValues((prev) => ({ ...prev, [name]: v }))}
+              onReset={() => setValues({})}
+              undo={{ canUndo: history.current.past.length > 0, canRedo: history.current.future.length > 0, onUndo: () => step(undo), onRedo: () => step(redo) }}
+              tr={paramTr}
+            />
+            <PrintPanel settings={print.settings} fromCode={print.found} onChange={(next) => setCode((c) => setPrintSettings(c, next))} estimate={filament} {...(printTime !== undefined ? { time: printTime } : {})} material={profile.material} printer={printerSpec.name} {...(printerSpec.watts !== undefined && { watts: printerSpec.watts })} onCosts={() => setSettingsOpen("costs")} />
+            <div className="export">{exportButtons}</div>
+            <button className="link phone-only open-code" onClick={() => setPane("code")} data-testid="open-code">{t("code.open")}</button>
+          </>
+        )}
+        <LegalLinks onOpen={setLegalPage} />
+      </aside>
+      {STATIC && legalPage && <LegalDialog page={legalPage} onClose={() => setLegalPage(undefined)} />}
+
+      <input ref={importRef} type="file" accept=".scad,.zip,.stl,text/plain,application/zip,model/stl" hidden data-testid="share-file" onChange={(e) => e.target.files?.[0] && void importFile(e.target.files[0])} />
+      <main className={`stage${fullscreen ? " stage-fullscreen" : ""}`}>
+        <Viewer positions={platePreview?.positions ?? rendered?.positions} bbox={platePreview?.bbox ?? rendered?.bbox} viewKey={viewKey} {...(platePreview ? { bed: [bed[0], bed[1]] as [number, number] } : calibration ? {} : { plate: [bed[0], bed[1]] as [number, number] })} {...(calibration ? {} : { print: print.settings })} onCanvas={(c) => (canvasRef.current = c)} {...(featureTools && !calibration && !platePreview ? { features: featureTools } : {})} />
+        <div className="overlay">
+          {platePreview ? (
+            <span data-testid="plate-preview">{t("plate.preview", { n: platePreview.shown + 1, plates: platePreview.plates, printer: printerSpec.name })}</span>
+          ) : size ? (
+            <span data-testid="bbox">
+              {t("viewer.size")}: {size.map((n) => fixed(n, 2)).join(" × ")} mm
+            </span>
+          ) : (
+            <span>{t("viewer.empty")}</span>
+          )}
+          {!platePreview && tooBig.length > 0 && size && (
+            <span className="warning" data-testid="too-big">
+              <Icon name="alert" size={14} />{" "}
+              {t("printers.tooBig", {
+                printer: printerSpec.name,
+                volume: t("printers.sizes", { w: bed[0], d: bed[1], h: bed[2] }),
+                what: [
+                  ...(tooBig.includes("footprint") ? [t("printers.tooWide", { x: num1(size[0]!), y: num1(size[1]!) })] : []),
+                  ...(tooBig.includes("height") ? [t("printers.tooHigh", { z: num1(size[2]!) })] : []),
+                ].join(", "),
+              })}
+            </span>
+          )}
+          {rendered?.result.ok && <span className="muted">{t("viewer.renderedIn", { ms: rendered.result.ms })}</span>}
+          {errors > 0 &&
+            (calibration ? (
+              <span className="error">{t("log.errors", { count: errors })}</span>
+            ) : (
+              <button className="link error show-errors" onClick={() => setPane("code")} data-testid="show-errors">
+                <Icon name="alert" size={14} /> {floating ? t("viewer.floating", { count: floating }) : t("log.show", { count: errors })}
+              </button>
+            ))}
+        </div>
+        <button
+          className="fullscreen-toggle"
+          onClick={() => setFullscreen(!fullscreen)}
+          aria-label={t(fullscreen ? "viewer.fullscreenExit" : "viewer.fullscreen")}
+          title={t(fullscreen ? "viewer.fullscreenExit" : "viewer.fullscreen")}
+          data-testid="fullscreen"
+        >
+          <Icon name={fullscreen ? "x" : "maximize"} size={18} />
+        </button>
+        <div className="pane-toggle" role="tablist">
+          {PANES.map((p) => (
+            <button key={p} role="tab" aria-selected={shownPane === p} className={shownPane === p ? "active" : ""} onClick={() => (calibration ? leaveCalibration(p) : setPane(pane === p ? null : p))}>
+              {t(`pane.${p}`)}
+            </button>
+          ))}
+        </div>
+      </main>
+
+      {/* The chat stays mounted while hidden so a running turn keeps streaming into it. */}
+      {!calibration && (
+        <section className="side-pane" hidden={!pane} aria-label={pane ? t(`pane.${pane}`) : undefined}>
+          <div hidden={pane !== "chat"} className="pane-body">
+            <DesignChat
+              profile={profile}
+              code={code}
+              changedValues={values}
+              chat={chat}
+              setChat={setChat}
+              onBusy={setChatBusy}
+              lastRender={lastRender}
+              onCode={(next) => {
+                // Code from the chat comes without an imported mesh: it goes back in.
+                setCode(joinMesh(next, editCode.mesh));
+                setValues({});
+              }}
+            />
+          </div>
+          {pane === "code" && (
+            <div className="pane-body">
+              <div className="panel-head">
+                <h2>{t("code.title")}</h2>
+                <div className="share-actions">
+                  <button onClick={() => importRef.current?.click()} disabled={chatBusy} data-testid="share-import">{t("share.import")}</button>
+                  <button onClick={exportFile} disabled={!code.trim()} data-testid="share-export">{t("share.export")}</button>
+                  <button onClick={exportMakerworld} disabled={!code.trim() || !!stlPart} title={t("share.makerworldTitle")} data-testid="share-makerworld">{t("share.makerworld")}</button>
+                </div>
+              </div>
+              <p className="muted share-hint">{t("share.hint")}</p>
+              {importError && <p className="chat-note error">{importError}</p>}
+              <CodeEditor value={editCode.code} onChange={(c) => setCode(joinMesh(c, editCode.mesh))} />
+              <LogPanel result={rendered?.result} />
+            </div>
+          )}
+          {pane === "templates" && (
+            <div className="pane-body">
+              <TemplatePanel disabled={chatBusy} onPick={(tpl) => startFromTemplate(tpl.id, tpl.code)} onImportStl={() => importRef.current?.click()} />
+              {importError && <p className="chat-note error">{importError}</p>}
+            </div>
+          )}
+          {pane === "library" && (
+            <div className="pane-body">
+              <LibraryPanel
+                openPartId={openPart?.id}
+                revision={libraryRevision}
+                canOpen={!chatBusy}
+                onOpen={(part, n) => void openVersion(part, n)}
+                onShare={(part, n) => void shareVersion(part, n)}
+                onFeedback={() => setLibraryRevision((r) => r + 1)}
+                onDeleted={(id) => {
+                  if (openPart?.id === id) setOpenPart(null);
+                  setLibraryRevision((r) => r + 1);
+                }}
+              />
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Phone: the main views in a bar at the bottom, in reach of the thumb. Code sits under "Adjust". */}
+      <nav className="phone-nav" aria-label={t("nav.label")} ref={navRef}>
+        {([null, "chat", "templates", "library"] as const).map((p) => {
+          const active = !calibration && (p === null ? pane === null || pane === "code" : pane === p);
+          return (
+            <button key={p ?? "adjust"} className={active ? "active" : ""} aria-current={active ? "page" : undefined} onClick={() => { if (calibration) leaveCalibration(p); else setPane(p); window.scrollTo({ top: 0 }); }} data-testid={`nav-${p ?? "adjust"}`}>
+              <Icon name={NAV_ICONS[p ?? "adjust"]} size={22} className="nav-icon" />
+              {t(`nav.${p ?? "adjust"}`)}
+            </button>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}
+
+/** The engine state; on phones only a coloured dot, whose text shows on a tap and always for an error. */
+function StatusBadge({ status, label, detail }: { status: string; label: string; detail?: string }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const timer = setTimeout(() => setOpen(false), 3000);
+    return () => clearTimeout(timer);
+  }, [open]);
+  return (
+    <button type="button" className={`status status-${status}${open ? " open" : ""}`} title={detail ?? label} aria-label={label} onClick={() => setOpen(!open)} data-testid="status">
+      <span className="status-text">{label}</span>
+    </button>
+  );
+}
+
+/** A size in mm with at most one decimal. */
+const num1 = (n: number) => String(Math.round(n * 10) / 10);

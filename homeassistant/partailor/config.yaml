@@ -1,0 +1,28 @@
+# Home Assistant add-on. Bump `version` (YYYY.M.N) to ship a change to add-on users: the image workflow
+# publishes ghcr.io/dhirschi/partailor:<version> on every push to main, and Home Assistant offers the update
+# when this number changes.
+name: Partailor Server
+version: "2026.12.48"
+slug: partailor
+description: Calibrate once, and every 3D-printed part fits – in Partailor, OpenSCAD or your AI assistant
+url: https://github.com/dhirschi/partailor
+arch:
+  - amd64
+  - aarch64
+image: ghcr.io/dhirschi/partailor
+startup: application
+boot: auto
+# Sidebar panel through Home Assistant's Ingress (Home Assistant handles the login).
+ingress: true
+ingress_port: 8080
+ingress_stream: true
+panel_icon: mdi:printer-3d
+panel_title: Partailor
+# Optional direct access, e.g. http://homeassistant.local:8080 (off by default; set a password in Partailor first).
+ports:
+  8080/tcp: null
+# Partailor only reads states from Home Assistant's API: the filament loaded in a Bambu Lab printer (ha-bambulab)
+# sets the material.
+homeassistant_api: true
+environment:
+  PARTAILOR_HOME_ASSISTANT: "true"

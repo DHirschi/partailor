@@ -1,0 +1,416 @@
+/**
+ * The part library, independent of where it is stored: types, input checks, the backup file format
+ * and the `LibraryStore` interface. The server keeps the library in SQLite; a browser-only build can
+ * keep it in IndexedDB. Both implement the same interface and pass the same contract tests
+ * (`@partailor/core/library-contract`).
+ */
+import { MATES, type FeedbackRating, type Mate, type Severity } from "./feedback.js";
+import { FITS, HOLE_TYPES, MATERIALS, MAX_HISTORY, MAX_PRINTER_NAME, SCREW_HOLES, validateProfile, type ProfileChange, type Fit, type FitProfile, type HoleType, type Material } from "./profile.js";
+import { normalizePrinter, type CustomPrinter } from "./printers.js";
+import { normalizeCosts, type CostSettings } from "./costs.js";
+
+/** How a printed part fitted (not to be confused with the calibration plate's `RATINGS`). */
+export const PRINT_RATINGS = ["fits", "tight", "loose"] as const satisfies readonly FeedbackRating[];
+type Rating = FeedbackRating;
+
+export interface VersionInput {
+  code: string;
+  values: Record<string, unknown>;
+  profile: FitProfile;
+  /** Design conversation (opaque to the store), so the chat can continue later. */
+  chat?: unknown;
+  /** PNG data URL of the preview. */
+  thumbnail?: string;
+  note?: string;
+}
+
+export interface VersionSummary {
+  n: number;
+  material: Material;
+  profileName: string;
+  calibrated: Calibrated;
+  note: string | null;
+  createdAt: string;
+  hasThumbnail: boolean;
+  feedback: Feedback[];
+}
+
+export type Calibrated = "none" | "partial" | "full";
+
+export interface Version extends VersionSummary {
+  code: string;
+  values: Record<string, unknown>;
+  profile: FitProfile;
+  chat: unknown;
+}
+
+export interface Feedback {
+  id: number;
+  version: number;
+  rating: Rating;
+  /** Which connection the rating is about (absent for overall feedback). */
+  mate: Mate | null;
+  fit: Fit | null;
+  severity: Severity;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface FeedbackInput {
+  rating: string;
+  mate?: string;
+  fit?: string;
+  severity?: number;
+  note?: string;
+}
+
+/** Feedback about one fit, with the clearance the part was printed with. */
+export interface ProfileFeedback {
+  partId: string;
+  partName: string;
+  version: number;
+  rating: Rating;
+  mate: Mate;
+  fit: Fit;
+  severity: Severity;
+  clearance: number;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface PartSummary {
+  id: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+  versions: number;
+  latest: { n: number; material: Material; hasThumbnail: boolean };
+  lastRating: Rating | null;
+  /** Labels for sorting the library, e.g. "Kitchen", "Garden"; see `checkTags`. */
+  tags: string[];
+}
+
+export interface Part extends Omit<PartSummary, "latest"> {
+  history: VersionSummary[];
+}
+
+// --- Backup file ------------------------------------------------------------
+
+export const BACKUP_FORMAT = "partailor-backup";
+/** Written before the app was renamed. */
+export const LEGACY_BACKUP_FORMAT = "print2fit-backup";
+export const BACKUP_VERSION = 1;
+
+export interface BackupFeedback {
+  rating: Rating;
+  mate: Mate | null;
+  fit: Fit | null;
+  severity: Severity;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface BackupVersion {
+  n: number;
+  code: string;
+  values: Record<string, unknown>;
+  profile: FitProfile;
+  chat: unknown;
+  /** PNG data URL, or null. */
+  thumbnail: string | null;
+  note: string | null;
+  createdAt: string;
+  feedback: BackupFeedback[];
+}
+
+export interface BackupPart {
+  id: string;
+  name: string;
+  /** Added after format version 1 was released; older files have none. */
+  tags?: string[];
+  createdAt: string;
+  updatedAt: string;
+  versions: BackupVersion[];
+}
+
+export interface Backup {
+  format: typeof BACKUP_FORMAT;
+  version: number;
+  exportedAt: string;
+  profiles: FitProfile[];
+  parts: BackupPart[];
+  /** The user's own printers; added after format version 1 was released, older files have none. */
+  printers?: CustomPrinter[];
+  /** Print cost settings; added after format version 1 was released, older files have none. */
+  costs?: CostSettings;
+}
+
+export interface RestoreResult {
+  profilesAdded: number;
+  profilesKept: number;
+  partsAdded: number;
+  partsKept: number;
+  printersAdded: number;
+  printersKept: number;
+  /** The backup's cost settings were taken because none had been saved here. */
+  costsAdded: boolean;
+}
+
+// --- The interface ------------------------------------------------------------
+
+/**
+ * Everything the app does with its library. Methods that address a missing part or version
+ * resolve to `undefined` / `false`; invalid input rejects with an `InputError`.
+ */
+export interface LibraryStore {
+  listProfiles(): Promise<FitProfile[]>;
+  putProfile(profile: unknown): Promise<FitProfile>;
+  deleteProfile(id: string): Promise<boolean>;
+
+  /** The user's own printers (with sizes), by name. */
+  listPrinters(): Promise<CustomPrinter[]>;
+  /** Adds or replaces a printer by name (cleaned with `normalizePrinter`). */
+  putPrinter(printer: unknown): Promise<CustomPrinter>;
+  deletePrinter(name: string): Promise<boolean>;
+
+  /** Print cost settings; empty ones (without `updatedAt`) until the user saves any. */
+  getCosts(): Promise<CostSettings>;
+  /** Replaces the cost settings (cleaned with `normalizeCosts`) and stamps `updatedAt`. */
+  putCosts(costs: unknown): Promise<CostSettings>;
+
+  /** Newest change first; `query` matches part names and tags (case-insensitive substring). */
+  listParts(query?: string): Promise<PartSummary[]>;
+  createPart(name: string, version: VersionInput): Promise<{ id: string; n: number }>;
+  addVersion(partId: string, version: VersionInput): Promise<number | undefined>;
+  getPart(id: string): Promise<Part | undefined>;
+  getVersion(id: string, n: number): Promise<Version | undefined>;
+  /** PNG data URL of a version's preview. */
+  thumbnail(id: string, n: number): Promise<string | undefined>;
+  renamePart(id: string, name: string): Promise<boolean>;
+  /** Replaces a part's tags (cleaned with `checkTags`); does not count as a change to the part. */
+  setTags(id: string, tags: unknown): Promise<boolean>;
+  deletePart(id: string): Promise<boolean>;
+
+  addFeedback(partId: string, version: number, input: FeedbackInput): Promise<Feedback | undefined>;
+  deleteFeedback(partId: string, id: number): Promise<boolean>;
+  /** Fit feedback on parts printed with a profile (by id), oldest first. */
+  profileFeedback(profileId: string): Promise<ProfileFeedback[]>;
+
+  exportBackup(): Promise<Backup>;
+  /**
+   * Adds what is missing; a part or profile whose id, or a printer whose name, exists stays as it is. Cost settings
+   * are taken only while none were saved.
+   */
+  restoreBackup(backup: unknown): Promise<RestoreResult>;
+}
+
+// --- Checks shared by every store ---------------------------------------------
+
+export class InputError extends Error {}
+
+export const MAX_THUMBNAIL = 512 * 1024;
+const PNG_DATA_URL = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
+
+const CHANGE_KEYS = new Set<string>([...FITS.flatMap((f) => [`printed.${f}`, `external.${f}`, `thread.${f}`]), "holeComp"]);
+
+const isChangeKey = (what: unknown): boolean => {
+  if (typeof what !== "string") return false;
+  if (CHANGE_KEYS.has(what)) return true;
+  const [h, type, ...rest] = what.split(".");
+  const size = rest.join(".");
+  return h === "hole" && SCREW_HOLES[size]?.[type as HoleType] !== undefined;
+};
+
+/** Calibrated screw holes of an untrusted profile: known types and sizes with a number. */
+function normalizeHoles(input: unknown): FitProfile["holes"] {
+  if (!input || typeof input !== "object") return undefined;
+  const out: NonNullable<FitProfile["holes"]> = {};
+  for (const type of HOLE_TYPES) {
+    const sizes = (input as Record<string, unknown>)[type];
+    if (!sizes || typeof sizes !== "object") continue;
+    const clean: Record<string, number> = {};
+    for (const [size, v] of Object.entries(sizes as Record<string, unknown>)) {
+      if (SCREW_HOLES[size]?.[type] !== undefined) clean[size] = Number(v);
+    }
+    if (Object.keys(clean).length) out[type] = clean;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** Keeps the well-formed entries of a profile's history (it is informational, so bad entries are dropped, not refused). */
+function normalizeHistory(input: unknown): ProfileChange[] {
+  if (!Array.isArray(input)) return [];
+  const out: ProfileChange[] = [];
+  for (const e of input.slice(-MAX_HISTORY)) {
+    if (!e || typeof e !== "object") continue;
+    const { at, source, changes } = e as Partial<ProfileChange>;
+    if (typeof at !== "string" || Number.isNaN(Date.parse(at)) || (source !== "calibration" && source !== "feedback") || !Array.isArray(changes)) continue;
+    const clean = changes
+      .filter((c) => c && isChangeKey(c.what) && Number.isFinite(c.from) && Number.isFinite(c.to))
+      .slice(0, 20)
+      .map((c) => ({ what: c.what, from: Number(c.from), to: Number(c.to) }));
+    out.push({ at, source, changes: clean });
+  }
+  return out;
+}
+
+export function normalizeProfile(input: unknown): FitProfile {
+  const p = input as FitProfile;
+  if (!p || typeof p !== "object" || typeof p.id !== "string" || typeof p.printer !== "string") {
+    throw new InputError("profile: id and printer required");
+  }
+  if (!p.printer.trim() || p.printer.length > MAX_PRINTER_NAME) throw new InputError("profile: printer name empty or too long");
+  if (!(MATERIALS as readonly string[]).includes(p.material)) throw new InputError(`profile: unknown material ${p.material}`);
+  const profile: FitProfile = {
+    id: p.id,
+    printer: p.printer,
+    material: p.material,
+    printed: { loose: Number(p.printed?.loose), slide: Number(p.printed?.slide), press: Number(p.printed?.press) },
+    external: { loose: Number(p.external?.loose), slide: Number(p.external?.slide), press: Number(p.external?.press) },
+    ...(p.thread && typeof p.thread === "object"
+      ? { thread: { loose: Number(p.thread.loose), slide: Number(p.thread.slide), press: Number(p.thread.press) } }
+      : {}),
+    holeComp: Number(p.holeComp),
+    calibratedAt: {},
+  };
+  const holes = normalizeHoles(p.holes);
+  if (holes) profile.holes = holes;
+  for (const k of ["printed", "external", "thread", "insert", "screw"] as const) {
+    const at = p.calibratedAt?.[k];
+    if (typeof at === "string") profile.calibratedAt[k] = at;
+  }
+  const history = normalizeHistory(p.history);
+  if (history.length) profile.history = history;
+  try {
+    validateProfile(profile);
+  } catch (e) {
+    throw new InputError((e as Error).message);
+  }
+  return profile;
+}
+
+export function calibrationLabel(p: FitProfile): Calibrated {
+  // The thread test is extra; "full" means holes for printed and for real parts.
+  const n = [p.calibratedAt.printed, p.calibratedAt.external].filter(Boolean).length;
+  return n === 2 ? "full" : n === 1 ? "partial" : "none";
+}
+
+export function checkName(name: unknown): string {
+  const clean = typeof name === "string" ? name.trim() : "";
+  if (!clean || clean.length > 120) throw new InputError("name must be 1–120 characters");
+  return clean;
+}
+
+export const MAX_TAGS = 20;
+export const MAX_TAG_LENGTH = 30;
+
+/**
+ * Cleans a list of tags: trims and collapses spaces, drops empty ones and duplicates (ignoring case;
+ * the first spelling stays), keeps the order. Too many or too long tags are an InputError.
+ */
+export function checkTags(input: unknown): string[] {
+  if (!Array.isArray(input)) throw new InputError("tags must be a list");
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const t of input) {
+    if (typeof t !== "string") throw new InputError("tags must be text");
+    const clean = t.replace(/\s+/g, " ").trim();
+    if (!clean) continue;
+    if (clean.length > MAX_TAG_LENGTH) throw new InputError(`tags can be at most ${MAX_TAG_LENGTH} characters`);
+    const key = clean.toLocaleLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+  }
+  if (out.length > MAX_TAGS) throw new InputError(`at most ${MAX_TAGS} tags per part`);
+  return out;
+}
+
+/** Bytes a base64 string decodes to. */
+const base64Bytes = (b64: string) => Math.floor((b64.length * 3) / 4) - (b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0);
+
+export function checkThumbnail(dataUrl: unknown): string | null {
+  if (dataUrl === undefined || dataUrl === null || dataUrl === "") return null;
+  if (typeof dataUrl !== "string" || !PNG_DATA_URL.test(dataUrl)) throw new InputError("thumbnail must be a PNG data URL");
+  if (base64Bytes(dataUrl.slice(dataUrl.indexOf(",") + 1)) > MAX_THUMBNAIL) throw new InputError("thumbnail too large");
+  return dataUrl;
+}
+
+export interface CleanVersion {
+  code: string;
+  values: Record<string, unknown>;
+  profile: FitProfile;
+  chat: unknown;
+  thumbnail: string | null;
+  note: string | null;
+}
+
+export function checkVersion(v: VersionInput): CleanVersion {
+  if (!v || typeof v.code !== "string" || !v.code.trim()) throw new InputError("code required");
+  if (!v.values || typeof v.values !== "object" || Array.isArray(v.values)) throw new InputError("values must be an object");
+  return {
+    code: v.code,
+    values: v.values,
+    profile: normalizeProfile(v.profile),
+    chat: v.chat === undefined ? null : v.chat,
+    thumbnail: checkThumbnail(v.thumbnail),
+    note: v.note?.trim() || null,
+  };
+}
+
+export function checkFeedback(input: FeedbackInput): Omit<BackupFeedback, "createdAt"> {
+  const { rating } = input ?? ({} as FeedbackInput);
+  if (!(PRINT_RATINGS as readonly string[]).includes(rating)) throw new InputError(`rating must be one of ${PRINT_RATINGS.join(", ")}`);
+  const mate = input.mate ?? null;
+  const fit = input.fit ?? null;
+  if ((mate === null) !== (fit === null)) throw new InputError("mate and fit go together");
+  if (mate !== null && !(MATES as readonly string[]).includes(mate)) throw new InputError(`mate must be one of ${MATES.join(", ")}`);
+  if (fit !== null && !(FITS as readonly string[]).includes(fit)) throw new InputError(`fit must be one of ${FITS.join(", ")}`);
+  const severity = input.severity ?? 1;
+  if (severity !== 1 && severity !== 2) throw new InputError("severity must be 1 or 2");
+  return { rating: rating as Rating, mate: mate as Mate | null, fit: fit as Fit | null, severity, note: input.note?.trim().slice(0, 1000) || null };
+}
+
+const isText = (v: unknown, max = 1000): v is string => typeof v === "string" && v.length <= max;
+const iso = (v: unknown) => (typeof v === "string" && !Number.isNaN(Date.parse(v)) ? v : new Date().toISOString());
+
+/** Checks a whole backup file before anything is restored. */
+export function parseBackup(input: unknown): { profiles: FitProfile[]; parts: BackupPart[]; printers: CustomPrinter[]; costs?: CostSettings } {
+  const b = input as Partial<Backup> | null;
+  if (!b || typeof b !== "object" || (b.format !== BACKUP_FORMAT && b.format !== LEGACY_BACKUP_FORMAT)) throw new InputError("not a Partailor backup file");
+  if (typeof b.version !== "number" || b.version > BACKUP_VERSION) throw new InputError("backup is from a newer Partailor: update first");
+  if (!Array.isArray(b.profiles) || !Array.isArray(b.parts)) throw new InputError("backup: profiles and parts missing");
+  if (b.printers !== undefined && !Array.isArray(b.printers)) throw new InputError("backup: printers must be a list");
+  const printers = (b.printers ?? []).map((p, i) => within(`backup printer ${i + 1}`, () => normalizePrinter(p)));
+  const costs = b.costs === undefined || b.costs === null ? undefined : within("backup costs", () => normalizeCosts(b.costs));
+  return { profiles: b.profiles.map((p) => normalizeProfile(p)), parts: b.parts.map((p, i) => checkBackupPart(p, i)), printers, ...(costs && { costs }) };
+}
+
+/** Runs a check and names where in the backup it failed. */
+function within<T>(where: string, check: () => T): T {
+  try {
+    return check();
+  } catch (e) {
+    throw new InputError(`${where}: ${(e as Error).message}`);
+  }
+}
+
+function checkBackupPart(input: unknown, i: number): BackupPart {
+  const p = input as Partial<BackupPart> | null;
+  const where = `backup part ${i + 1}`;
+  if (!p || typeof p !== "object" || !isText(p.id, 100) || !p.id) throw new InputError(`${where}: id missing`);
+  const name = within(where, () => checkName(p.name));
+  if (!Array.isArray(p.versions) || p.versions.length === 0) throw new InputError(`${where}: no versions`);
+  const seen = new Set<number>();
+  const versions = p.versions.map((v, j) =>
+    within(`${where}, version ${j + 1}`, () => {
+      if (!v || typeof v !== "object") throw new InputError("invalid");
+      if (!Number.isInteger(v.n) || v.n < 1 || seen.has(v.n)) throw new InputError("bad number");
+      seen.add(v.n);
+      const feedback = (Array.isArray(v.feedback) ? v.feedback : []).map((f) => ({ ...checkFeedback(f as unknown as FeedbackInput), createdAt: iso(f?.createdAt) }));
+      return { n: v.n, ...checkVersion(v as unknown as VersionInput), createdAt: iso(v.createdAt), feedback };
+    }),
+  );
+  const tags = p.tags === undefined ? [] : within(where, () => checkTags(p.tags));
+  return { id: p.id, name, tags, createdAt: iso(p.createdAt), updatedAt: iso(p.updatedAt), versions };
+}

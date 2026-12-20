@@ -1,0 +1,281 @@
+/**
+ * Contract tests every `LibraryStore` must pass, whatever it stores into (SQLite on the server,
+ * IndexedDB in the browser). Call `libraryContract` from a vitest file with a factory that returns
+ * a fresh, empty store each time.
+ */
+import { beforeEach, describe, expect, it } from "vitest";
+import type { LibraryStore, VersionInput } from "./library.js";
+import { defaultProfile } from "./profile.js";
+
+const PLA = defaultProfile("PLA");
+const PETG = defaultProfile("PETG");
+/** 1×1 transparent PNG. */
+export const TINY_PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+const v = (code = "cube(10);", extra: Partial<VersionInput> = {}): VersionInput => ({ code, values: { w: 10 }, profile: PLA, ...extra });
+const tick = () => new Promise((r) => setTimeout(r, 2));
+
+export function libraryContract(name: string, make: () => Promise<LibraryStore>) {
+  describe(`LibraryStore contract: ${name}`, () => {
+    let store: LibraryStore;
+    beforeEach(async () => {
+      store = await make();
+    });
+
+    it("numbers versions per part and lists the most recently changed part first", async () => {
+      const a = await store.createPart("Rohrhalter", v());
+      expect(a.n).toBe(1);
+      await tick();
+      const b = await store.createPart("Deckel", v());
+      await tick();
+      expect(await store.addVersion(a.id, v("cube(12);", { profile: PETG, chat: { history: [1] } }))).toBe(2);
+      expect(await store.addVersion("nope", v())).toBeUndefined();
+
+      const list = await store.listParts();
+      expect(list.map((p) => p.name)).toEqual(["Rohrhalter", "Deckel"]);
+      expect(list[0]).toMatchObject({ id: a.id, versions: 2, latest: { n: 2, material: "PETG", hasThumbnail: false }, lastRating: null });
+      expect((await store.listParts("ROHR")).map((p) => p.id)).toEqual([a.id]);
+      expect(await store.listParts("%")).toEqual([]);
+      expect(await store.listParts("_")).toEqual([]);
+
+      const v2 = (await store.getVersion(a.id, 2))!;
+      expect(v2).toMatchObject({ n: 2, code: "cube(12);", values: { w: 10 }, material: "PETG", chat: { history: [1] }, calibrated: "none", note: null });
+      expect(v2.profile).toEqual(PETG);
+      expect((await store.getVersion(a.id, 1))!.chat).toBeNull();
+      expect(await store.getVersion(a.id, 3)).toBeUndefined();
+      expect((await store.getPart(a.id))!.history.map((h) => h.n)).toEqual([2, 1]);
+      expect((await store.getPart(b.id))!).toMatchObject({ name: "Deckel", versions: 1, lastRating: null });
+      expect(await store.getPart("nope")).toBeUndefined();
+    });
+
+    it("lists parts changed at the same moment newest-created first", async () => {
+      const ids = [];
+      for (const n of ["a", "b", "c"]) ids.push((await store.createPart(n, v())).id);
+      const list = await store.listParts();
+      // Same millisecond or not: the last one created comes first.
+      if (new Set(list.map((p) => p.updatedAt)).size === 1) expect(list.map((p) => p.id)).toEqual(ids.reverse());
+    });
+
+    it("keeps preview images and notes", async () => {
+      const { id } = await store.createPart("Mit Bild", v("cube(1);", { thumbnail: TINY_PNG, note: "  erste  " }));
+      await store.addVersion(id, v());
+      expect(await store.thumbnail(id, 1)).toBe(TINY_PNG);
+      expect(await store.thumbnail(id, 2)).toBeUndefined();
+      expect(await store.thumbnail(id, 9)).toBeUndefined();
+      const part = (await store.getPart(id))!;
+      expect(part.history.map((h) => [h.n, h.hasThumbnail, h.note])).toEqual([[2, false, null], [1, true, "erste"]]);
+      expect((await store.listParts())[0]!.latest.hasThumbnail).toBe(false);
+    });
+
+    it("validates input without storing anything", async () => {
+      await expect(store.createPart("", v())).rejects.toThrow(/name/);
+      await expect(store.createPart("x".repeat(121), v())).rejects.toThrow(/name/);
+      await expect(store.createPart("x", v(""))).rejects.toThrow(/code/);
+      await expect(store.createPart("x", { ...v(), values: [] as unknown as Record<string, unknown> })).rejects.toThrow(/values/);
+      await expect(store.createPart("x", v("cube(1);", { profile: { ...PLA, printed: { loose: 0.1, slide: 0.2, press: 0.3 } } }))).rejects.toThrow(
+        /loose > slide > press/,
+      );
+      await expect(store.createPart("x", v("cube(1);", { thumbnail: "data:image/gif;base64,AAAA" }))).rejects.toThrow(/PNG/);
+      expect(await store.listParts()).toEqual([]);
+    });
+
+    it("renames and deletes parts", async () => {
+      const { id } = await store.createPart("Halter", v());
+      expect(await store.renamePart(id, "  Rohrhalter ")).toBe(true);
+      expect((await store.getPart(id))!.name).toBe("Rohrhalter");
+      await expect(store.renamePart(id, " ")).rejects.toThrow(/name/);
+      expect(await store.renamePart("nope", "x")).toBe(false);
+      expect(await store.deletePart(id)).toBe(true);
+      expect(await store.deletePart(id)).toBe(false);
+      expect(await store.getPart(id)).toBeUndefined();
+      expect(await store.getVersion(id, 1)).toBeUndefined();
+      expect(await store.listParts()).toEqual([]);
+    });
+
+    it("tags parts, finds them by tag and keeps the order", async () => {
+      const a = await store.createPart("Halter", v());
+      await tick();
+      const b = await store.createPart("Deckel", v());
+      expect((await store.getPart(a.id))!.tags).toEqual([]);
+      expect((await store.listParts())[0]!.tags).toEqual([]);
+
+      expect(await store.setTags(a.id, ["  Garten ", "garten", "Bad   Zimmer", "", "GARTEN"])).toBe(true);
+      expect((await store.getPart(a.id))!.tags).toEqual(["Garten", "Bad Zimmer"]);
+      expect(await store.setTags("nope", ["x"])).toBe(false);
+      // Tagging does not count as a change: the order stays.
+      expect((await store.listParts()).map((p) => p.id)).toEqual([b.id, a.id]);
+      expect((await store.listParts()).find((p) => p.id === a.id)!.tags).toEqual(["Garten", "Bad Zimmer"]);
+
+      expect((await store.listParts("gart")).map((p) => p.id)).toEqual([a.id]);
+      expect((await store.listParts("deck")).map((p) => p.id)).toEqual([b.id]);
+      expect(await store.listParts("%")).toEqual([]);
+
+      await expect(store.setTags(a.id, "Garten")).rejects.toThrow();
+      await expect(store.setTags(a.id, [1])).rejects.toThrow();
+      await expect(store.setTags(a.id, Array.from({ length: 21 }, (_, i) => `t${i}`))).rejects.toThrow(/tags/);
+      await expect(store.setTags(a.id, ["x".repeat(31)])).rejects.toThrow(/at most 30/);
+      expect((await store.getPart(a.id))!.tags).toEqual(["Garten", "Bad Zimmer"]);
+
+      expect(await store.setTags(a.id, [])).toBe(true);
+      expect((await store.getPart(a.id))!.tags).toEqual([]);
+    });
+
+    it("stores feedback per version and removes it with the part", async () => {
+      const { id } = await store.createPart("Halter", v());
+      await store.addVersion(id, v());
+      const first = (await store.addFeedback(id, 1, { rating: "tight", note: " Rohr geht nicht rein " }))!;
+      expect(first).toMatchObject({ version: 1, rating: "tight", mate: null, fit: null, severity: 1, note: "Rohr geht nicht rein" });
+      await store.addFeedback(id, 2, { rating: "fits" });
+      expect(await store.addFeedback(id, 3, { rating: "fits" })).toBeUndefined();
+      await expect(store.addFeedback(id, 1, { rating: "great" })).rejects.toThrow(/rating/);
+      await expect(store.addFeedback(id, 1, { rating: "tight", mate: "external" })).rejects.toThrow(/together/);
+      await expect(store.addFeedback(id, 1, { rating: "tight", mate: "external", fit: "snug" })).rejects.toThrow(/fit/);
+      await expect(store.addFeedback(id, 1, { rating: "tight", severity: 3 })).rejects.toThrow(/severity/);
+
+      const part = (await store.getPart(id))!;
+      expect(part.lastRating).toBe("fits");
+      expect(part.history.find((h) => h.n === 1)!.feedback).toMatchObject([{ id: first.id, rating: "tight" }]);
+      expect((await store.listParts())[0]!.lastRating).toBe("fits");
+
+      expect(await store.deleteFeedback(id, first.id)).toBe(true);
+      expect(await store.deleteFeedback(id, first.id)).toBe(false);
+      expect((await store.getVersion(id, 1))!.feedback).toEqual([]);
+
+      expect(await store.deletePart(id)).toBe(true);
+      // A new part never sees feedback of a deleted one.
+      const again = await store.createPart("Neu", v());
+      expect((await store.getPart(again.id))!.history[0]!.feedback).toEqual([]);
+    });
+
+    it("lists fit feedback per profile with the clearance it was printed with", async () => {
+      const { id } = await store.createPart("Halter", v());
+      await store.addVersion(id, v("cube(1);", { profile: { ...PLA, external: { loose: 0.5, slide: 0.3, press: 0.05 } } }));
+      await store.addVersion(id, v("cube(1);", { profile: PETG }));
+      await store.addFeedback(id, 1, { rating: "tight", mate: "external", fit: "slide", severity: 2 });
+      await store.addFeedback(id, 2, { rating: "fits", mate: "external", fit: "slide" });
+      await store.addFeedback(id, 2, { rating: "loose" }); // overall, no fit
+      await store.addFeedback(id, 3, { rating: "tight", mate: "printed", fit: "press" });
+      expect((await store.profileFeedback(PLA.id)).map((f) => [f.version, f.rating, f.fit, f.severity, f.clearance])).toEqual([
+        [1, "tight", "slide", 2, PLA.external.slide],
+        [2, "fits", "slide", 1, 0.3],
+      ]);
+      expect(await store.profileFeedback(PETG.id)).toMatchObject([{ partId: id, partName: "Halter", mate: "printed", fit: "press", clearance: PETG.printed.press }]);
+      expect(await store.profileFeedback("nope")).toEqual([]);
+    });
+
+    it("upserts profiles and drops unknown fields", async () => {
+      await store.putProfile({ ...PLA, extra: "x" });
+      await store.putProfile({ ...PLA, holeComp: 0.2, calibratedAt: { printed: "2026-12-01T00:00:00.000Z" } });
+      await store.putProfile(PETG);
+      expect(await store.listProfiles()).toEqual([PETG, { ...PLA, holeComp: 0.2, calibratedAt: { printed: "2026-12-01T00:00:00.000Z" } }].sort((a, b) => (a.id < b.id ? -1 : 1)));
+      await expect(store.putProfile({ id: "x" })).rejects.toThrow(/profile/);
+      expect(await store.deleteProfile(PLA.id)).toBe(true);
+      expect(await store.deleteProfile(PLA.id)).toBe(false);
+      expect(await store.listProfiles()).toEqual([PETG]);
+    });
+
+    it("stores the user's own printers by name", async () => {
+      expect(await store.listPrinters()).toEqual([]);
+      const ender = await store.putPrinter({ name: " Ender 5 ", volume: [220, 220, 300], speed: "slow", extra: 1 });
+      expect(ender).toMatchObject({ name: "Ender 5", volume: [220, 220, 300], speed: "slow" });
+      expect(ender).not.toHaveProperty("extra");
+      await store.putPrinter({ name: "Anet A8", volume: [220, 220, 240], speed: "slow" });
+      await store.putPrinter({ name: "Ender 5", volume: [220, 220, 280], speed: "normal" });
+      expect((await store.listPrinters()).map((p) => [p.name, p.volume[2], p.speed])).toEqual([
+        ["Anet A8", 240, "slow"],
+        ["Ender 5", 280, "normal"],
+      ]);
+      await expect(store.putPrinter({ name: "X", volume: [1, 2, 3] })).rejects.toThrow(/printer/);
+      expect(await store.deletePrinter("Anet A8")).toBe(true);
+      expect(await store.deletePrinter("Anet A8")).toBe(false);
+      expect((await store.listPrinters()).map((p) => p.name)).toEqual(["Ender 5"]);
+    });
+
+    it("keeps the printer's power", async () => {
+      expect(await store.putPrinter({ name: "Ender 5", volume: [220, 220, 300], speed: "slow", watts: 180.4 })).toMatchObject({ watts: 180 });
+      expect((await store.listPrinters())[0]!.watts).toBe(180);
+      await expect(store.putPrinter({ name: "X", volume: [220, 220, 220], watts: 99999 })).rejects.toThrow(/power/);
+    });
+
+    it("stores cost settings", async () => {
+      expect(await store.getCosts()).toEqual({ currency: "€", perKg: {} });
+      const saved = await store.putCosts({ currency: "CHF", perKg: { PLA: 18, PETG: 21 }, perKwh: 0.3, printerPrice: 900, extra: 1 });
+      expect(saved).toMatchObject({ currency: "CHF", perKg: { PLA: 18, PETG: 21 }, perKwh: 0.3, printerPrice: 900 });
+      expect(saved).not.toHaveProperty("extra");
+      expect(typeof saved.updatedAt).toBe("string");
+      expect(await store.getCosts()).toEqual(saved);
+      await expect(store.putCosts({ perKg: { PLA: -1 } })).rejects.toThrow(/costs/);
+      expect(await store.putCosts({ currency: "€", perKg: {} })).toMatchObject({ currency: "€", perKg: {} });
+      expect((await store.getCosts()).perKwh).toBeUndefined();
+    });
+
+    describe("backup", () => {
+      async function fill(s: LibraryStore) {
+        await s.putProfile({ ...PLA, printed: { ...PLA.printed, slide: 0.25 }, calibratedAt: { printed: "2026-12-01T10:00:00.000Z" } });
+        const p = await s.createPart("Rohrschelle", { ...v(), values: { d: 20 }, chat: { entries: [{ role: "user", text: "hi" }] }, thumbnail: TINY_PNG, note: "erste" });
+        await s.addVersion(p.id, { code: "cube(12);", values: { d: 21 }, profile: PLA });
+        await s.addFeedback(p.id, 2, { rating: "tight", mate: "external", fit: "slide", severity: 2, note: "klemmt" });
+        await s.createPart("Haken", v());
+        await s.setTags(p.id, ["Garten", "Rohr"]);
+        await s.putPrinter({ name: "Ender 5", volume: [220, 220, 300], speed: "slow" });
+        await s.putCosts({ currency: "€", perKg: { PLA: 20 }, perKwh: 0.35 });
+        return p.id;
+      }
+
+      it("restores everything into an empty library", async () => {
+        const id = await fill(store);
+        const file = JSON.parse(JSON.stringify(await store.exportBackup()));
+        expect(file).toMatchObject({ format: "partailor-backup", version: 1 });
+        expect(file.parts.map((p: { name: string }) => p.name)).toEqual(["Rohrschelle", "Haken"]);
+
+        const other = await make();
+        expect(await other.restoreBackup(file)).toEqual({ profilesAdded: 1, profilesKept: 0, partsAdded: 2, partsKept: 0, printersAdded: 1, printersKept: 0, costsAdded: true });
+        expect(await other.getCosts()).toEqual(await store.getCosts());
+        expect(await other.listProfiles()).toEqual(await store.listProfiles());
+        expect(await other.listPrinters()).toEqual(await store.listPrinters());
+        expect(await other.listParts()).toEqual(await store.listParts());
+        expect(await other.getPart(id)).toEqual(await store.getPart(id));
+        expect(await other.getVersion(id, 1)).toEqual(await store.getVersion(id, 1));
+        expect(await other.getVersion(id, 2)).toEqual(await store.getVersion(id, 2));
+        expect(await other.thumbnail(id, 1)).toBe(TINY_PNG);
+        expect((await other.getPart(id))!.tags).toEqual(["Garten", "Rohr"]);
+        expect(await other.profileFeedback(PLA.id)).toEqual(await store.profileFeedback(PLA.id));
+        // Versions continue after the restored ones.
+        expect(await other.addVersion(id, v())).toBe(3);
+        expect(JSON.parse(JSON.stringify(await other.exportBackup())).parts).toHaveLength(2);
+      });
+
+      it("never overwrites: existing parts and profiles stay as they are", async () => {
+        const id = await fill(store);
+        const file = await store.exportBackup();
+        await store.renamePart(id, "Umbenannt");
+        await store.putProfile({ ...PLA, printed: { ...PLA.printed, slide: 0.3 } });
+        await store.putPrinter({ name: "Ender 5", volume: [235, 235, 300], speed: "slow" });
+        await store.putCosts({ currency: "€", perKg: { PLA: 25 } });
+        expect(await store.restoreBackup(file)).toEqual({ profilesAdded: 0, profilesKept: 1, partsAdded: 0, partsKept: 2, printersAdded: 0, printersKept: 1, costsAdded: false });
+        expect((await store.getCosts()).perKg.PLA).toBe(25);
+        expect((await store.listPrinters())[0]!.volume[0]).toBe(235);
+        expect((await store.getPart(id))!.name).toBe("Umbenannt");
+        expect((await store.listProfiles())[0]!.printed.slide).toBe(0.3);
+      });
+
+      it("rejects files that are not backups, and bad parts, without changing anything", async () => {
+        const other = await make();
+        await expect(other.restoreBackup({ hello: 1 })).rejects.toThrow(/not a Partailor backup/);
+        await expect(other.restoreBackup({ format: "partailor-backup", version: 99, profiles: [], parts: [] })).rejects.toThrow(/newer/);
+        // Files written before the rename still restore.
+        expect(await other.restoreBackup({ format: "print2fit-backup", version: 1, profiles: [], parts: [] })).toMatchObject({ partsAdded: 0 });
+        await fill(store);
+        const file = await store.exportBackup();
+        file.parts.push({ ...file.parts[0]!, id: "other", versions: [{ ...file.parts[0]!.versions[0]!, code: "" }] });
+        await expect(other.restoreBackup(file)).rejects.toThrow(/version 1: code required/);
+        await expect(other.restoreBackup({ ...file, parts: [{ ...file.parts[0]!, tags: "Garten" }] })).rejects.toThrow(/tags/);
+        await expect(other.restoreBackup({ ...file, printers: [{ name: "X", volume: [1, 1, 1] }] })).rejects.toThrow(/backup printer 1/);
+        await expect(other.restoreBackup({ ...file, costs: { perKg: { PLA: "x" } } })).rejects.toThrow(/backup costs/);
+        expect((await other.getCosts()).updatedAt).toBeUndefined();
+        expect(await other.listPrinters()).toEqual([]);
+        expect(await other.listParts()).toEqual([]);
+        expect(await other.listProfiles()).toEqual([]);
+      });
+    });
+  });
+}

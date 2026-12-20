@@ -1,0 +1,19 @@
+/* The rescue and "browser too old" pages of boot.js: on their own, without the app's styles. */
+.boot-page { font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 36em; margin: 0 auto; padding: max(2em, env(safe-area-inset-top)) 1.2em 2em; color: #1c1917; }
+.boot-page h1 { font-size: 1.4em; line-height: 1.25; margin: 0.6em 0 0.4em; }
+.boot-page p { margin: 0 0 0.8em; }
+.boot-page .boot-small, .boot-page .boot-status { font-size: 0.85em; color: #57534e; }
+.boot-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 1em 0; }
+.boot-page button, .boot-page .button { font: inherit; font-size: 16px; min-height: 44px; padding: 8px 14px; border-radius: 6px; border: 1px solid #d6d3d1; background: #fff; color: #1c1917; text-decoration: none; display: inline-flex; align-items: center; cursor: pointer; }
+.boot-page button.primary { background: #c4420d; border-color: #c4420d; color: #fff; font-weight: 600; }
+.boot-page button.link { border: none; background: none; color: #c4420d; padding-left: 4px; }
+.boot-page details { margin-top: 1em; font-size: 0.85em; }
+.boot-page pre { white-space: pre-wrap; word-break: break-word; background: #f5f5f4; padding: 8px; border-radius: 6px; max-height: 40vh; overflow: auto; }
+@media (prefers-color-scheme: dark) {
+  body:has(.boot-page) { background: #1c1917; }
+  .boot-page { color: #f5f5f4; }
+  .boot-page .boot-small, .boot-page .boot-status { color: #a8a29e; }
+  .boot-page button, .boot-page .button { background: #292524; border-color: #44403c; color: #f5f5f4; }
+  .boot-page button.link { background: none; color: #fb923c; }
+  .boot-page pre { background: #292524; }
+}

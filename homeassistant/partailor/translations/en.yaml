@@ -1,0 +1,2 @@
+network:
+  8080/tcp: Direct access to the web UI without the Home Assistant sidebar (set a password in Partailor first)

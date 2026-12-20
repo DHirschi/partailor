@@ -1,0 +1,134 @@
+/**
+ * The library the app uses. By default it lives on the server (SQLite, reached over HTTP); a build
+ * with `VITE_LIBRARY=browser` keeps it in this browser's IndexedDB instead. Both implement the
+ * same `LibraryStore` interface from @partailor/core. The browser-only build always uses IndexedDB.
+ */
+import { STATIC } from "../mode";
+import type { Backup, CostSettings, CustomPrinter, Feedback, FitProfile, LibraryStore, Part, PartSummary, ProfileFeedback, RestoreResult, Version, VersionInput } from "@partailor/core";
+
+export { PRINT_RATINGS as RATINGS } from "@partailor/core";
+export type {
+  Feedback,
+  FeedbackRating as Rating,
+  Part,
+  PartSummary,
+  ProfileFeedback,
+  RestoreResult,
+  Version,
+  VersionInput,
+  VersionSummary,
+} from "@partailor/core";
+
+export interface AppLibrary extends LibraryStore {
+  /** Where the library is kept. */
+  readonly kind: "server" | "browser";
+  /** Image source for a version's preview (only for versions with `hasThumbnail`). */
+  thumbnailSrc(id: string, n: number): string | Promise<string | undefined>;
+}
+
+class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function call<T>(url: string, init?: { method?: string; body?: unknown }): Promise<T> {
+  const res = await fetch(url, {
+    method: init?.method ?? "GET",
+    ...(init?.body !== undefined ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(init.body) } : {}),
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
+    throw new HttpError(res.status, body.message ?? body.error ?? `HTTP ${res.status}`);
+  }
+  return (res.status === 204 ? undefined : await res.json()) as T;
+}
+
+/** A 404 means "no such part/version" and becomes `fallback`. */
+async function orMissing<T, F>(p: Promise<T>, fallback: F): Promise<T | F> {
+  try {
+    return await p;
+  } catch (e) {
+    if (e instanceof HttpError && e.status === 404) return fallback;
+    throw e;
+  }
+}
+
+const enc = encodeURIComponent;
+const part = (id: string) => `api/parts/${enc(id)}`;
+
+/** The library on the server. */
+export const serverLibrary: AppLibrary = {
+  kind: "server",
+  listProfiles: () => call<FitProfile[]>("api/profiles"),
+  putProfile: (p) => call<FitProfile>(`api/profiles/${enc((p as FitProfile).id)}`, { method: "PUT", body: p }),
+  deleteProfile: (id) => orMissing(call<void>(`api/profiles/${enc(id)}`, { method: "DELETE" }).then(() => true), false),
+  listPrinters: () => call<CustomPrinter[]>("api/printers"),
+  putPrinter: (p) => call<CustomPrinter>(`api/printers/${enc((p as CustomPrinter).name)}`, { method: "PUT", body: p }),
+  deletePrinter: (name) => orMissing(call<void>(`api/printers/${enc(name)}`, { method: "DELETE" }).then(() => true), false),
+  getCosts: () => call<CostSettings>("api/costs"),
+  putCosts: (c) => call<CostSettings>("api/costs", { method: "PUT", body: c }),
+
+  listParts: (q = "") => call<PartSummary[]>(`api/parts${q ? `?q=${enc(q)}` : ""}`),
+  createPart: (name, v) => call<{ id: string; n: number }>("api/parts", { method: "POST", body: { name, ...v } }),
+  addVersion: (id, v: VersionInput) => orMissing(call<{ n: number }>(`${part(id)}/versions`, { method: "POST", body: v }).then((r) => r.n), undefined),
+  getPart: (id) => orMissing(call<Part>(part(id)), undefined),
+  getVersion: (id, n) => orMissing(call<Version>(`${part(id)}/versions/${n}`), undefined),
+  thumbnail: async (id, n) => {
+    const res = await fetch(`${part(id)}/versions/${n}/thumbnail.png`);
+    if (!res.ok) return undefined;
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    let bin = "";
+    for (const b of bytes) bin += String.fromCharCode(b);
+    return `data:image/png;base64,${btoa(bin)}`;
+  },
+  thumbnailSrc: (id, n) => `${part(id)}/versions/${n}/thumbnail.png`,
+  renamePart: (id, name) => orMissing(call<Part>(part(id), { method: "PATCH", body: { name } }).then(() => true), false),
+  setTags: (id, tags) => orMissing(call<Part>(part(id), { method: "PATCH", body: { tags } }).then(() => true), false),
+  deletePart: (id) => orMissing(call<void>(part(id), { method: "DELETE" }).then(() => true), false),
+
+  addFeedback: (id, n, input) => orMissing(call<Feedback>(`${part(id)}/versions/${n}/feedback`, { method: "POST", body: input }), undefined),
+  deleteFeedback: (id, fid) => orMissing(call<void>(`${part(id)}/feedback/${fid}`, { method: "DELETE" }).then(() => true), false),
+  profileFeedback: (profileId) => call<ProfileFeedback[]>(`api/profiles/${enc(profileId)}/feedback`),
+
+  exportBackup: () => call<Backup>("api/backup"),
+  restoreBackup: (b) => call<RestoreResult>("api/backup", { method: "POST", body: b }),
+};
+
+/** The library in this browser (IndexedDB), opened on first use. */
+function browserLibrary(): AppLibrary {
+  const lib = import("./browser").then((m) => m.BrowserLibrary.open());
+  const use = <K extends keyof LibraryStore>(k: K) =>
+    ((...args: unknown[]) => lib.then((l) => (l[k] as (...a: unknown[]) => unknown).apply(l, args))) as unknown as LibraryStore[K];
+  return {
+    kind: "browser",
+    listProfiles: use("listProfiles"),
+    putProfile: use("putProfile"),
+    deleteProfile: use("deleteProfile"),
+    listPrinters: use("listPrinters"),
+    putPrinter: use("putPrinter"),
+    deletePrinter: use("deletePrinter"),
+    getCosts: use("getCosts"),
+    putCosts: use("putCosts"),
+    listParts: use("listParts"),
+    createPart: use("createPart"),
+    addVersion: use("addVersion"),
+    getPart: use("getPart"),
+    getVersion: use("getVersion"),
+    thumbnail: use("thumbnail"),
+    thumbnailSrc: (id: string, n: number) => use("thumbnail")(id, n),
+    renamePart: use("renamePart"),
+    setTags: use("setTags"),
+    deletePart: use("deletePart"),
+    addFeedback: use("addFeedback"),
+    deleteFeedback: use("deleteFeedback"),
+    profileFeedback: use("profileFeedback"),
+    exportBackup: use("exportBackup"),
+    restoreBackup: use("restoreBackup"),
+  };
+}
+
+export const library: AppLibrary = STATIC || import.meta.env.VITE_LIBRARY === "browser" ? browserLibrary() : serverLibrary;

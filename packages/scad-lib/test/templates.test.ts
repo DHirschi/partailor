@@ -1,0 +1,128 @@
+import { defaultProfile, parseCustomizer, parseFileNameParams, parsePrintSettings, parseTranslations, toProfileScad } from "@partailor/core";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { render } from "./render.js";
+
+const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../templates");
+const templates = fs.readdirSync(dir).filter((f) => f.endsWith(".scad"));
+const BODIES: Record<string, number> = { "sliding-lid-box.scad": 2, "leg-cap.scad": 4, "cable-grommet.scad": 2, "hinge.scad": 2,
+  "screw-jar.scad": 2, "press-lid-box.scad": 2, "snap-lid-box.scad": 2, "cable-channel.scad": 2,
+};
+const tpu = toProfileScad(defaultProfile("TPU"));
+
+describe("templates", () => {
+  it("are all there", () => {
+    expect(templates.sort()).toEqual([
+      "battery-holder.scad",
+      "bearing-mount.scad",
+      "cable-channel.scad",
+      "cable-clip.scad",
+      "cable-grommet.scad",
+      "device-holder.scad",
+      "drawer-divider.scad",
+      "handle.scad",
+      "hinge.scad",
+      "hose-adapter.scad",
+      "leg-cap.scad",
+      "magnet-holder.scad",
+      "pipe-clamp.scad",
+      "pipe-connector.scad",
+      "press-lid-box.scad",
+      "rod-holder.scad",
+      "rotary-knob.scad",
+      "screw-jar.scad",
+      "shelf-bracket.scad",
+      "shelf-pin.scad",
+      "sliding-lid-box.scad",
+      "snap-lid-box.scad",
+      "spacer.scad",
+      "tool-holder.scad",
+      "wall-hook.scad",
+    ]);
+  });
+
+  for (const file of templates) {
+    const code = fs.readFileSync(path.join(dir, file), "utf8");
+
+    it(`${file} renders cleanly, flat on the bed, with sliders`, async () => {
+      const r = await render(code);
+      expect(r.errors).toEqual([]);
+      expect(r.warnings).toEqual([]);
+      expect(r.bbox!.min[2]).toBeCloseTo(0, 3);
+      // pieces side by side become separate 3MF objects; everything else stays one
+      expect(r.bodies).toBe(BODIES[file] ?? 1);
+      expect(r.floating).toEqual([]);
+      expect(parseCustomizer(code).length).toBeGreaterThan(3);
+    });
+
+    it(`${file} has an English label for every parameter`, () => {
+      const tr = parseTranslations(code, "en");
+      const missing = parseCustomizer(code).map((p) => p.name).filter((n) => !tr[n]);
+      expect(missing).toEqual([]);
+    });
+
+    it(`${file} has a German translation for every shown text`, () => {
+      const tr = parseTranslations(code, "de");
+      const missing = new Set<string>();
+      for (const p of parseCustomizer(code)) {
+        for (const text of [p.name, p.group, p.description, p.measure, ...(p.type === "enum" ? p.options.map((o) => o.label) : [])]) {
+          if (text && !(text in tr) && !/^M\d/.test(text)) missing.add(text);
+        }
+      }
+      expect([...missing]).toEqual([]);
+    });
+
+    it(`${file} names real parameters in @show and @filename`, () => {
+      const params = parseCustomizer(code);
+      const byName = new Map(params.map((p) => [p.name, p]));
+      const problems: string[] = [];
+      for (const p of params.filter((x) => x.showIf)) {
+        const expr = p.showIf!.replace(/"[^"]*"/g, "");
+        for (const id of expr.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? []) {
+          if (!["true", "false"].includes(id) && !byName.has(id)) problems.push(`${p.name}: unknown ${id}`);
+        }
+        for (const [, id, value] of p.showIf!.matchAll(/([A-Za-z_][A-Za-z0-9_]*)\s*[!=]=\s*"([^"]*)"/g)) {
+          const q = byName.get(id!);
+          if (q?.type === "enum" && !q.options.some((o) => o.value === value)) problems.push(`${p.name}: ${id} has no option ${value}`);
+        }
+      }
+      const wanted = parseFileNameParams(code);
+      if (wanted.length === 0) problems.push("no @filename");
+      for (const entry of wanted) if (!byName.has(entry.split(":")[0]!)) problems.push(`@filename: unknown ${entry}`);
+      expect(problems).toEqual([]);
+    });
+
+    // Every slider, alone at its smallest and largest value: no piece may end up printed in mid-air
+    // (e.g. a groove deeper than the wall leaves the rim above it loose).
+    it(`${file} keeps every piece on the bed at each slider's limits`, async () => {
+      const problems: string[] = [];
+      for (const p of parseCustomizer(code)) {
+        if (p.type !== "number" || p.min === undefined || p.max === undefined) continue;
+        for (const v of [p.min, p.max]) {
+          const r = await render(code, { defines: ["-D", `${p.name}=${v}`] });
+          if (r.errors.length) problems.push(`${p.name}=${v}: ${r.errors[0]}`);
+          else if (r.floating?.length) problems.push(`${p.name}=${v}: ${r.floating.length} piece(s) float ${r.floating.map((f) => f.above.toFixed(1)).join(", ")} mm above the bed`);
+        }
+      }
+      expect(problems).toEqual([]);
+    }, 120_000);
+
+    it(`${file} renders with every dropdown option and another profile`, async () => {
+      for (const p of parseCustomizer(code)) {
+        if (p.type !== "enum" || typeof p.default !== "string") continue;
+        for (const o of p.options) {
+          const r = await render(code, { profile: tpu, defines: ["-D", `${p.name}="${o.value}"`] });
+          expect(r.errors, `${p.name}=${o.value}`).toEqual([]);
+        }
+      }
+    });
+  }
+
+  it("carry print settings, except the plain example box", () => {
+    for (const file of templates.filter((f) => f !== "sliding-lid-box.scad")) {
+      expect(parsePrintSettings(fs.readFileSync(path.join(dir, file), "utf8")).found, file).toBe(true);
+    }
+  });
+});

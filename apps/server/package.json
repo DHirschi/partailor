@@ -1,0 +1,29 @@
+{
+  "name": "@partailor/server",
+  "version": "0.1.0",
+  "license": "AGPL-3.0-or-later",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "NODE_OPTIONS=--disable-warning=ExperimentalWarning tsx watch src/index.ts",
+    "build": "tsup",
+    "start": "node --disable-warning=ExperimentalWarning dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.18.0",
+    "@fastify/static": "^11.0.0",
+    "fastify": "^5.12.8",
+    "openscad-wasm-prebuilt": "1.2.0"
+  },
+  "devDependencies": {
+    "@partailor/core": "*",
+    "@types/node": "^22.0.0",
+    "tsup": "^9.0.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "@partailor/scad-lib": "*",
+    "vitest": "^5.1.2"
+  }
+}

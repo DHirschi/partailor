@@ -1,0 +1,95 @@
+/**
+ * Renders the part (or a calibration piece) in the OpenSCAD worker whenever its source changes, a little
+ * debounced. A render that failed for lack of network is retried when the connection or the page comes back.
+ */
+import { boundingBox, LEGACY_LIBRARY, parseStl, type BoundingBox } from "@partailor/core";
+import p2fLib from "@partailor/scad-lib/partailor.scad?raw";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { RenderResult } from "./protocol";
+import { ScadRenderer } from "./renderer";
+
+export interface Rendered {
+  result: RenderResult;
+  positions?: Float32Array;
+  bbox?: BoundingBox;
+  /** The code this result belongs to. */
+  code?: string;
+}
+
+export type RenderStatus = "loading" | "ready" | "error" | "rendering";
+
+/** `source` must be memoized; undefined renders nothing (e.g. a half-typed calibration size). */
+export function useRender(source: { code: string; defines: string[] } | undefined, profileScad: string) {
+  const [engine, setEngine] = useState<"loading" | "ready" | "error">("loading");
+  const [engineError, setEngineError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [rendered, setRendered] = useState<Rendered>();
+  const rendererRef = useRef<ScadRenderer>(undefined);
+
+  useEffect(() => {
+    const r = new ScadRenderer();
+    r.onStatus = (s, msg) => {
+      setEngine(s);
+      setEngineError(msg);
+    };
+    rendererRef.current = r;
+    return () => r.dispose();
+  }, []);
+
+  const [retry, setRetry] = useState(0);
+  const lastFailed = rendered?.result.ok === false;
+  useEffect(() => {
+    if (!lastFailed) return;
+    const again = () => document.visibilityState === "visible" && setRetry((n) => n + 1);
+    window.addEventListener("online", again);
+    document.addEventListener("visibilitychange", again);
+    return () => {
+      window.removeEventListener("online", again);
+      document.removeEventListener("visibilitychange", again);
+    };
+  }, [lastFailed]);
+
+  const job = useMemo(() => source && { ...source, retry }, [source, retry]);
+  useEffect(() => {
+    const renderer = rendererRef.current;
+    if (!renderer || !job) return;
+    const handle = setTimeout(async () => {
+      setBusy(true);
+      const result = await renderer.render({
+        code: job.code,
+        defines: job.defines,
+        libraries: { "partailor.scad": p2fLib, "partailor_profile.scad": profileScad, ...LEGACY_LIBRARY },
+      });
+      if (!result) return; // superseded by a newer render
+      setBusy(false);
+      if (result.ok && result.stl) {
+        // A successful render also clears an earlier loading error (e.g. after being offline).
+        setEngine("ready");
+        setEngineError(undefined);
+        const { positions } = parseStl(result.stl);
+        setRendered({ result, positions, bbox: boundingBox(positions), code: job.code });
+      } else {
+        // Keep showing the last good model, but surface the errors.
+        setRendered((prev) => ({ ...prev, result, code: job.code }));
+      }
+    }, 120);
+    return () => clearTimeout(handle);
+  }, [job, profileScad]);
+
+  /** Renders other code once with the same library and profile, without replacing the shown model. */
+  const renderOnce = useCallback(
+    async (code: string) => {
+      const renderer = rendererRef.current;
+      if (!renderer) return undefined;
+      return renderer.renderAlways({
+        code,
+        defines: [],
+        libraries: { "partailor.scad": p2fLib, "partailor_profile.scad": profileScad, ...LEGACY_LIBRARY },
+      });
+    },
+    [profileScad],
+  );
+
+  const status: RenderStatus = engine === "error" ? "error" : busy ? "rendering" : engine;
+  return { rendered, busy, status, engineError, renderOnce };
+}

@@ -1,0 +1,82 @@
+name: online
+
+# Builds Partailor Online, the browser-only website, as a ready-to-upload package (workflow artifact), and, once
+# switched on, publishes it on Cloudflare.
+# The operator's details for the legal pages come from repository secrets, never from the repository.
+# Publishing runs only for main, only when the repository variable ONLINE_DEPLOY is "true", and only with the
+# Cloudflare token of the "partailor-online" environment; pull requests never get it.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build Partailor Online
+        run: npm run build:static -w apps/web
+        env:
+          VITE_LEGAL_NAME: ${{ secrets.LEGAL_NAME }}
+          VITE_LEGAL_ADDRESS: ${{ secrets.LEGAL_ADDRESS }}
+          VITE_LEGAL_EMAIL: ${{ secrets.LEGAL_EMAIL }}
+          VITE_LEGAL_HOST: ${{ vars.LEGAL_HOST }}
+          VITE_CF_ANALYTICS_TOKEN: ${{ vars.CF_ANALYTICS_TOKEN }}
+          VITE_SITE_URL: ${{ vars.ONLINE_URL }}
+      - name: Check the build
+        run: |
+          node scripts/check-online.mjs apps/web/dist-static | tee check.txt
+          {
+            echo "### Partailor Online"
+            echo '```'
+            cat check.txt
+            echo '```'
+            echo "Download the package **partailor-online** below and upload its contents to any static web host (HTTPS)."
+          } >> "$GITHUB_STEP_SUMMARY"
+          if grep -q "⚠" check.txt; then echo "::warning::$(grep '⚠' check.txt)"; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: partailor-online
+          path: apps/web/dist-static
+          retention-days: 30
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main' && vars.ONLINE_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: partailor-online
+      url: ${{ vars.ONLINE_URL }}
+    concurrency:
+      group: partailor-online
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: partailor-online
+          path: apps/web/dist-static
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Check before publishing (legal pages filled in)
+        run: node scripts/check-online.mjs --strict apps/web/dist-static
+      - name: Publish on Cloudflare Workers
+        # Pinned wrangler version; only this step sees the token.
+        run: npx --yes wrangler@4.173.1 deploy --config deploy/cloudflare/wrangler.jsonc
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"

@@ -1,0 +1,15 @@
+// Partailor Online on Cloudflare Workers (static assets only, no server code).
+// The workflow `online` deploys the checked build with this file.
+{
+  "name": "partailor",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    // Built by `npm run build:static -w apps/web`; _headers in it sets the security headers.
+    "directory": "../../apps/web/dist-static"
+  },
+  // Free address: partailor.<your-subdomain>.workers.dev. Preview URLs per version stay off.
+  "workers_dev": true,
+  "preview_urls": false,
+  // No logs of requests in the Cloudflare dashboard beyond what Cloudflare keeps anyway.
+  "observability": { "enabled": false }
+}

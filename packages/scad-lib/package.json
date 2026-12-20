@@ -1,0 +1,27 @@
+{
+  "name": "@partailor/scad-lib",
+  "version": "0.1.0",
+  "license": "(MIT AND AGPL-3.0-or-later)",
+  "private": true,
+  "type": "module",
+  "description": "partailor.scad: OpenSCAD fit library driven by a printer/material tolerance profile.",
+  "exports": {
+    "./partailor.scad": "./partailor.scad",
+    "./partailor_profile.scad": "./partailor_profile.scad",
+    "./print2fit.scad": "./print2fit.scad",
+    "./calibration.scad": "./calibration.scad",
+    "./templates/*": "./templates/*"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "release": "node scripts/release.mjs",
+    "makerworld": "tsx scripts/makerworld.ts"
+  },
+  "devDependencies": {
+    "@partailor/core": "*",
+    "openscad-wasm-prebuilt": "1.2.0",
+    "vitest": "^5.1.2",
+    "fflate": "^0.8.4",
+    "tsx": "^4.23.15"
+  }
+}

@@ -1,0 +1,118 @@
+/** Client for login, password and in-app updates. */
+
+export interface AuthStatus {
+  passwordSet: boolean;
+  loggedIn: boolean;
+  /** Opened from outside the home network without a password: Partailor only shows, it changes nothing. */
+  outside?: boolean;
+}
+
+export interface UpdateStatus {
+  supported: boolean;
+  reason?: "no_socket" | "not_in_container" | "pinned_digest" | "home_assistant";
+  image?: string;
+  available: boolean;
+  checkedAt?: string;
+  checkError?: string;
+  state: "idle" | "pulling" | "restarting" | "failed";
+  error?: string;
+  lastResult?: { ok: boolean; at: string; message: string };
+}
+
+/** The older version the last update left behind, and whether its data can or must go back with it. */
+export interface RollbackInfo {
+  commit?: string;
+  built?: string;
+  snapshotAt?: string;
+  migrated: boolean;
+}
+
+export interface SystemInfo {
+  version: string;
+  commit?: string;
+  built?: string;
+  update: UpdateStatus;
+  rollback?: RollbackInfo;
+}
+
+export interface StoredBackup {
+  name: string;
+  kind: "daily" | "before-rollback";
+  at: string;
+  size: number;
+}
+
+export interface ServerBackups {
+  available: boolean;
+  enabled: boolean;
+  backups: StoredBackup[];
+}
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    readonly body: Record<string, unknown> = {},
+  ) {
+    super(code);
+  }
+}
+
+async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
+  const res = await fetch(url, {
+    method,
+    ...(body !== undefined ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
+  });
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) throw new ApiError(res.status, String(data.error ?? `http_${res.status}`), data);
+  return data as T;
+}
+
+export const authStatus = () => call<AuthStatus>("GET", "api/auth/status");
+export const login = (password: string) => call<AuthStatus>("POST", "api/auth/login", { password });
+export const logout = () => call<{ ok: boolean }>("POST", "api/auth/logout");
+export const setPassword = (password: string, current?: string) =>
+  call<AuthStatus>("PUT", "api/auth/password", { password, ...(current ? { current } : {}) });
+export const removePassword = (current: string) => call<AuthStatus>("DELETE", "api/auth/password", { current });
+
+export const systemInfo = (refresh = false) => call<SystemInfo>("GET", `api/system${refresh ? "?refresh=1" : ""}`);
+export const startUpdate = () => call<{ ok: boolean }>("POST", "api/system/update");
+export const startRollback = (restoreData: boolean) => call<{ ok: boolean; backup?: string }>("POST", "api/system/rollback", { restoreData });
+export const serverBackups = () => call<ServerBackups>("GET", "api/backups");
+export const setDailyBackups = (enabled: boolean) => call<ServerBackups>("PUT", "api/backups/settings", { enabled });
+export const restoreServerBackup = (name: string) => call<import("../library/api").RestoreResult>("POST", `api/backups/${encodeURIComponent(name)}/restore`);
+export const health = () => call<{ ok: boolean; commit?: string }>("GET", "api/health");
+
+/** Fired when any API call answers 401: the session ended, so the app shows the login again. */
+export const AUTH_REQUIRED = "partailor:auth-required";
+
+export function watchForLogout(): void {
+  const original = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const res = await original(input, init);
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (res.status === 401 && url.includes("api/") && !url.includes("api/auth/")) window.dispatchEvent(new Event(AUTH_REQUIRED));
+    return res;
+  };
+}
+
+/** The filament in the printer's active AMS slot, read from Home Assistant (add-on only). */
+export interface ActiveFilament {
+  entity: string;
+  label: string;
+  type: string;
+  name?: string;
+  color?: string;
+  material?: "PLA" | "PETG" | "ABS/ASA" | "TPU";
+}
+export type FilamentAnswer =
+  | { available: false; reason: "not_addon" | "no_api" | "error" }
+  | { available: true; slots: number; active: ActiveFilament | null };
+export const filament = () => call<FilamentAnswer>("GET", "api/filament");
+
+export interface McpState {
+  enabled: boolean;
+  token?: string;
+}
+export const mcpState = () => call<McpState>("GET", "api/mcp");
+export const setMcp = (change: { enabled?: boolean; regenerate?: boolean }) => call<McpState>("PUT", "api/mcp", change);

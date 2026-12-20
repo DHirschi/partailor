@@ -1,0 +1,27 @@
+{
+  "name": "@partailor/core",
+  "version": "0.1.0",
+  "license": "AGPL-3.0-or-later",
+  "private": true,
+  "type": "module",
+  "description": "Pure TypeScript logic shared by web and server: customizer parsing, mesh parsing, 3MF writing.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./library-contract": "./src/library-contract.ts",
+    "./design": "./src/design/index.ts",
+    "./csp": "./src/csp.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "fflate": "^0.8.4",
+    "@anthropic-ai/sdk": "^1.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

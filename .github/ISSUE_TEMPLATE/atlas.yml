@@ -1,0 +1,62 @@
+name: Tolerance atlas entry
+description: Share the clearances your calibration print found, so others with the same printer and material start closer.
+title: "Atlas: "
+labels: ["atlas"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Partailor fills this in after a calibration. Check the values and submit.
+        Everything here is public under CC0 (no rights reserved) and shown under your GitHub account.
+        After a quick review the values go into `atlas/entries.json`. See `atlas/README.md`.
+  - type: input
+    id: printer
+    attributes:
+      label: Printer
+      placeholder: Bambu Lab P2S
+    validations:
+      required: true
+  - type: input
+    id: material
+    attributes:
+      label: Material
+      description: PLA, PETG, ABS/ASA or TPU
+      placeholder: PLA
+    validations:
+      required: true
+  - type: input
+    id: nozzle
+    attributes:
+      label: Nozzle (mm)
+      placeholder: "0.4"
+    validations:
+      required: true
+  - type: input
+    id: printed
+    attributes:
+      label: "Printed into printed: loose / slide / press (mm)"
+      description: Clearances from the plate with printed pins. Leave empty if you did not print it.
+      placeholder: 0.5 / 0.3 / 0.05
+  - type: input
+    id: external
+    attributes:
+      label: "Around real objects: loose / slide / press (mm)"
+      description: Clearances from the plate for real objects (drill bit, pin). Leave empty if you did not print it.
+      placeholder: 0.5 / 0.25 / 0.05
+  - type: input
+    id: hole_comp
+    attributes:
+      label: Hole compensation (mm)
+      placeholder: "0.15"
+  - type: input
+    id: month
+    attributes:
+      label: Month of calibration (YYYY-MM)
+      placeholder: 2026-12
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Optional, e.g. filament brand or slicer settings. Not added to the atlas.

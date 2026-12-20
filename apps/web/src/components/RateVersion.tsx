@@ -1,0 +1,124 @@
+import { detectFits, FITS, MATES, parseCustomizer, type Fit, type Mate, type Severity } from "@partailor/core";
+import { useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { library, RATINGS, type Rating } from "../library/api";
+
+export const RATING_ICON: Record<Rating, string> = { fits: "✓", tight: "⊖", loose: "⊕" };
+const ICON = RATING_ICON;
+
+interface Props {
+  partId: string;
+  n: number;
+  /** Shown before the rating buttons; defaults to "Printed? How did it fit?". */
+  label?: ReactNode;
+  /** More buttons next to the ratings, e.g. "Not yet" on the reminder card. */
+  extra?: ReactNode;
+  onSaved: () => void;
+  onError: (e: Error) => void;
+}
+
+/**
+ * Print feedback for one saved version: pick how it fitted, then which fit and against what, so the feedback can
+ * refine the profile the part was printed with.
+ */
+export function RateVersion({ partId, n, label, extra, onSaved, onError }: Props) {
+  const { t } = useTranslation();
+  const [draft, setDraft] = useState<Draft>();
+
+  async function startRating(rating: Rating) {
+    // Pre-select the fit the part uses, read from its customizer parameters.
+    let detected: { name: string; fit: Fit }[] = [];
+    try {
+      const full = await library.getVersion(partId, n);
+      if (full) detected = detectFits(parseCustomizer(full.code), full.values as never);
+    } catch {
+      // fall back to the general choice
+    }
+    setDraft({ rating, fit: detected[0]?.fit ?? "", mate: "external", severity: 1, note: "", detected });
+  }
+
+  function save(d: Draft) {
+    library.addFeedback(partId, n, {
+      rating: d.rating,
+      ...(d.fit ? { fit: d.fit, mate: d.mate } : {}),
+      ...(d.rating !== "fits" ? { severity: d.severity } : {}),
+      ...(d.note.trim() ? { note: d.note.trim() } : {}),
+    }).then(() => {
+      setDraft(undefined);
+      onSaved();
+    }, onError);
+  }
+
+  return (
+    <>
+      {draft ? (
+        <form
+          className="rate-form"
+          data-testid="rate-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save(draft);
+          }}
+        >
+          <strong className={`rating-${draft.rating}`}>{ICON[draft.rating]} {t(`feedback.${draft.rating}`)}</strong>
+          <label className="small">
+            {t("feedback.which")}
+            <select value={draft.fit} onChange={(e) => setDraft({ ...draft, fit: e.target.value as Fit | "" })}>
+              <option value="">{t("feedback.overall")}</option>
+              {FITS.map((f) => <option key={f} value={f}>{t(`fit.${f}`)}</option>)}
+            </select>
+          </label>
+          {draft.detected.length > 0 && (
+            <span className="muted small">
+              {t("feedback.inPart")}: {draft.detected.map((d) => `${d.name} = ${t(`fit.${d.fit}`)}`).join(", ")}
+            </span>
+          )}
+          {draft.fit && (
+            <label className="small">
+              {t("feedback.mateLabel")}
+              <select value={draft.mate} onChange={(e) => setDraft({ ...draft, mate: e.target.value as Mate })}>
+                {MATES.map((m) => <option key={m} value={m}>{t(`feedback.mate.${m}`)}</option>)}
+              </select>
+            </label>
+          )}
+          {draft.rating !== "fits" && (
+            <div className="small severity" role="radiogroup">
+              {([1, 2] as const).map((s) => (
+                <label key={s}>
+                  <input type="radio" checked={draft.severity === s} onChange={() => setDraft({ ...draft, severity: s })} />
+                  {t(s === 1 ? "feedback.slightly" : "feedback.clearly")}
+                </label>
+              ))}
+            </div>
+          )}
+          <input className="small" placeholder={t("library.feedbackNote")} value={draft.note} onChange={(e) => setDraft({ ...draft, note: e.target.value })} maxLength={200} />
+          <div className="rate-buttons">
+            <button type="submit" className="primary">{t("library.save")}</button>
+            <button type="button" className="link" onClick={() => setDraft(undefined)}>{t("part.cancel")}</button>
+          </div>
+        </form>
+      ) : (
+        <div className="rate">
+          <span className="small muted">{label ?? t("library.printed")}</span>
+          <div className="rate-buttons">
+            {RATINGS.map((r) => (
+              <button key={r} className={`rating-btn rating-${r}`} onClick={() => void startRating(r)}>
+                {ICON[r]} {t(`feedback.${r}`)}
+              </button>
+            ))}
+            {extra}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+interface Draft {
+  rating: Rating;
+  fit: Fit | "";
+  mate: Mate;
+  severity: Severity;
+  note: string;
+  detected: { name: string; fit: Fit }[];
+}

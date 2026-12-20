@@ -1,0 +1,71 @@
+name: atlas
+
+# Adds a reviewed tolerance atlas entry. A maintainer labels the issue `atlas-ok`; the issue body is untrusted and
+# is only handed to scripts/atlas.ts through an environment variable, which parses and checks it.
+
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: atlas
+  cancel-in-progress: false
+
+jobs:
+  add:
+    if: github.event.label.name == 'atlas-ok'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Add entry
+        id: add
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: |
+          set +e
+          npm install --no-save --no-package-lock --ignore-scripts tsx@4.23.15 >/dev/null 2>&1
+          out=$(npx tsx scripts/atlas.ts add)
+          code=$?
+          # A random delimiter, so text from the issue cannot end the value early and set other outputs.
+          eof="ATLAS_$(openssl rand -hex 16)"
+          {
+            echo "ok=$([ $code -eq 0 ] && echo true || echo false)"
+            echo "result<<$eof"
+            echo "$out"
+            echo "$eof"
+          } >> "$GITHUB_OUTPUT"
+      - name: Commit
+        if: steps.add.outputs.ok == 'true'
+        env:
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add atlas/entries.json packages/core/src/atlasData.ts
+          git commit -m "Tolerance atlas: add entry from #$NUMBER"
+          git push origin HEAD:main
+      - name: Reply
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OK: ${{ steps.add.outputs.ok }}
+          RESULT: ${{ steps.add.outputs.result }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          if [ "$OK" = "true" ]; then
+            printf 'Thanks! Added to the tolerance atlas:\n\n```json\n%s\n```\n' "$RESULT" > reply.md
+            gh issue comment "$NUMBER" -R "$GITHUB_REPOSITORY" -F reply.md
+            gh issue close "$NUMBER" -R "$GITHUB_REPOSITORY" -r completed
+          else
+            printf 'Could not add this entry: %s\n\nPlease edit the values and ask for another review.\n' "$RESULT" > reply.md
+            gh issue comment "$NUMBER" -R "$GITHUB_REPOSITORY" -F reply.md
+            gh issue edit "$NUMBER" -R "$GITHUB_REPOSITORY" --remove-label atlas-ok
+          fi

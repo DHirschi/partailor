@@ -1,0 +1,22 @@
+# Partailor Server. Start with `docker compose up -d`, then open http://<host>:8080.
+services:
+  partailor:
+    image: ghcr.io/dhirschi/partailor:latest
+    # To build the image from this repository instead: `docker compose build` with
+    # build: .
+    container_name: partailor
+    ports:
+      - "8080:8080"
+    environment:
+      # Optional: otherwise enter the key in the app (stored in the data volume).
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      # Only without a password and with your own domain name: Partailor then answers to it, too.
+      # - PARTAILOR_ALLOWED_HOSTS=partailor.example.com
+    volumes:
+      - partailor-data:/data
+      # Optional, for the update button in the app (⚙︎): lets Partailor replace its own container.
+      # - /var/run/docker.sock:/var/run/docker.sock
+    restart: unless-stopped
+
+volumes:
+  partailor-data:

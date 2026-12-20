@@ -1,0 +1,284 @@
+/**
+ * Runs the design loop against any OpenAI-compatible chat completions API (OpenAI, Mistral, OpenRouter, Ollama,
+ * LM Studio, …). The conversation stays in the Anthropic message format the rest of Partailor uses: requests are
+ * translated on the way out, the streamed answer is turned back into an Anthropic message. Errors are raised as the
+ * Anthropic SDK's error classes, so the loop and the error classification treat both providers alike.
+ */
+import Anthropic from "@anthropic-ai/sdk";
+import { randomId } from "../random.js";
+import type { MessageStreamLike, StreamFactory } from "./agent.js";
+
+type MessageParam = Anthropic.Beta.BetaMessageParam;
+type Message = Anthropic.Beta.BetaMessage;
+
+export interface OpenAIConfig {
+  /** API base, e.g. https://api.openai.com/v1 (chat completions live at `${baseUrl}/chat/completions`). */
+  baseUrl: string;
+  apiKey?: string;
+  model: string;
+  /** Whether the model takes images: photos and render previews are sent only then. */
+  vision: boolean;
+}
+
+/** Known services; "custom" is any other OpenAI-compatible server. */
+export const OPENAI_PRESETS = {
+  openai: "https://api.openai.com/v1",
+  mistral: "https://api.mistral.ai/v1",
+  openrouter: "https://openrouter.ai/api/v1",
+  ollama: "http://localhost:11434/v1",
+} as const;
+
+/** A usable base URL (http or https, no trailing slash, no query), or undefined. */
+export function cleanBaseUrl(input: string): string | undefined {
+  try {
+    const url = new URL(input.trim());
+    if (url.protocol !== "http:" && url.protocol !== "https:") return undefined;
+    if (url.username || url.password || url.search || url.hash) return undefined;
+    return url.toString().replace(/\/+$/, "");
+  } catch {
+    return undefined;
+  }
+}
+
+// --- Request -------------------------------------------------------------------------------------------------
+
+type OAContent = string | ({ type: "text"; text: string } | { type: "image_url"; image_url: { url: string } })[];
+export type OAMessage =
+  | { role: "system"; content: string }
+  | { role: "user"; content: OAContent }
+  | { role: "assistant"; content: string | null; tool_calls?: { id: string; type: "function"; function: { name: string; arguments: string } }[] }
+  | { role: "tool"; tool_call_id: string; content: string };
+
+type Block = Anthropic.Beta.BetaContentBlockParam;
+type ImageSource = { type: string; media_type?: string; data?: string };
+
+const imageUrl = (src: ImageSource) => (src.type === "base64" && src.data ? `data:${src.media_type};base64,${src.data}` : undefined);
+
+/** Anthropic messages → OpenAI messages. Thinking and server-tool blocks have no counterpart and are left out. */
+export function toOpenAIMessages(system: string, messages: MessageParam[], vision: boolean): OAMessage[] {
+  const out: OAMessage[] = [{ role: "system", content: system }];
+  for (const m of messages) {
+    const blocks = (typeof m.content === "string" ? [{ type: "text", text: m.content }] : (m.content ?? [])) as Block[];
+    if (m.role === "assistant") {
+      const text = blocks.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("\n");
+      const calls = blocks
+        .filter((b): b is Anthropic.Beta.BetaToolUseBlockParam => b.type === "tool_use")
+        .map((b) => ({ id: b.id, type: "function" as const, function: { name: b.name, arguments: JSON.stringify(b.input ?? {}) } }));
+      if (!text && !calls.length) continue;
+      out.push({ role: "assistant", content: text || null, ...(calls.length ? { tool_calls: calls } : {}) });
+      continue;
+    }
+    // User turn: tool results become tool messages; their images (render previews) follow in one user message,
+    // since tool messages carry text only.
+    const parts: Exclude<OAContent, string> = [];
+    const previews: Exclude<OAContent, string> = [];
+    for (const b of blocks) {
+      if (b.type === "text") parts.push({ type: "text", text: b.text });
+      else if (b.type === "image") {
+        const url = imageUrl(b.source as ImageSource);
+        if (vision && url) parts.push({ type: "image_url", image_url: { url } });
+      } else if (b.type === "tool_result") {
+        const content = typeof b.content === "string" || b.content === undefined ? [{ type: "text" as const, text: b.content ?? "" }] : b.content;
+        const text = content.filter((c) => c.type === "text").map((c) => (c as { text: string }).text).join("\n");
+        out.push({ role: "tool", tool_call_id: b.tool_use_id, content: b.is_error ? `ERROR: ${text}` : text });
+        for (const c of content) {
+          const url = c.type === "image" ? imageUrl(c.source as ImageSource) : undefined;
+          if (vision && url) previews.push({ type: "image_url", image_url: { url } });
+        }
+      }
+    }
+    if (previews.length) out.push({ role: "user", content: [{ type: "text", text: "Render preview of the tool result above:" }, ...previews] });
+    if (parts.length) {
+      const onlyText = parts.every((p) => p.type === "text");
+      out.push({ role: "user", content: onlyText ? parts.map((p) => (p as { text: string }).text).join("\n") : parts });
+    }
+  }
+  return out;
+}
+
+export function toOpenAITools(tools: Anthropic.Beta.BetaToolUnion[] | undefined) {
+  return (tools ?? [])
+    .filter((t): t is Anthropic.Beta.BetaTool => "input_schema" in t)
+    .map((t) => ({ type: "function" as const, function: { name: t.name, description: t.description ?? "", parameters: t.input_schema } }));
+}
+
+// --- Response ------------------------------------------------------------------------------------------------
+
+interface Chunk {
+  model?: string;
+  choices?: {
+    delta?: { content?: string | null; tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: string } }[] };
+    finish_reason?: string | null;
+  }[];
+  usage?: { prompt_tokens?: number; completion_tokens?: number } | null;
+  error?: unknown;
+}
+
+/** Tool call ids must suit both APIs (Anthropic allows letters, digits, _ and -). */
+const safeId = (id: string | undefined) => (id ? id.replace(/[^A-Za-z0-9_-]/g, "_") : "") || `call_${randomId().replace(/-/g, "")}`;
+
+/** Collects streamed chunks into one Anthropic-style message. */
+export class Accumulator {
+  text = "";
+  model: string;
+  finish: string | null = null;
+  usage = { input: 0, output: 0 };
+  private calls: { id?: string; name: string; args: string }[] = [];
+
+  constructor(model: string) {
+    this.model = model;
+  }
+
+  /** Adds a chunk; returns the text it added. */
+  add(chunk: Chunk): string {
+    if (chunk.model) this.model = chunk.model;
+    if (chunk.usage) this.usage = { input: chunk.usage.prompt_tokens ?? 0, output: chunk.usage.completion_tokens ?? 0 };
+    const choice = chunk.choices?.[0];
+    if (!choice) return "";
+    if (choice.finish_reason) this.finish = choice.finish_reason;
+    for (const tc of choice.delta?.tool_calls ?? []) {
+      const i = tc.index ?? this.calls.length;
+      const call = (this.calls[i] ??= { name: "", args: "" });
+      if (tc.id) call.id = tc.id;
+      if (tc.function?.name) call.name += tc.function.name;
+      if (tc.function?.arguments) call.args += tc.function.arguments;
+    }
+    const delta = choice.delta?.content ?? "";
+    this.text += delta;
+    return delta;
+  }
+
+  /** The message; throws when a tool call's arguments are not valid JSON (the loop then asks again). */
+  message(): Message {
+    const toolUses = this.calls.filter(Boolean).map((c) => {
+      let input: unknown;
+      try {
+        input = c.args.trim() ? JSON.parse(c.args) : {};
+      } catch {
+        throw new Error(`Tool call arguments are not valid JSON: ${c.args.slice(0, 200)}`);
+      }
+      return { type: "tool_use" as const, id: safeId(c.id), name: c.name, input };
+    });
+    const stop = toolUses.length ? "tool_use" : this.finish === "length" ? "max_tokens" : this.finish === "content_filter" ? "refusal" : "end_turn";
+    return {
+      id: `msg_${randomId().replace(/-/g, "")}`,
+      type: "message",
+      role: "assistant",
+      model: this.model,
+      content: [...(this.text.trim() ? [{ type: "text" as const, text: this.text, citations: null }] : []), ...toolUses],
+      stop_reason: stop,
+      stop_sequence: null,
+      usage: { input_tokens: this.usage.input, output_tokens: this.usage.output, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+    } as unknown as Message;
+  }
+}
+
+function headers(config: OpenAIConfig): Record<string, string> {
+  return {
+    "Content-Type": "application/json",
+    ...(config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {}),
+    // OpenRouter lists the app by these in its dashboard; nothing like it goes to other servers.
+    ...(new URL(config.baseUrl).hostname === "openrouter.ai" ? { "HTTP-Referer": "https://github.com/dhirschi/partailor", "X-Title": "Partailor" } : {}),
+  };
+}
+
+async function apiError(res: Response): Promise<Error> {
+  const text = await res.text().catch(() => "");
+  let body: { error?: unknown } | undefined;
+  try {
+    body = JSON.parse(text) as { error?: unknown };
+  } catch {
+    body = undefined;
+  }
+  // classifyError reads OpenAI-style bodies ({error: {message, type}}); Ollama and others send {error: "text"}
+  // or plain text, which are brought into that shape.
+  const inner = body?.error;
+  const error =
+    inner && typeof inner === "object" && typeof (inner as { message?: unknown }).message === "string"
+      ? (inner as { message: string; type?: string })
+      : { message: typeof inner === "string" ? inner : text.trim().slice(0, 300) || res.statusText };
+  return Anthropic.APIError.generate(res.status, { error }, error.message, res.headers);
+}
+
+type Fetch = typeof fetch;
+
+/** A stream factory for the design loop that talks to an OpenAI-compatible API. */
+export function openaiStreamFactory(config: OpenAIConfig, doFetch: Fetch = fetch): StreamFactory {
+  return (params, signal) => {
+    const listeners: ((delta: string) => void)[] = [];
+    const system = Array.isArray(params.system) ? params.system.map((s) => s.text).join("\n") : (params.system ?? "");
+    const body = {
+      model: config.model,
+      stream: true,
+      messages: toOpenAIMessages(system, params.messages, config.vision),
+      tools: toOpenAITools(params.tools),
+    };
+    const done = (async () => {
+      let res: Response;
+      try {
+        res = await doFetch(`${config.baseUrl}/chat/completions`, { method: "POST", headers: headers(config), body: JSON.stringify(body), ...(signal ? { signal } : {}) });
+      } catch (e) {
+        if (signal?.aborted) throw e;
+        throw new Anthropic.APIConnectionError({ message: `Could not reach ${config.baseUrl}: ${(e as Error).message}`, cause: e as Error });
+      }
+      if (!res.ok) throw await apiError(res);
+      const acc = new Accumulator(config.model);
+      // Some servers answer without streaming; take the whole message then.
+      if (!(res.headers.get("content-type") ?? "").includes("text/event-stream")) {
+        const whole = (await res.json()) as { model?: string; choices?: { message?: { content?: string; tool_calls?: { id?: string; function?: { name?: string; arguments?: string } }[] }; finish_reason?: string }[]; usage?: Chunk["usage"] };
+        const choice = whole.choices?.[0];
+        const delta = acc.add({
+          ...(whole.model ? { model: whole.model } : {}),
+          usage: whole.usage ?? null,
+          choices: [{ delta: { content: choice?.message?.content ?? "", tool_calls: (choice?.message?.tool_calls ?? []).map((c, index) => ({ ...c, index })) }, finish_reason: choice?.finish_reason ?? null }],
+        });
+        if (delta) for (const l of listeners) l(delta);
+        return acc.message();
+      }
+      const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer = "";
+      for (;;) {
+        const { value, done: end } = await reader.read();
+        if (end) break;
+        buffer += value;
+        let nl: number;
+        while ((nl = buffer.indexOf("\n")) >= 0) {
+          const line = buffer.slice(0, nl).trim();
+          buffer = buffer.slice(nl + 1);
+          if (!line.startsWith("data:")) continue;
+          const data = line.slice(5).trim();
+          if (data === "[DONE]") continue;
+          const chunk = JSON.parse(data) as Chunk;
+          if (chunk.error) throw Anthropic.APIError.generate(500, chunk, (chunk.error as { message?: string }).message ?? "Stream error", undefined);
+          const delta = acc.add(chunk);
+          if (delta) for (const l of listeners) l(delta);
+        }
+      }
+      return acc.message();
+    })();
+    // The loop always awaits finalMessage(); this only keeps an early failure from counting as unhandled.
+    done.catch(() => {});
+    const stream: MessageStreamLike = {
+      on(_event, cb) {
+        listeners.push(cb);
+        return stream;
+      },
+      finalMessage: () => done,
+    };
+    return stream;
+  };
+}
+
+/** The model ids a server offers (GET /models); throws the same errors as a design request. */
+export async function listModels(config: Omit<OpenAIConfig, "model" | "vision">, doFetch: Fetch = fetch): Promise<string[]> {
+  let res: Response;
+  try {
+    res = await doFetch(`${config.baseUrl}/models`, { headers: headers({ ...config, model: "", vision: false }), signal: AbortSignal.timeout(15000) });
+  } catch (e) {
+    throw new Anthropic.APIConnectionError({ message: `Could not reach ${config.baseUrl}: ${(e as Error).message}`, cause: e as Error });
+  }
+  if (!res.ok) throw await apiError(res);
+  const body = (await res.json().catch(() => ({}))) as { data?: { id?: unknown }[]; models?: { id?: unknown; name?: unknown }[] };
+  const list = body.data ?? body.models ?? [];
+  return [...new Set(list.map((m) => (typeof m.id === "string" ? m.id : typeof (m as { name?: unknown }).name === "string" ? (m as { name: string }).name : "")).filter(Boolean))].sort();
+}

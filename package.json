@@ -1,0 +1,22 @@
+{
+  "name": "partailor",
+  "license": "AGPL-3.0-or-later",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "postinstall": "node scripts/fetch-bosl2.mjs",
+    "dev": "npm run dev -w @partailor/web",
+    "dev:server": "npm run dev -w @partailor/server",
+    "build": "npm run build -w @partailor/web && npm run build:online -w @partailor/web && npm run build -w @partailor/server",
+    "start": "npm run start -w @partailor/server",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

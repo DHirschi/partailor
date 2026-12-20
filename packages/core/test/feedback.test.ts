@@ -1,0 +1,68 @@
+import { describe, expect, it } from "vitest";
+import { parseCustomizer } from "../src/customizer.js";
+import { detectFits, suggestProfile, type FitFeedback } from "../src/feedback.js";
+import { defaultProfile } from "../src/profile.js";
+
+const PLA = defaultProfile("PLA"); // external 0.5 / 0.25 / 0.05, printed 0.5 / 0.3 / 0.05
+const fb = (rating: FitFeedback["rating"], extra: Partial<FitFeedback> = {}): FitFeedback => ({
+  rating,
+  mate: "external",
+  fit: "slide",
+  severity: 1,
+  clearance: PLA.external.slide,
+  ...extra,
+});
+
+describe("suggestProfile", () => {
+  it("widens a fit reported as too tight and narrows one reported as too loose", () => {
+    const s = suggestProfile(PLA, [fb("tight"), fb("loose", { mate: "printed", fit: "loose", severity: 2, clearance: 0.5 })])!;
+    expect(s.profile.external.slide).toBe(0.3);
+    expect(s.profile.printed.loose).toBe(0.4);
+    expect(s.changes.map((c) => [c.mate, c.fit, c.from, c.to])).toEqual([
+      ["external", "slide", 0.25, 0.3],
+      ["printed", "loose", 0.5, 0.4],
+    ]);
+  });
+
+  it("uses the largest severity", () => {
+    expect(suggestProfile(PLA, [fb("tight"), fb("tight", { severity: 2 })])!.profile.external.slide).toBe(0.35);
+  });
+
+  it("ignores feedback printed with an older value, conflicts and outvoted reports", () => {
+    expect(suggestProfile(PLA, [fb("tight", { clearance: 0.2 })])).toBeUndefined();
+    expect(suggestProfile(PLA, [fb("tight"), fb("loose")])).toBeUndefined();
+    expect(suggestProfile(PLA, [fb("tight"), fb("fits")])).toBeUndefined();
+    expect(suggestProfile(PLA, [fb("tight"), fb("tight"), fb("fits")])).toBeDefined();
+    expect(suggestProfile(PLA, [fb("fits")])).toBeUndefined();
+  });
+
+  it("keeps loose > slide > press by pushing neighbours", () => {
+    const tightLid = { ...PLA, external: { loose: 0.3, slide: 0.25, press: 0.05 } };
+    const s = suggestProfile(tightLid, [fb("tight", { severity: 2 })])!;
+    expect(s.profile.external).toEqual({ loose: 0.4, slide: 0.35, press: 0.05 });
+    expect(s.changes[1]).toMatchObject({ fit: "loose", from: 0.3, to: 0.4, followsFrom: "slide" });
+
+    const looseSlide = { ...PLA, external: { loose: 0.5, slide: 0.1, press: 0.05 } };
+    const d = suggestProfile(looseSlide, [fb("loose", { clearance: 0.1 })])!;
+    expect(d.profile.external).toEqual({ loose: 0.5, slide: 0.05, press: 0 });
+  });
+
+  it("applies a pending change once: the feedback no longer matches afterwards", () => {
+    const s = suggestProfile(PLA, [fb("tight")])!;
+    expect(suggestProfile(s.profile, [fb("tight")])).toBeUndefined();
+  });
+});
+
+describe("detectFits", () => {
+  it("finds dropdowns of fit names", () => {
+    const params = parseCustomizer(`// How the rod sits
+rod_fit = "slide"; // [loose:Loose, slide:Slides, press:Press fit]
+lid_fit = "loose"; // [loose, slide]
+style = "round"; // [round, square]
+`);
+    expect(detectFits(params, { lid_fit: "slide" })).toEqual([
+      { name: "rod_fit", fit: "slide" },
+      { name: "lid_fit", fit: "slide" },
+    ]);
+  });
+});

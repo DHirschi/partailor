@@ -1,0 +1,226 @@
+/**
+ * "What's new": a few short sentences per update, for users, in English and German. Newest first; add an entry
+ * with every update that changes something users notice. The app shows the entries a user has not seen yet once
+ * after an update (not on the very first visit), and the help lists the recent ones.
+ */
+import { storageKey } from "./mode";
+import { readJson, writeJson } from "./storage";
+
+export interface Change {
+  /** Date of the update, YYYY-MM-DD, with "-2", "-3" … for a further update on the same day; also orders the entries. */
+  id: string;
+  en: string[];
+  de: string[];
+}
+
+export const CHANGES: Change[] = [
+  {
+    id: "2026-12-21",
+    en: [
+      "Partailor is in public beta: the Beta badge in the header and the help lead to the feedback form. Parts that are not print-tested yet are marked Beta (snap-lid box, insert and screw calibration, AMS).",
+      "Share links from Partailor Server open on Partailor Online once it is published, so they also work outside your home network.",
+    ],
+    de: [
+      "Partailor ist in der öffentlichen Beta: Das Beta-Abzeichen in der Kopfzeile und die Hilfe führen zum Feedback-Formular. Noch nicht drucktestete Teile sind mit Beta markiert (Dose mit Schnappdeckel, Kalibrierung für Einschmelzmuttern und Schrauben, AMS).",
+      "Geteilte Links aus Partailor Server öffnen Partailor Online, sobald es veröffentlicht ist, und funktionieren damit auch außerhalb deines Heimnetzes.",
+    ],
+  },
+  {
+    id: "2026-12-20-5",
+    en: ["The AI chat shows how to send from the keyboard: Ctrl+Enter (⌘+Enter on a Mac); Enter alone starts a new line."],
+    de: ["Der KI-Chat zeigt, wie du per Tastatur sendest: Strg+Enter (⌘+Enter am Mac); Enter allein beginnt eine neue Zeile."],
+  },
+  {
+    id: "2026-12-20-4",
+    en: [
+      "Small fixes from a usability pass: numbers use your language's decimal separator everywhere (sizes, clearances, costs), template cards no longer show a cut-off line, and the desktop no longer shows the phone's Tools menu.",
+      "Calibration says what to rate on each plate: holes, or the nuts on the thread plate.",
+      "More room for the sliders: the fit code now sits with the clearances (Profile → Clearances and fit code). On phones the welcome card only shows on the first tab.",
+    ],
+    de: [
+      "Kleine Korrekturen aus einem Bedienungstest: Zahlen nutzen überall das Dezimalkomma (Größe, Spielmaße, Kosten), Vorlagenkarten zeigen keine angeschnittene Zeile mehr, und am Desktop erscheint das Werkzeug-Menü fürs Handy nicht mehr.",
+      "Die Kalibrierung sagt je Platte, was du bewertest: Löcher oder bei der Gewinde-Platte die Muttern.",
+      "Mehr Platz für die Regler: Der Passungs-Code steht jetzt bei den Spielmaßen (Profil → Spielmaße und Passungs-Code). Auf dem Handy erscheint die Willkommenskarte nur im ersten Tab.",
+    ],
+  },
+  {
+    id: "2026-12-20-3",
+    en: [
+      "Print costs have their own place in the settings: spool prices for every material, electricity and wear, which the app works out from the printer's price and life. They are saved with your library, so every device and the backup have them; prices entered before move there by themselves.",
+      "Each printer has its own power for the electricity cost (Settings → Printers). Print settings and the plate show the result, or a link to set costs up.",
+    ],
+    de: [
+      "Die Druckkosten haben einen eigenen Platz in den Einstellungen: Spulenpreise für alle Materialien, Strom und Verschleiß, den die App aus Druckerpreis und Lebensdauer ausrechnet. Sie werden mit deiner Bibliothek gespeichert, also auf allen Geräten und im Backup; schon eingetragene Preise ziehen von selbst um.",
+      "Jeder Drucker hat seine eigene Leistung für die Stromkosten (Einstellungen → Drucker). Druckeinstellungen und Platte zeigen das Ergebnis oder einen Link zum Einrichten.",
+    ],
+  },
+  {
+    id: "2026-12-20-2",
+    en: [
+      "Print costs: besides the spool price, enter your electricity price, the printer's power and wear per print hour under Print settings; the part and the plate show the total and what it is made of.",
+      "The plate also shows a rough print time.",
+    ],
+    de: [
+      "Druckkosten: Neben dem Spulenpreis kannst du unter Druckeinstellungen Strompreis, Leistung des Druckers und Verschleiß pro Druckstunde eintragen; Teil und Platte zeigen die Summe und woraus sie besteht.",
+      "Die Platte zeigt jetzt auch eine grobe Druckzeit.",
+    ],
+  },
+  {
+    id: "2026-12-20",
+    en: [
+      "A calmer look: orange now marks only the part, the main button and your selection; icons share one line style, and cards and buttons have softer corners.",
+      "Below Download 3MF, STL, Plate and Share sit side by side in one row.",
+    ],
+    de: [
+      "Ruhigeres Aussehen: Orange markiert nur noch das Teil, den Hauptknopf und deine Auswahl; alle Icons haben einen Linienstil, Karten und Knöpfe weichere Ecken.",
+      "Unter „3MF herunterladen“ stehen STL, Platte und Teilen nebeneinander in einer Zeile.",
+    ],
+  },
+  {
+    id: "2026-12-15-2",
+    en: [
+      "After calibrating, the profile shows your fit code. Paste it into Partailor-made models on MakerWorld (Customize → Fit) or into OpenSCAD models with partailor.scad, and they use your clearances.",
+    ],
+    de: [
+      "Nach dem Kalibrieren zeigt das Profil deinen Passungs-Code. In Partailor-Modelle auf MakerWorld (Customize → Fit) oder in OpenSCAD-Modelle mit partailor.scad eingefügt, nutzen sie dein Spiel.",
+    ],
+  },
+  {
+    id: "2026-12-15",
+    en: [
+      "Code → MakerWorld saves your part as one .scad file for MakerWorld's \"Customize\": the fit library is built in, and people there pick their material and tighter or looser fits.",
+    ],
+    de: [
+      "Code → MakerWorld speichert dein Teil als eine einzige .scad-Datei für „Customize“ auf MakerWorld: Die Passungs-Bibliothek ist eingebaut, und dort wählt man Material und engere oder lockerere Passungen.",
+    ],
+  },
+  {
+    id: "2026-12-14",
+    en: [
+      "Your fit profile is now the heart of Partailor: calibrate once, and everything you design fits – here, in OpenSCAD or with your AI assistant.",
+      "Under Clearances each value says where it comes from (calibrated, starting value, atlas) and from how many rated prints.",
+      "If a fit that used to fit comes out too tight or too loose three prints in a row, Partailor asks whether the nozzle or filament changed.",
+      "A material you have not calibrated starts from your calibrated material on the same printer, not from generic values.",
+      "Before printing, the part lists its fits with their clearances and marks those not calibrated yet.",
+      "Server: AI assistants such as Claude Code, Claude Desktop or Cursor can design with your profile (⚙︎ → AI assistants).",
+      "For models from elsewhere the profile shows the hole compensation to set in Bambu Studio or OrcaSlicer.",
+    ],
+    de: [
+      "Dein Passungs-Profil ist jetzt das Herzstück von Partailor: einmal kalibrieren, und alles passt, was du entwirfst – hier, in OpenSCAD oder mit deinem KI-Assistenten.",
+      "Unter Spielmaße steht bei jedem Wert, woher er kommt (kalibriert, Startwert, Atlas) und aus wie vielen bewerteten Drucken.",
+      "Kommt eine Passung, die gepasst hat, dreimal hintereinander zu eng oder zu locker heraus, fragt Partailor, ob sich Düse oder Filament geändert haben.",
+      "Ein noch nicht kalibriertes Material startet mit deinem kalibrierten Material auf demselben Drucker statt mit allgemeinen Werten.",
+      "Vor dem Druck listet das Teil seine Passungen mit ihrem Spiel und markiert, was noch nicht kalibriert ist.",
+      "Server: KI-Assistenten wie Claude Code, Claude Desktop oder Cursor können mit deinem Profil entwerfen (⚙︎ → KI-Assistenten).",
+      "Für Modelle von anderswo zeigt das Profil die Lochkompensation für Bambu Studio oder OrcaSlicer.",
+    ],
+  },
+  {
+    id: "2026-12-13-5",
+    en: [
+      "Home Assistant add-on: with the Bambu Lab integration, Partailor sets the material from the active AMS slot (⚙︎ → AMS to switch it off).",
+      "All templates have proper English parameter names.",
+    ],
+    de: [
+      "Home-Assistant-Add-on: Mit der Bambu-Lab-Integration stellt Partailor das Material nach dem aktiven AMS-Fach ein (⚙︎ → AMS zum Abschalten).",
+      "Alle Vorlagen haben richtige englische Parameternamen.",
+    ],
+  },
+  {
+    id: "2026-12-13-4",
+    en: [
+      "The calibration plates carry the Partailor mark on a strip at the front.",
+      "Partailor is a hobby project: free, without ads or tracking. The help now has a link to support it on Ko-fi if you like.",
+    ],
+    de: [
+      "Die Kalibrierplatten tragen vorne auf einem Streifen das Partailor-Zeichen.",
+      "Partailor ist ein Hobbyprojekt: kostenlos, ohne Werbung und ohne Tracking. In der Hilfe gibt es jetzt einen Link, um es auf Ko-fi zu unterstützen, wenn du magst.",
+    ],
+  },
+  {
+    id: "2026-12-13-3",
+    en: [
+      "Calibrate heat-set inserts and screw holes: Calibrate → “Heat-set inserts” or “Screws” prints a row of seven holes per size; the best one sets the hole for every part.",
+      "Snap fits: the new template “Box with snap-on lid”, with hooks sized for your material, removable or permanent.",
+      "Measure on a photo: in the AI chat tap 📏 on a photo, mark a bank card or a ruler as scale and tap two points; the length goes into your measurements.",
+    ],
+    de: [
+      "Einschmelzmuttern und Schraublöcher kalibrieren: Kalibrieren → „Einschmelzmuttern“ oder „Schrauben“ druckt pro Größe eine Reihe mit sieben Löchern; das beste bestimmt das Loch für alle Teile.",
+      "Schnappverbindungen: die neue Vorlage „Dose mit Schnappdeckel“, mit Haken passend zu deinem Material, lösbar oder fest.",
+      "Auf dem Foto messen: Im KI-Chat 📏 auf einem Foto antippen, eine Bankkarte oder ein Lineal als Maßstab markieren und zwei Punkte antippen; die Länge landet in deinen Maßen.",
+    ],
+  },
+  {
+    id: "2026-12-13-2",
+    en: [
+      "Server: before every update and database change Partailor keeps a copy of your data, and ⚙︎ offers “Back to the previous version”, with or without the data.",
+      "Server: a backup file every night at 3:00 when something changed; ⚙︎ lists the last seven to download or add back.",
+      "Opened from outside your home network without a password, Partailor only shows your parts and asks you to set a password.",
+      "Instead of a white page after an error: reload, download a backup, report the problem or start on the overview. Old browsers get a clear note.",
+      "The chat shows what Claude cost in this conversation and today, and can warn above an amount per day.",
+      "The help says it plainly: your parts belong to you.",
+      "Partailor Online says it everywhere: your AI key stays in your browser and never reaches a Partailor server.",
+      "The help explains both AI ways (API key and chat subscription) in both editions, plus the new backups.",
+      "Server: the help says it clearly: Partailor is made for your home network; from outside, use a VPN instead of port forwarding.",
+    ],
+    de: [
+      "Server: Vor jedem Update und jeder Datenbank-Änderung legt Partailor eine Kopie deiner Daten an, und ⚙︎ bietet „Zurück zur vorherigen Version“, mit oder ohne die Daten.",
+      "Server: jede Nacht um 3 Uhr eine Sicherungsdatei, wenn sich etwas geändert hat; ⚙︎ listet die letzten sieben zum Herunterladen oder Ergänzen.",
+      "Von außerhalb des Heimnetzes ohne Passwort geöffnet, zeigt Partailor deine Teile nur an und bittet dich, ein Passwort festzulegen.",
+      "Statt einer weißen Seite nach einem Fehler: neu laden, Sicherung herunterladen, Problem melden oder auf der Übersicht starten. Zu alte Browser bekommen einen klaren Hinweis.",
+      "Der Chat zeigt, was Claude in diesem Gespräch und heute gekostet hat, und kann ab einem Betrag pro Tag warnen.",
+      "Die Hilfe sagt es klar: Deine Teile gehören dir.",
+      "Partailor Online sagt es überall: Dein KI-Schlüssel bleibt in deinem Browser und erreicht nie einen Partailor-Server.",
+      "Die Hilfe erklärt beide KI-Wege (API-Key und Chat-Abo) in beiden Editionen, dazu die neuen Sicherungen.",
+      "Server: Die Hilfe sagt es klar: Partailor ist fürs Heimnetz gemacht; von unterwegs besser über ein VPN statt über eine Portweiterleitung.",
+    ],
+  },
+  {
+    id: "2026-12-13",
+    en: [
+      "Partailor Online on iPhone and iPad warns about Safari's 7-day rule and helps you move to the Home Screen app with a backup.",
+      "A warning when Partailor Online was opened inside Instagram, Facebook or another app, whose browser may lose saved parts.",
+      "Settings: delete all data in this browser, report a problem, and (online) how to run Partailor on your own server.",
+      "When a Claude model is retired, the chat switches to the next one on its own; with none left, it says what to do.",
+      "Partailor Online offers to reload when a new version is ready, and lists the open-source licenses it uses.",
+    ],
+    de: [
+      "Partailor Online auf iPhone und iPad warnt vor der 7-Tage-Regel von Safari und hilft beim Umzug in die App vom Home-Bildschirm per Sicherung.",
+      "Ein Hinweis, wenn Partailor Online in Instagram, Facebook oder einer anderen App geöffnet wurde, deren Browser gespeicherte Teile verlieren kann.",
+      "Einstellungen: alle Daten in diesem Browser löschen, ein Problem melden und (online) wie Partailor auf dem eigenen Server läuft.",
+      "Wird ein Claude-Modell abgeschaltet, wechselt der Chat selbst zum nächsten; gibt es keins mehr, sagt er, was zu tun ist.",
+      "Partailor Online bietet an, neu zu laden, sobald eine neue Version bereitsteht, und listet die verwendeten Open-Source-Lizenzen.",
+    ],
+  },
+  {
+    id: "2026-12-12",
+    en: [
+      "More security: the server only accepts changes from its own pages, and pages get a strict security policy.",
+      "Touch screens: sliders have a bigger handle; small buttons and links are easier to hit.",
+      "Stronger colours for orange and grey text; screen readers find the main areas.",
+    ],
+    de: [
+      "Mehr Sicherheit: Der Server nimmt Änderungen nur von seinen eigenen Seiten an, und die Seiten bekommen strenge Sicherheitsregeln.",
+      "Touchscreens: Schieberegler haben einen größeren Griff, kleine Knöpfe und Links sind leichter zu treffen.",
+      "Kräftigeres Orange und Grau; Screenreader finden die Hauptbereiche.",
+    ],
+  },
+];
+
+const KEY = storageKey("seenChanges");
+
+/** Entries newer than the last one seen. A first visit sees nothing, it only remembers the newest entry. */
+export function unseenChanges(store?: Storage, changes: Change[] = CHANGES): Change[] {
+  const seen = readJson<string | null>(KEY, null, store);
+  const newest = changes[0]?.id;
+  if (!newest) return [];
+  if (seen === null) {
+    writeJson(KEY, newest, store);
+    return [];
+  }
+  return changes.filter((c) => c.id > seen);
+}
+
+export function markChangesSeen(store?: Storage, changes: Change[] = CHANGES) {
+  if (changes[0]) writeJson(KEY, changes[0].id, store);
+}

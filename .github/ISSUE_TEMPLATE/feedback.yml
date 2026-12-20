@@ -1,0 +1,32 @@
+name: Beta feedback
+description: What fits, what does not, what is missing or confusing.
+title: "Feedback: "
+labels: ["feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for trying the Partailor beta. Short notes are welcome; German or English, as you like.
+        For a part that printed too tight or too loose, the printer, material and fit help most.
+  - type: dropdown
+    id: edition
+    attributes:
+      label: Edition
+      options:
+        - Partailor Server (Docker)
+        - Partailor Server (Home Assistant add-on)
+        - Partailor Online
+    validations:
+      required: true
+  - type: textarea
+    id: feedback
+    attributes:
+      label: Your feedback
+      placeholder: "e.g. The snap-lid box printed in PETG on an A1: the lid holds, but is hard to open."
+    validations:
+      required: true
+  - type: input
+    id: printer
+    attributes:
+      label: Printer and material (if it is about a print)
+      placeholder: Bambu Lab P2S, PLA

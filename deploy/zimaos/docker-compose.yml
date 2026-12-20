@@ -1,0 +1,55 @@
+# Partailor for ZimaOS / CasaOS: App Store → "+" → "Install a customized app" → Import → paste this file.
+# Data (profiles, library, API key) lives in /DATA/AppData/partailor.
+name: partailor
+services:
+  partailor:
+    image: ghcr.io/dhirschi/partailor:latest
+    container_name: partailor
+    restart: unless-stopped
+    ports:
+      - target: 8080
+        published: "8080"
+        protocol: tcp
+    volumes:
+      - type: bind
+        source: /DATA/AppData/partailor
+        target: /data
+      # For the in-app update button: Docker access and the host's docker login (private image).
+      - type: bind
+        source: /var/run/docker.sock
+        target: /var/run/docker.sock
+      - type: bind
+        source: /DATA/.docker
+        target: /run/docker-config
+        read_only: true
+    x-casaos:
+      ports:
+        - container: "8080"
+          description:
+            en_us: Web UI
+            de_de: Weboberfläche
+      volumes:
+        - container: /data
+          description:
+            en_us: Profiles, part library and settings
+            de_de: Profile, Teile-Bibliothek und Einstellungen
+
+x-casaos:
+  architectures:
+    - amd64
+    - arm64
+  main: partailor
+  category: Utilities
+  author: DHirschi
+  developer: DHirschi
+  title:
+    en_us: Partailor
+  tagline:
+    en_us: 3D-printed parts that fit on the first print
+    de_de: Teile, die beim ersten Druck passen
+  description:
+    en_us: Parametric parts from text and measurements, with tolerance profiles for your printer and materials.
+    de_de: Parametrische Teile aus Text und Maßen, mit Toleranzprofilen für deinen Drucker und deine Materialien.
+  port_map: "8080"
+  scheme: http
+  index: /

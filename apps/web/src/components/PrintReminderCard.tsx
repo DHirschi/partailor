@@ -1,0 +1,38 @@
+import { useTranslation } from "react-i18next";
+import type { PrintReminder } from "../part/reminders";
+import { RateVersion } from "./RateVersion";
+
+interface Props {
+  reminder: PrintReminder;
+  /** Rated: the reminder is done and the profile suggestion may change. */
+  onRated: () => void;
+  onSnooze: () => void;
+  onForget: () => void;
+}
+
+/** Some hours after an export: "Did you print it? How did it fit?" */
+export function PrintReminderCard({ reminder, onRated, onSnooze, onForget }: Props) {
+  const { t } = useTranslation();
+  return (
+    <section className="print-reminder" data-testid="print-reminder">
+      <p className="print-reminder-title">
+        <strong>{t("remind.title", { name: reminder.name, n: reminder.n })}</strong>
+      </p>
+      <p className="muted small">{t("remind.why")}</p>
+      <RateVersion
+        partId={reminder.partId}
+        n={reminder.n}
+        label={t("remind.how")}
+        extra={
+          <>
+            <button className="link" onClick={onSnooze} data-testid="remind-later">{t("remind.notYet")}</button>
+            <button className="link" onClick={onForget} data-testid="remind-forget">{t("remind.notPrinted")}</button>
+          </>
+        }
+        onSaved={onRated}
+        // The part or version is gone: nothing left to rate.
+        onError={onForget}
+      />
+    </section>
+  );
+}

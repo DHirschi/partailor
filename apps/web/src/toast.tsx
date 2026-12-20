@@ -1,0 +1,56 @@
+/**
+ * Short confirmations ("Saved", "Download started") at the bottom of the screen. The container is a popover
+ * where the browser has them, so a toast also shows above an open dialog (dialogs sit in the top layer).
+ */
+import { useEffect, useRef, useSyncExternalStore } from "react";
+
+interface Toast {
+  id: number;
+  text: string;
+}
+
+const SHOW_MS = 2600;
+let toasts: Toast[] = [];
+let nextId = 1;
+const listeners = new Set<() => void>();
+const emit = () => listeners.forEach((l) => l());
+
+export function toast(text: string) {
+  const id = nextId++;
+  toasts = [...toasts.slice(-2), { id, text }]; // at most three at once
+  emit();
+  setTimeout(() => {
+    toasts = toasts.filter((t) => t.id !== id);
+    emit();
+  }, SHOW_MS);
+}
+
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => void listeners.delete(l);
+};
+
+export function Toasts() {
+  const list = useSyncExternalStore(subscribe, () => toasts, () => toasts);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current as (HTMLDivElement & { showPopover?: () => void; hidePopover?: () => void }) | null;
+    if (!el?.showPopover) return;
+    try {
+      // Hidden and shown again, so it lands above a dialog opened since.
+      if (el.matches(":popover-open")) el.hidePopover?.();
+      if (list.length > 0) el.showPopover();
+    } catch {
+      // Popover not usable: the fixed position still shows it outside dialogs.
+    }
+  }, [list]);
+  return (
+    <div ref={ref} className="toasts" popover="manual" role="status" aria-live="polite" data-testid="toasts">
+      {list.map((t) => (
+        <div key={t.id} className="toast">
+          {t.text}
+        </div>
+      ))}
+    </div>
+  );
+}

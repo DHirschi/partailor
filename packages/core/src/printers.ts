@@ -1,0 +1,116 @@
+/**
+ * Printers: the build volume and a rough speed class for every printer in the picker, plus printers the user
+ * adds with their own sizes. The build volume decides plate layout, plate preview, the grid under a part and the
+ * "too big" warnings; the speed class scales the print time estimate.
+ */
+import { cleanPrinterName, PRINTERS } from "./profile.js";
+import { InputError } from "./library.js";
+
+/** How fast a printer prints with its standard profiles: fast CoreXY (Bambu, K1), normal (MK4), slow (older bed slingers). */
+export const PRINTER_SPEEDS = ["fast", "normal", "slow"] as const;
+export type PrinterSpeed = (typeof PRINTER_SPEEDS)[number];
+
+export interface PrinterSpec {
+  name: string;
+  /** Build volume: width (x), depth (y), height (z) in mm. */
+  volume: [number, number, number];
+  speed: PrinterSpeed;
+  /** Average power while printing (W), for the electricity cost; DEFAULT_WATTS when not given. */
+  watts?: number;
+}
+
+/** Printers the user added (or gave their own sizes); stored in the library and in backups. */
+export interface CustomPrinter extends PrinterSpec {
+  updatedAt?: string;
+}
+
+/** Sizes for a printer nobody described yet: the P2S's. */
+export const DEFAULT_VOLUME: [number, number, number] = [256, 256, 256];
+export const MIN_SIZE = 50;
+export const MAX_SIZE = 1000;
+export const MIN_WATTS = 5;
+export const MAX_WATTS = 3000;
+
+/**
+ * Build volumes from the makers' data sheets (December 2026). Voron printers come in several sizes; the list uses a
+ * common one, and anyone with another size adds it as their own printer.
+ */
+const CATALOG: Record<string, { volume: [number, number, number]; speed: PrinterSpeed }> = {
+  "Bambu Lab P2S": { volume: [256, 256, 256], speed: "fast" },
+  "Bambu Lab P1S": { volume: [256, 256, 256], speed: "fast" },
+  "Bambu Lab P1P": { volume: [256, 256, 256], speed: "fast" },
+  "Bambu Lab X1 Carbon": { volume: [256, 256, 256], speed: "fast" },
+  "Bambu Lab X1E": { volume: [256, 256, 256], speed: "fast" },
+  "Bambu Lab A1": { volume: [256, 256, 256], speed: "fast" },
+  "Bambu Lab A1 mini": { volume: [180, 180, 180], speed: "fast" },
+  "Bambu Lab H2D": { volume: [325, 320, 325], speed: "fast" },
+  "Bambu Lab H2S": { volume: [340, 320, 340], speed: "fast" },
+  "Prusa Core One": { volume: [250, 220, 270], speed: "fast" },
+  "Prusa MK4S": { volume: [250, 210, 220], speed: "normal" },
+  "Prusa MK4": { volume: [250, 210, 220], speed: "normal" },
+  "Prusa MINI+": { volume: [180, 180, 180], speed: "normal" },
+  "Prusa XL": { volume: [360, 360, 360], speed: "normal" },
+  "Creality K2 Plus": { volume: [350, 350, 350], speed: "fast" },
+  "Creality K1C": { volume: [220, 220, 250], speed: "fast" },
+  "Creality K1 Max": { volume: [300, 300, 300], speed: "fast" },
+  "Creality Ender-3 V3": { volume: [220, 220, 250], speed: "fast" },
+  "Creality Ender-3 V3 SE": { volume: [220, 220, 250], speed: "slow" },
+  "Elegoo Centauri Carbon": { volume: [256, 256, 256], speed: "fast" },
+  "Elegoo Neptune 4 Pro": { volume: [225, 225, 265], speed: "normal" },
+  "Anycubic Kobra S1": { volume: [250, 250, 250], speed: "fast" },
+  "Anycubic Kobra 3": { volume: [250, 250, 260], speed: "normal" },
+  "Voron 2.4": { volume: [300, 300, 280], speed: "fast" },
+  "Voron Trident": { volume: [300, 300, 250], speed: "fast" },
+  "Voron 0.2": { volume: [120, 120, 120], speed: "fast" },
+};
+
+/** Every printer in the picker, in picker order. */
+export const PRINTER_SPECS: PrinterSpec[] = PRINTERS.map((name) => ({ name, ...CATALOG[name]! }));
+
+export const isListedPrinter = (name: string) => PRINTERS.includes(name);
+
+/**
+ * The spec for a printer name: the user's own entry first (it may give a listed printer other sizes, e.g. a
+ * different Voron), then the list, else the default sizes.
+ */
+export function printerSpec(name: string, custom: readonly PrinterSpec[] = []): PrinterSpec {
+  const own = custom.find((p) => p.name === name);
+  if (own) return { name, volume: [...own.volume], speed: own.speed, ...(own.watts !== undefined && { watts: own.watts }) };
+  const listed = CATALOG[name];
+  return listed ? { name, volume: [...listed.volume], speed: listed.speed } : { name, volume: [...DEFAULT_VOLUME], speed: "fast" };
+}
+
+/** True when a printer has no sizes of its own and is not in the list, so it runs on the default sizes. */
+export const isUndescribed = (name: string, custom: readonly PrinterSpec[]) => !CATALOG[name] && !custom.some((p) => p.name === name);
+
+/** Checks a printer entry from the user, an API call or a backup. */
+export function normalizePrinter(input: unknown): CustomPrinter {
+  const p = input as Partial<CustomPrinter> | null;
+  if (!p || typeof p !== "object" || typeof p.name !== "string") throw new InputError("printer: name required");
+  const name = cleanPrinterName(p.name);
+  if (!name) throw new InputError("printer: name empty");
+  if (!Array.isArray(p.volume) || p.volume.length !== 3) throw new InputError("printer: volume needs width, depth and height");
+  const volume = p.volume.map((v) => {
+    if (typeof v !== "number" || !Number.isFinite(v) || v < MIN_SIZE || v > MAX_SIZE) throw new InputError(`printer: sizes must be ${MIN_SIZE}–${MAX_SIZE} mm`);
+    return Math.round(v * 10) / 10;
+  }) as [number, number, number];
+  const speed = (PRINTER_SPEEDS as readonly string[]).includes(p.speed as string) ? (p.speed as PrinterSpeed) : "fast";
+  let watts: number | undefined;
+  if (p.watts !== undefined && p.watts !== null) {
+    if (typeof p.watts !== "number" || !Number.isFinite(p.watts) || p.watts < MIN_WATTS || p.watts > MAX_WATTS) throw new InputError(`printer: power must be ${MIN_WATTS}–${MAX_WATTS} W`);
+    watts = Math.round(p.watts);
+  }
+  return { name, volume, speed, ...(watts !== undefined && { watts }), updatedAt: typeof p.updatedAt === "string" && !Number.isNaN(Date.parse(p.updatedAt)) ? p.updatedAt : new Date().toISOString() };
+}
+
+/** Which limits a part exceeds in the build volume (as placed, not turned); empty when it fits. */
+export function oversize(size: readonly number[], volume: readonly number[]): ("footprint" | "height")[] {
+  const out: ("footprint" | "height")[] = [];
+  if (size[0]! > volume[0]! || size[1]! > volume[1]!) out.push("footprint");
+  if (size[2]! > volume[2]!) out.push("height");
+  return out;
+}
+
+/** Factor on the print time of a fast printer. */
+export const SPEED_FACTOR: Record<PrinterSpeed, number> = { fast: 1, normal: 1.7, slow: 2.6 };
+

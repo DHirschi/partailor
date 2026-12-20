@@ -1,0 +1,2 @@
+network:
+  8080/tcp: Direkter Zugriff auf die Weboberfläche ohne die Home-Assistant-Seitenleiste (vorher in Partailor ein Passwort setzen)

@@ -1,0 +1,68 @@
+name: openscad-source
+
+# Partailor Online ships OpenSCAD compiled to WebAssembly (npm package openscad-wasm-prebuilt, GPL). Whoever passes
+# it on has to keep its source available (GPLv3 §6), so this keeps a copy as a release of this repository, which
+# the licence notice of the app (licenses.txt) links to: the openscad-wasm build scripts with OpenSCAD and every
+# submodule at the commits they pin, and the npm package as shipped. Started by hand once per package version
+# (Actions → openscad-source → Run workflow); an existing release for the version is left alone.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "openscad-wasm commit or tag the package was built from (empty: tag v<version> or <version>, else the default branch)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Collect the source and publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          version=$(node -p 'require("./package-lock.json").packages["node_modules/openscad-wasm-prebuilt"].version')
+          tag="openscad-source-$version"
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $tag exists already." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          mkdir out && cd out
+          git clone --quiet https://github.com/lorenzowritescode/openscad-wasm.git openscad-wasm
+          cd openscad-wasm
+          ref="$REF"
+          if [ -z "$ref" ]; then
+            for candidate in "v$version" "$version"; do
+              if git rev-parse -q --verify "refs/tags/$candidate" >/dev/null; then ref="$candidate"; break; fi
+            done
+          fi
+          if [ -n "$ref" ]; then git checkout --quiet "$ref"; fi
+          git submodule update --init --recursive --quiet
+          {
+            echo "Source of OpenSCAD as shipped in Partailor Online (npm package openscad-wasm-prebuilt $version)."
+            echo
+            echo "openscad-wasm: https://github.com/lorenzowritescode/openscad-wasm"
+            echo "commit: $(git rev-parse HEAD) (${ref:-default branch})"
+            echo "collected: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo
+            echo "Submodules (OpenSCAD and what it pins):"
+            git submodule status --recursive
+            echo
+            echo "Build: see README.md and the Makefile in openscad-wasm; they name the exact versions of the"
+            echo "libraries OpenSCAD is linked with and where the build fetches them."
+            echo "Licence: OpenSCAD is GPL-2.0-or-later, see COPYING in the source."
+          } > ../SOURCE-INFO.txt
+          cd ..
+          tar --exclude=.git -czf "openscad-wasm-source-$version.tar.gz" openscad-wasm
+          npm pack --silent "openscad-wasm-prebuilt@$version" >/dev/null
+          cp SOURCE-INFO.txt notes.md
+          gh release create "$tag" "openscad-wasm-source-$version.tar.gz" openscad-wasm-prebuilt-*.tgz SOURCE-INFO.txt \
+            -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "OpenSCAD source ($version)" --notes-file notes.md
+          echo "Release: https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag" >> "$GITHUB_STEP_SUMMARY"
