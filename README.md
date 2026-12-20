@@ -26,9 +26,9 @@ Free software, with no account and no credits.
   <br><sub>Adjusting a template: pipe diameter, fit, dimensions, download (<a href="docs/images/demo.mp4">MP4</a>)</sub>
 </p>
 
-**Try it:** run **Partailor Server** on your own machine (Docker or Home Assistant add-on, [below](#install-partailor-server)).
-**Partailor Online**, the same app in your browser with nothing to install, follows soon at its own web address
-([two editions](#two-editions)); until then every server install has it under ⚙︎ → *Open Partailor Online*.
+**Try it:** open **[Partailor Online](https://partailor.partailor-app.workers.dev)**, the app in your browser with nothing to install, or run
+**Partailor Server** on your own machine (Docker or Home Assistant add-on, [below](#install-partailor-server));
+see [two editions](#two-editions).
 
 ## The fit loop
 
@@ -77,8 +77,8 @@ learning from your real prints, on your own server, without credits.
 | AI design | Claude or any OpenAI-compatible API (OpenAI, Mistral, OpenRouter, local Ollama) with your key: designs, renders and checks the result itself; or the copy mode with any AI chat (Claude, ChatGPT, Gemini, Le Chat) | Claude, OpenAI or OpenRouter with your own key, straight from the browser (the key stays there): designs, renders and checks the result itself; or the copy mode |
 | Login, update button | yes | no |
 
-Both come from this repository. Partailor Online will be published at its own web address; until then it is
-part of every server install (⚙︎ → *Open Partailor Online*). To host your own copy, see
+Both come from this repository. Partailor Online runs at **https://partailor.partailor-app.workers.dev**; every server install also has a
+copy under ⚙︎ → *Open Partailor Online*. To host your own copy, see
 [Development](#development).
 
 ## Install Partailor Server
@@ -250,8 +250,8 @@ commit). The `online` workflow builds it on every push to `main` and offers it a
 and the variable `LEGAL_HOST`. The build also writes `_headers` with a strict Content-Security-Policy and other
 security headers (`apps/web/build/online.ts`); `VITE_CF_ANALYTICS_TOKEN` adds cookieless Cloudflare Web Analytics
 and mentions it in the privacy policy. Publishing on Cloudflare Workers (`deploy/cloudflare/wrangler.jsonc`) is
-prepared in the same workflow but stays off until the repository variable `ONLINE_DEPLOY` is `true`. Until Partailor Online is published, every server install also serves it under
-`/online/` (⚙︎ → *Open Partailor Online*) with its own browser storage.
+in the same workflow and runs only when the repository variable `ONLINE_DEPLOY` is `true`. Every server install
+also serves it under `/online/` (⚙︎ → *Open Partailor Online*) with its own browser storage.
 
 Templates live in `packages/scad-lib/templates`; `npm run makerworld -w packages/scad-lib` turns each into one
 self-contained `.scad` for online customizers such as MakerWorld's, as *Code → MakerWorld* does in the app for any
