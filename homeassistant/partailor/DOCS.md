@@ -33,17 +33,35 @@ mode works with a chat subscription (Claude, ChatGPT, Gemini, Le Chat).
 
 Claude Code, Claude Desktop, Cursor and other MCP apps can design with your fit profile on your own subscription:
 ⚙︎ → *AI assistants* switches it on and shows the address, a token and the setup for each app. The assistant reaches
-the add-on directly, not through the sidebar: set port `8080` under *Network* in the add-on's configuration (see
-below) and use `http://<your Home Assistant>:8080/mcp`. The token is required on every request; the assistant can
+the add-on directly, not through the sidebar: share port `8080` (see *Use in your home network* below) and use
+`http://<your Home Assistant>:8080/mcp`. The token is required on every request; the assistant can
 read profiles and templates, render and save parts, never delete anything.
 
-## Direct access (optional)
+## Use in your home network (optional)
 
-To open Partailor without Home Assistant (for example as its own app on the home screen), set a port under
-*Network* in the add-on's configuration, e.g. `8080`, and **set a password in Partailor first** (⚙︎ → Password):
-direct access does not go through the Home Assistant login.
-Keep this port inside your home network: do not forward it on your router. From outside, open Partailor
-through Home Assistant's remote access (it then goes through the Home Assistant login) or a VPN.
+Partailor opens in the Home Assistant sidebar by default. You can also share it in your home network, so that it
+opens on any computer, phone or tablet at its own address, for example `http://homeassistant.local:8080`, without
+Home Assistant around it. This also lets you add it to the home screen as its own app, and AI assistants (MCP) need
+it.
+
+1. **Set a password first (recommended).** Open Partailor in the sidebar, then ⚙︎ → *Password* → *Set password*.
+   Direct access does not go through the Home Assistant login: without a password, anyone in your network can
+   open Partailor, see your parts and use your AI key. With a password, Partailor asks for it once on every new
+   device; the sidebar keeps working without it.
+2. **Share the port.** Settings → Add-ons → *Partailor Server* → *Configuration*. Under *Network*, enter `8080`
+   (or another free port) and click *Save*.
+3. **Restart the add-on** (*Info* → *Restart*).
+4. **Open it** at `http://<your Home Assistant>:<port>`, for example `http://homeassistant.local:8080` or
+   `http://192.168.1.10:8080` with the IP address of your Home Assistant. On iPhone/iPad: Safari → Share → *Add to
+   Home Screen*.
+
+Without a password, Partailor only answers to IP addresses and local names such as `homeassistant.local`, to keep
+web pages on other domains away from it; with a password, every name works.
+
+To stop sharing, clear the port under *Network*, save, and restart the add-on. The sidebar is not affected.
+
+Keep this port inside your home network: do not forward it on your router. From outside, open Partailor through
+Home Assistant's remote access (it then goes through the Home Assistant login) or a VPN.
 
 ## Data and backups
 
