@@ -9,6 +9,7 @@ import {
   checkTags,
   checkVersion,
   emptyCosts,
+  mateFits,
   normalizeCosts,
   normalizePrinter,
   normalizeProfile,
@@ -94,6 +95,23 @@ const SCHEMA = [
      data TEXT NOT NULL,
      updated_at TEXT NOT NULL
    );`,
+  // v6: ratings of printed threads (SQLite cannot change a CHECK, so the table is made anew)
+  `CREATE TABLE feedback_v6 (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     part_id TEXT NOT NULL,
+     version INTEGER NOT NULL,
+     rating TEXT NOT NULL CHECK (rating IN ('fits', 'tight', 'loose')),
+     note TEXT,
+     created_at TEXT NOT NULL,
+     mate TEXT CHECK (mate IN ('external', 'printed', 'thread')),
+     fit TEXT CHECK (fit IN ('loose', 'slide', 'press')),
+     severity INTEGER NOT NULL DEFAULT 1 CHECK (severity IN (1, 2)),
+     FOREIGN KEY (part_id, version) REFERENCES versions(part_id, n) ON DELETE CASCADE
+   );
+   INSERT INTO feedback_v6 (id, part_id, version, rating, note, created_at, mate, fit, severity)
+     SELECT id, part_id, version, rating, note, created_at, mate, fit, severity FROM feedback;
+   DROP TABLE feedback;
+   ALTER TABLE feedback_v6 RENAME TO feedback;`,
 ];
 
 const toPng = (dataUrl: string | null) => (dataUrl ? Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64") : null);
@@ -351,7 +369,7 @@ export class Store {
         mate,
         fit,
         severity: r.severity as Severity,
-        clearance: profile[mate][fit],
+        clearance: mateFits(profile, mate)[fit],
         note: r.note as string | null,
         createdAt: r.created_at as string,
       };

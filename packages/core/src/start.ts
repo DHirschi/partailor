@@ -8,7 +8,7 @@
  */
 import { ATLAS_ENTRIES } from "./atlasData.js";
 import { atlasStart, withAtlas, type AtlasEntry, type AtlasStart } from "./atlas.js";
-import { defaultProfile, FITS, profileId, validateProfile, type FitProfile, type FitTable, type Material } from "./profile.js";
+import { defaultProfile, FITS, freeProfileId, samePrinter, validateProfile, type FitProfile, type FitTable, type Material } from "./profile.js";
 
 export type StartKind = "default" | "atlas" | "own";
 
@@ -34,11 +34,10 @@ function shift(own: FitTable, ownBase: FitTable, targetBase: FitTable): FitTable
 /** The calibrated profile of the same printer that an estimate for `material` should start from, if any. */
 export function transferSource(material: Material, printer: string, own: readonly FitProfile[]): FitProfile | undefined {
   if (NO_TRANSFER.includes(material)) return undefined;
-  const target = profileId(printer, material).split("::")[0];
   const score = (p: FitProfile) => (p.calibratedAt.printed ? 1 : 0) + (p.calibratedAt.external ? 1 : 0);
   const latest = (p: FitProfile) => [p.calibratedAt.printed, p.calibratedAt.external].filter(Boolean).sort().at(-1) ?? "";
   return own
-    .filter((p) => p.material !== material && !NO_TRANSFER.includes(p.material) && profileId(p.printer, p.material).split("::")[0] === target && score(p) > 0)
+    .filter((p) => p.material !== material && !NO_TRANSFER.includes(p.material) && samePrinter(p.printer, printer) && score(p) > 0)
     .sort((a, b) => score(b) - score(a) || latest(b).localeCompare(latest(a)))[0];
 }
 
@@ -72,12 +71,19 @@ export function startingProfileInfo(
   own: readonly FitProfile[] = [],
   entries: readonly AtlasEntry[] = ATLAS_ENTRIES,
 ): { profile: FitProfile; start: StartInfo } {
-  const base = defaultProfile(material, printer);
+  const generic = defaultProfile(material, printer);
+  const base = { ...generic, id: freeProfileId(own, generic.printer, material) };
   const source = transferSource(material, base.printer, own);
   const estimate = source && transferProfile(source, material);
-  if (source && estimate) return { profile: estimate, start: { kind: "own", from: source.material } };
+  if (source && estimate) return { profile: { ...estimate, id: base.id, printer: base.printer }, start: { kind: "own", from: source.material } };
   const atlas = atlasStart(entries, base.printer, material);
   const withValues = withAtlas(base, atlas);
   if (atlas && withValues !== base) return { profile: withValues, start: { kind: "atlas", atlas } };
   return { profile: base, start: { kind: "default" } };
+}
+
+/** A profile with nothing learned any more: the values it would start from, under its old id, so its ratings stay with it. */
+export function resetToStart(profile: FitProfile, own: readonly FitProfile[] = []): FitProfile {
+  const others = own.filter((p) => p.id !== profile.id);
+  return { ...startingProfileInfo(profile.material, profile.printer, others).profile, id: profile.id };
 }

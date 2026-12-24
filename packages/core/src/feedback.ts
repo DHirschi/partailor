@@ -4,10 +4,14 @@
  * fit counts: once a suggestion is applied, the old feedback no longer matches.
  */
 import type { Param, ScadValue } from "./customizer.js";
-import { FITS, validateProfile, type Fit, type FitProfile } from "./profile.js";
+import { FITS, threadFits, validateProfile, type Fit, type FitProfile, type FitTable } from "./profile.js";
 
-export const MATES = ["external", "printed"] as const;
+/** What a fit is against: a real object, another printed part, or a printed thread on a printed thread. */
+export const MATES = ["external", "printed", "thread"] as const;
 export type Mate = (typeof MATES)[number];
+
+/** The clearances a profile uses against a mate. */
+export const mateFits = (p: FitProfile, mate: Mate): FitTable => (mate === "thread" ? threadFits(p) : p[mate]);
 export type FeedbackRating = "fits" | "tight" | "loose";
 /** 1 = a little, 2 = clearly. */
 export type Severity = 1 | 2;
@@ -49,7 +53,7 @@ const same = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 export interface DetectedFit {
   name: string;
   fit: Fit;
-  /** What the fit is against: another printed piece when the code uses it that way, else a real object. */
+  /** What the fit is against, read from how the code uses it; a real object when it does not say. */
   mate: Mate;
 }
 
@@ -61,9 +65,9 @@ export function detectFits(params: Param[], values: Record<string, ScadValue> = 
     if (!p.options.every((o) => (FITS as readonly ScadValue[]).includes(o.value))) continue;
     const v = values[p.name] ?? p.default;
     const name = p.name.replace(/\$/g, "\\$");
-    // Uncalibrated threads follow the printed clearances.
-    const printed = new RegExp(`\\b${name}\\s*,\\s*"printed"|p2f_thread_gap\\(\\s*${name}\\b`).test(code);
-    out.push({ name: p.name, fit: v as Fit, mate: printed ? "printed" : "external" });
+    const thread = new RegExp(`p2f_thread_gap\\(\\s*${name}\\b`).test(code);
+    const printed = new RegExp(`\\b${name}\\s*,\\s*"printed"`).test(code);
+    out.push({ name: p.name, fit: v as Fit, mate: thread ? "thread" : printed ? "printed" : "external" });
   }
   return out;
 }
@@ -71,15 +75,16 @@ export function detectFits(params: Param[], values: Record<string, ScadValue> = 
 /**
  * Suggests new clearances. Per mate and fit: if the matching feedback points one
  * way only (some "tight" and no "loose", or the reverse) and "too ..." outnumbers
- * "fits", the clearance moves by the largest reported severity step.
+ * "fits", the clearance moves by the largest reported severity step. An uncalibrated thread uses the printed
+ * clearances; feedback about it gives it its own.
  */
 export function suggestProfile(profile: FitProfile, feedback: FitFeedback[]): ProfileSuggestion | undefined {
-  const next: FitProfile = { ...profile, printed: { ...profile.printed }, external: { ...profile.external } };
+  const tables: Record<Mate, FitTable> = { external: { ...profile.external }, printed: { ...profile.printed }, thread: { ...threadFits(profile) } };
   const changes: FitChange[] = [];
 
   for (const mate of MATES) {
     for (const fit of FITS) {
-      const current = profile[mate][fit];
+      const current = mateFits(profile, mate)[fit];
       const matching = feedback.filter((f) => f.mate === mate && f.fit === fit && same(f.clearance, current));
       const tight = matching.filter((f) => f.rating === "tight");
       const loose = matching.filter((f) => f.rating === "loose");
@@ -89,13 +94,15 @@ export function suggestProfile(profile: FitProfile, feedback: FitFeedback[]): Pr
       if (dir.length <= fits) continue;
       const step = Math.max(...dir.map((f) => STEP[f.severity]));
       const to = round(current + (tight.length > 0 ? step : -step));
-      next[mate][fit] = to;
+      tables[mate][fit] = to;
       changes.push({ mate, fit, from: current, to, tight: tight.length, loose: loose.length, fits });
     }
-    keepOrder(profile, next, mate, changes);
+    keepOrder(mateFits(profile, mate), tables[mate], mate, changes);
   }
 
   if (changes.length === 0) return undefined;
+  const { thread, ...rest } = tables;
+  const next: FitProfile = { ...profile, ...rest, ...(profile.thread || changes.some((c) => c.mate === "thread") ? { thread } : {}) };
   try {
     validateProfile(next);
   } catch {
@@ -105,14 +112,13 @@ export function suggestProfile(profile: FitProfile, feedback: FitFeedback[]): Pr
 }
 
 /** Pushes neighbours so that loose > slide > press holds with MIN_SPACING. */
-function keepOrder(before: FitProfile, p: FitProfile, mate: Mate, changes: FitChange[]) {
-  const t = p[mate];
+function keepOrder(before: FitTable, t: FitTable, mate: Mate, changes: FitChange[]) {
   const moved = (fit: Fit) => changes.find((c) => c.mate === mate && c.fit === fit && !c.followsFrom);
   const push = (fit: Fit, to: number, cause: Fit) => {
     t[fit] = round(to);
     const existing = changes.find((c) => c.mate === mate && c.fit === fit);
     if (existing) existing.to = t[fit];
-    else changes.push({ mate, fit, from: before[mate][fit], to: t[fit], tight: 0, loose: 0, fits: 0, followsFrom: cause });
+    else changes.push({ mate, fit, from: before[fit], to: t[fit], tight: 0, loose: 0, fits: 0, followsFrom: cause });
   };
   // Upward changes push the looser fits up, downward changes push the tighter fits down.
   if (moved("press") && t.slide - t.press < MIN_SPACING - 1e-9) push("slide", t.press + MIN_SPACING, "press");

@@ -53,7 +53,21 @@ export interface FitProfile {
   calibratedAt: Partial<Record<CalibratedTest, string>>;
   /** What changed the clearances and when, oldest first (at most MAX_HISTORY entries). */
   history?: ProfileChange[];
+  /** The values before the last entry of the history, to undo it. */
+  before?: ProfileValues;
 }
+
+/** What a profile has learned: everything a calibration or an applied suggestion can change. */
+export type ProfileValues = Pick<FitProfile, "printed" | "external" | "thread" | "holeComp" | "holes" | "calibratedAt">;
+
+const valuesOf = (p: FitProfile): ProfileValues => ({
+  printed: p.printed,
+  external: p.external,
+  ...(p.thread ? { thread: p.thread } : {}),
+  holeComp: p.holeComp,
+  ...(p.holes ? { holes: p.holes } : {}),
+  calibratedAt: p.calibratedAt,
+});
 
 /** One step in a profile's life: a calibration, or a suggestion from print feedback that was applied. */
 export interface ProfileChange {
@@ -108,7 +122,14 @@ export function withHistory(next: FitProfile, prev: FitProfile, source: ProfileC
   const changes = clearanceChanges(prev, next);
   if (changes.length === 0 && source === "feedback") return next;
   const history = [...(prev.history ?? []), { at: now.toISOString(), source, changes }].slice(-MAX_HISTORY);
-  return { ...next, history };
+  return { ...next, history, before: valuesOf(prev) };
+}
+
+/** The profile without its last change; undefined when that is not known (nothing changed, or already undone). */
+export function undoLastChange(p: FitProfile): FitProfile | undefined {
+  if (!p.before) return undefined;
+  const history = (p.history ?? []).slice(0, -1);
+  return { id: p.id, printer: p.printer, material: p.material, ...p.before, ...(history.length ? { history } : {}) };
 }
 
 export type CalibrationState = "none" | "partial" | "full";
@@ -164,6 +185,38 @@ export function defaultProfile(material: Material, printer = DEFAULT_PRINTER): F
 
 export function profileId(printer: string, material: Material): string {
   return `${printer}::${material}`.toLowerCase().replace(/[^a-z0-9:]+/g, "-");
+}
+
+/** Whether two names mean the same printer: spelling in capitals and spaces does not count. */
+export function samePrinter(a: string, b: string): boolean {
+  return a === b || cleanPrinterName(a).toLowerCase() === cleanPrinterName(b).toLowerCase();
+}
+
+/**
+ * The saved profile of a printer and material. Looked up by name, not by id: ids drop everything but a-z and 0-9, so
+ * different names can share one, and a renamed printer keeps the ids its ratings refer to.
+ */
+export function findProfile(profiles: readonly FitProfile[], printer: string, material: Material): FitProfile | undefined {
+  const mine = profiles.filter((p) => p.material === material && samePrinter(p.printer, printer));
+  return mine.find((p) => p.printer === printer) ?? mine[0];
+}
+
+/** Id for a new profile: the plain one, or with a short code from the name when another printer already uses that. */
+export function freeProfileId(profiles: readonly FitProfile[], printer: string, material: Material): string {
+  const plain = profileId(printer, material);
+  if (!profiles.some((p) => p.id === plain && !samePrinter(p.printer, printer))) return plain;
+  // FNV-1a: the same name gets the same id on every device.
+  let hash = 0x811c9dc5;
+  for (const c of cleanPrinterName(printer).toLowerCase()) hash = Math.imul(hash ^ c.codePointAt(0)!, 0x01000193) >>> 0;
+  const cut = plain.lastIndexOf("::");
+  return `${plain.slice(0, cut)}-${hash.toString(36)}${plain.slice(cut)}`;
+}
+
+/** Changes when a part made with the profile would come out differently, or its rating belongs to another profile. */
+export function clearanceFingerprint(p: FitProfile): string {
+  const table = (t: FitTable) => FITS.map((f) => t[f]);
+  const holes = HOLE_TYPES.map((type) => Object.entries(p.holes?.[type] ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)));
+  return JSON.stringify([p.id, table(p.printed), table(p.external), table(threadFits(p)), p.holeComp, holes]);
 }
 
 export function profileName(p: FitProfile): string {

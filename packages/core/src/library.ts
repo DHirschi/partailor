@@ -281,6 +281,15 @@ export function normalizeProfile(input: unknown): FitProfile {
   }
   const history = normalizeHistory(p.history);
   if (history.length) profile.history = history;
+  // Only there to undo the last change, so a broken one is dropped, not refused.
+  if (p.before && typeof p.before === "object") {
+    try {
+      const { printed, external, thread, holeComp, holes: heldHoles, calibratedAt } = normalizeProfile({ ...p.before, id: p.id, printer: p.printer, material: p.material, before: undefined });
+      profile.before = { printed, external, ...(thread ? { thread } : {}), holeComp, ...(heldHoles ? { holes: heldHoles } : {}), calibratedAt };
+    } catch (e) {
+      if (!(e instanceof InputError)) throw e;
+    }
+  }
   try {
     validateProfile(profile);
   } catch (e) {

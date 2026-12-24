@@ -5,7 +5,7 @@
  */
 import { beforeEach, describe, expect, it } from "vitest";
 import type { LibraryStore, VersionInput } from "./library.js";
-import { defaultProfile } from "./profile.js";
+import { defaultProfile, undoLastChange, withHistory } from "./profile.js";
 
 const PLA = defaultProfile("PLA");
 const PETG = defaultProfile("PETG");
@@ -173,6 +173,26 @@ export function libraryContract(name: string, make: () => Promise<LibraryStore>)
       ]);
       expect(await store.profileFeedback(PETG.id)).toMatchObject([{ partId: id, partName: "Halter", mate: "printed", fit: "press", clearance: PETG.printed.press }]);
       expect(await store.profileFeedback("nope")).toEqual([]);
+    });
+
+    it("keeps ratings of printed threads, with the printed clearance until the thread is calibrated", async () => {
+      const thread = { loose: 0.7, slide: 0.55, press: 0.3 };
+      const { id } = await store.createPart("Dose", v());
+      await store.addVersion(id, v("cube(1);", { profile: { ...PLA, thread } }));
+      for (const n of [1, 2]) await store.addFeedback(id, n, { rating: "tight", mate: "thread", fit: "slide" });
+      expect((await store.profileFeedback(PLA.id)).map((f) => [f.mate, f.clearance])).toEqual([["thread", PLA.printed.slide], ["thread", 0.55]]);
+      const backup = await store.exportBackup();
+      await store.deletePart(id);
+      await store.restoreBackup(backup);
+      expect((await store.profileFeedback(PLA.id)).map((f) => f.clearance)).toEqual([PLA.printed.slide, 0.55]);
+    });
+
+    it("keeps what a profile was before its last change", async () => {
+      const calibrated = withHistory({ ...PLA, holeComp: 0.2, calibratedAt: { external: "2026-12-01T00:00:00.000Z" } }, PLA, "calibration");
+      expect(await store.putProfile(calibrated)).toEqual(calibrated);
+      expect(undoLastChange((await store.listProfiles())[0]!)).toEqual(PLA);
+      const broken = await store.putProfile({ ...calibrated, before: { ...calibrated.before, holeComp: "x" } });
+      expect(broken.before).toBeUndefined();
     });
 
     it("upserts profiles and drops unknown fields", async () => {

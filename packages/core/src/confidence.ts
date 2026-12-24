@@ -2,7 +2,7 @@
  * How sure a profile is about each fit, and whether recent print feedback says the printer changed (worn or new
  * nozzle, other filament): a fit that fitted and then came out too tight or too loose several prints in a row.
  */
-import { MATES, type FeedbackRating, type FitFeedback, type Mate } from "./feedback.js";
+import { mateFits, MATES, type FeedbackRating, type FitFeedback, type Mate } from "./feedback.js";
 import { FITS, type Fit, type FitProfile } from "./profile.js";
 
 /** Same-direction ratings in a row, after a "fits", that count as a change of the printer or filament. */
@@ -33,7 +33,7 @@ export function detectDrift(profile: FitProfile, feedback: readonly FitFeedback[
   const out: Drift[] = [];
   for (const mate of MATES) {
     for (const fit of FITS) {
-      const current = profile[mate][fit];
+      const current = mateFits(profile, mate)[fit];
       const rows = feedback.filter((f) => f.mate === mate && f.fit === fit && same(f.clearance, current));
       const last = rows.at(-1);
       if (!last || last.rating === "fits") continue;

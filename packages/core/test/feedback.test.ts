@@ -13,6 +13,25 @@ const fb = (rating: FitFeedback["rating"], extra: Partial<FitFeedback> = {}): Fi
   ...extra,
 });
 
+describe("feedback on printed threads", () => {
+  const tight = fb("tight", { mate: "thread", clearance: PLA.printed.slide });
+  it("moves the calibrated thread clearance and leaves the printed fits alone", () => {
+    const p = { ...PLA, thread: { loose: 0.7, slide: 0.5, press: 0.3 } };
+    const s = suggestProfile(p, [{ ...tight, clearance: 0.5 }])!;
+    expect(s.profile.thread).toEqual({ loose: 0.7, slide: 0.55, press: 0.3 });
+    expect(s.profile.printed).toEqual(PLA.printed);
+    expect(p.thread.slide).toBe(0.5);
+  });
+  it("gives an uncalibrated thread its own clearances, starting from the printed fits", () => {
+    const s = suggestProfile(PLA, [tight])!;
+    expect(s.profile.thread).toEqual({ ...PLA.printed, slide: 0.35 });
+    expect(s.changes).toMatchObject([{ mate: "thread", fit: "slide", from: 0.3, to: 0.35 }]);
+  });
+  it("leaves an uncalibrated thread following the printed fits when other fits change", () => {
+    expect(suggestProfile(PLA, [fb("tight")])!.profile.thread).toBeUndefined();
+  });
+});
+
 describe("suggestProfile", () => {
   it("widens a fit reported as too tight and narrows one reported as too loose", () => {
     const s = suggestProfile(PLA, [fb("tight"), fb("loose", { mate: "printed", fit: "loose", severity: 2, clearance: 0.5 })])!;
@@ -68,6 +87,6 @@ style = "round"; // [round, square]
 
   it("knows which fits are between two printed pieces", () => {
     const code = 'rod_fit = "slide"; // [loose, slide]\nlid_fit = "press"; // [slide, press]\nthread_fit = "slide"; // [loose, slide]\nfit_hole(8, 5, rod_fit);\ng = p2f_side(lid_fit, "printed");\nc = p2f_thread_gap(thread_fit) / 2;\n';
-    expect(detectFits(parseCustomizer(code), {}, code).map((d) => d.mate)).toEqual(["external", "printed", "printed"]);
+    expect(detectFits(parseCustomizer(code), {}, code).map((d) => d.mate)).toEqual(["external", "printed", "thread"]);
   });
 });

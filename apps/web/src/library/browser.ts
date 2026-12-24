@@ -11,6 +11,7 @@ import {
   BACKUP_VERSION,
   calibrationLabel,
   emptyCosts,
+  mateFits,
   normalizeCosts,
   type CostSettings,
   checkFeedback,
@@ -374,7 +375,7 @@ export class BrowserLibrary implements LibraryStore {
           mate: f.mate!,
           fit: f.fit!,
           severity: f.severity,
-          clearance: v.profile[f.mate!][f.fit!],
+          clearance: mateFits(v.profile, f.mate!)[f.fit!],
           note: f.note,
           createdAt: f.createdAt,
         });

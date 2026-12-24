@@ -35,6 +35,9 @@ describe("MCP helpers", () => {
     expect(resolvePrinter(store, "Bambu P2S")).toBe("Bambu Lab P2S");
     expect(resolvePrinter(store, "werkstatt")).toBe("Werkstatt Drucker");
     expect(() => resolvePrinter(store, "A1")).toThrow(/A1 mini/); // A1 or A1 mini
+    for (const name of ["Drucker Ä", "Drucker Ö"]) store.putPrinter({ name, volume: [200, 200, 200], speed: "slow" });
+    expect(resolvePrinter(store, "drucker ö")).toBe("Drucker Ö");
+    expect(resolvePrinter(store, "Drucker Ä")).toBe("Drucker Ä");
     expect(() => resolvePrinter(store, "Ultimaker S5")).toThrow(/unknown printer.*Bambu Lab P2S/);
   });
 

@@ -105,6 +105,35 @@ describe("Store", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
+  it("keeps every rating when the ratings table learns about threads (version 5 to 6)", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "p2f-mig-"));
+    const file = path.join(dir, "old.db");
+    const s1 = new Store(file);
+    const { id } = s1.createPart("Alt", v());
+    s1.db.exec(`DROP TABLE feedback;
+      CREATE TABLE feedback (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, part_id TEXT NOT NULL, version INTEGER NOT NULL,
+        rating TEXT NOT NULL CHECK (rating IN ('fits', 'tight', 'loose')), note TEXT, created_at TEXT NOT NULL,
+        mate TEXT CHECK (mate IN ('external', 'printed')), fit TEXT CHECK (fit IN ('loose', 'slide', 'press')),
+        severity INTEGER NOT NULL DEFAULT 1 CHECK (severity IN (1, 2)),
+        FOREIGN KEY (part_id, version) REFERENCES versions(part_id, n) ON DELETE CASCADE);
+      PRAGMA user_version = 5;`);
+    s1.addFeedback(id, 1, { rating: "fits", note: "gut" });
+    s1.addFeedback(id, 1, { rating: "tight", mate: "printed", fit: "slide", severity: 2 });
+    const before = s1.getPart(id)!.history[0]!.feedback;
+    expect(() => s1.addFeedback(id, 1, { rating: "tight", mate: "thread", fit: "slide" })).toThrow();
+    s1.close();
+    const s2 = new Store(file);
+    expect(s2.getPart(id)!.history[0]!.feedback).toEqual(before);
+    const added = s2.addFeedback(id, 1, { rating: "tight", mate: "thread", fit: "slide" })!;
+    expect(added.id).toBeGreaterThan(before.at(-1)!.id);
+    // The ratings still belong to their part.
+    s2.db.prepare("DELETE FROM parts WHERE id = ?").run(id);
+    expect(s2.db.prepare("SELECT COUNT(*) AS n FROM feedback").get()).toEqual({ n: 0 });
+    s2.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
   it("upserts profiles and drops unknown fields", () => {
     store.putProfile({ ...PLA, extra: "x" });
     store.putProfile({ ...PLA, holeComp: 0.2, calibratedAt: { printed: "2026-12-01T00:00:00.000Z" } });

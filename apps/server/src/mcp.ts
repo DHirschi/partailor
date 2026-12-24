@@ -7,7 +7,9 @@
  * templates, render, and save parts as new parts or new versions; nothing is ever deleted or overwritten.
  */
 import {
+  cleanPrinterName,
   DEFAULT_PRINTER,
+  findProfile,
   MATERIALS,
   PRINTERS,
   TRACE_DEFINES,
@@ -126,9 +128,12 @@ const words = (name: string) => name.toLowerCase().split(/[^a-z0-9]+/).filter(Bo
  * quietly end in uncalibrated clearances. Exact names first, else the only known printer with all the words.
  */
 export function resolvePrinter(store: Store, asked: string): string {
-  const known = new Map([...store.listProfiles().map((p) => p.printer), ...store.listPrinters().map((p) => p.name), ...PRINTERS].reverse().map((name) => [profileId(name, "PLA"), name]));
-  const exact = known.get(profileId(asked.replace(/\s+/g, " ").trim(), "PLA"));
+  const known = new Map([...store.listProfiles().map((p) => p.printer), ...store.listPrinters().map((p) => p.name), ...PRINTERS].reverse().map((name) => [cleanPrinterName(name).toLowerCase(), name]));
+  const exact = known.get(cleanPrinterName(asked).toLowerCase());
   if (exact) return exact;
+  // Other punctuation ("P2S #1" for "P2S 1"), as long as only one printer reads like that.
+  const alike = [...known.values()].filter((name) => profileId(name, "PLA") === profileId(cleanPrinterName(asked), "PLA"));
+  if (alike.length === 1) return alike[0]!;
   const wanted = words(asked);
   const matches = wanted.length ? [...known.values()].filter((name) => wanted.every((w) => words(name).includes(w))) : [];
   if (matches.length === 1) return matches[0]!;
@@ -150,7 +155,7 @@ export async function chooseProfile(store: Store, args: { printer?: unknown; mat
   const printer = typeof args.printer === "string" && args.printer.trim() ? resolvePrinter(store, args.printer) : defaultPrinter(saved);
   if (args.material !== undefined && !isMaterial(args.material)) throw new ToolError(`material must be one of ${MATERIALS.join(", ")}`);
   const material = (args.material as Material | undefined) ?? (await amsMaterial()) ?? "PLA";
-  const own = saved.find((p) => p.id === profileId(printer, material));
+  const own = findProfile(saved, printer, material);
   if (own) return { profile: own, source: own.calibratedAt.printed || own.calibratedAt.external ? "calibrated" : "saved, not calibrated" };
   const { profile, start } = startingProfileInfo(material, printer, saved);
   const source = start.kind === "own" ? `estimated from the calibrated ${start.from} profile of this printer` : start.kind === "atlas" ? `tolerance atlas median (${start.atlas?.count} prints)` : "generic starting values";
