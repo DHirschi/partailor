@@ -220,7 +220,8 @@ export function Viewer({ positions, bbox, onCanvas, viewKey = 0, features, print
           fadeDistance={600}
         />
       )}
-      <Bounds margin={bed ? 1.1 : 1.4}>
+      {/* The fit uses the longest side; seen from a corner a plate is as wide as its diagonal. */}
+      <Bounds margin={bed ? 1.5 : 1.4}>
         {bed && <BuildPlate size={bed} color={scene.section} />}
         {geometry && (
           <>
@@ -533,6 +534,25 @@ function FitOnResize({ bbox, viewKey }: { bbox: BoundingBox | undefined; viewKey
       last.current = diag;
     }
   }, [bbox, bounds, viewKey, camera, controls]);
+
+  // Another shape of the view (full screen, a rotated phone, a pane opened): fit again, unless the user has moved it.
+  const aspect = useThree((s) => s.size.width / Math.max(1, s.size.height));
+  const fittedAspect = useRef(aspect);
+  const moved = useRef(false);
+  useEffect(() => {
+    moved.current = false;
+  }, [viewKey]);
+  useEffect(() => {
+    const target = controls as unknown as { addEventListener?: (e: string, f: () => void) => void; removeEventListener?: (e: string, f: () => void) => void } | null;
+    const onStart = () => (moved.current = true);
+    target?.addEventListener?.("start", onStart);
+    return () => target?.removeEventListener?.("start", onStart);
+  }, [controls]);
+  useEffect(() => {
+    if (!last.current || Math.abs(Math.log(aspect / fittedAspect.current)) < 0.2) return;
+    fittedAspect.current = aspect;
+    if (!moved.current) bounds.refresh().clip().fit();
+  }, [aspect, bounds]);
   return null;
 }
 

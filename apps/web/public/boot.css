@@ -9,11 +9,21 @@
 .boot-page button.link { border: none; background: none; color: #c4420d; padding-left: 4px; }
 .boot-page details { margin-top: 1em; font-size: 0.85em; }
 .boot-page pre { white-space: pre-wrap; word-break: break-word; background: #f5f5f4; padding: 8px; border-radius: 6px; max-height: 40vh; overflow: auto; }
+/* The page behind, whatever the app's styles or the system set. The app's own light or dark setting wins. */
+:root:has(.boot-page), :root:has(.boot-page) body { background: #fff; }
+:root[data-theme="dark"]:has(.boot-page), :root[data-theme="dark"]:has(.boot-page) body { background: #1c1917; }
+:root[data-theme="dark"] .boot-page { color: #f5f5f4; }
+:root[data-theme="dark"] .boot-page .boot-small, :root[data-theme="dark"] .boot-page .boot-status { color: #a8a29e; }
+:root[data-theme="dark"] .boot-page button, :root[data-theme="dark"] .boot-page .button { background: #292524; border-color: #44403c; color: #f5f5f4; }
+:root[data-theme="dark"] .boot-page button.primary { background: #c4420d; border-color: #c4420d; color: #fff; }
+:root[data-theme="dark"] .boot-page button.link { background: none; color: #fb923c; }
+:root[data-theme="dark"] .boot-page pre { background: #292524; }
 @media (prefers-color-scheme: dark) {
-  body:has(.boot-page) { background: #1c1917; }
-  .boot-page { color: #f5f5f4; }
-  .boot-page .boot-small, .boot-page .boot-status { color: #a8a29e; }
-  .boot-page button, .boot-page .button { background: #292524; border-color: #44403c; color: #f5f5f4; }
-  .boot-page button.link { background: none; color: #fb923c; }
-  .boot-page pre { background: #292524; }
+  :root:not([data-theme="light"]):has(.boot-page), :root:not([data-theme="light"]):has(.boot-page) body { background: #1c1917; }
+  :root:not([data-theme="light"]) .boot-page { color: #f5f5f4; }
+  :root:not([data-theme="light"]) .boot-page .boot-small, :root:not([data-theme="light"]) .boot-page .boot-status { color: #a8a29e; }
+  :root:not([data-theme="light"]) .boot-page button, :root:not([data-theme="light"]) .boot-page .button { background: #292524; border-color: #44403c; color: #f5f5f4; }
+  :root:not([data-theme="light"]) .boot-page button.primary { background: #c4420d; border-color: #c4420d; color: #fff; }
+  :root:not([data-theme="light"]) .boot-page button.link { background: none; color: #fb923c; }
+  :root:not([data-theme="light"]) .boot-page pre { background: #292524; }
 }

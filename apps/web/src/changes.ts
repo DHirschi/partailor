@@ -15,6 +15,21 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    id: "2026-12-24",
+    en: [
+      "Many small fixes from a big test round: slider values survive a reload, every tab keeps its own draft, and nothing is lost when the storage is full or the server cannot save.",
+      "Templates stay sound with unusual sizes. A very low shelf bracket now gets one wall screw instead of two overlapping ones. This applies to newly created parts; saved ones stay as they are.",
+      "On phones: full screen also works after rotating, the code editor is taller, and the results of Check are no longer covered.",
+      "Better with keyboard and screen readers, and the code editor indents with Tab (Escape, then Tab leaves it).",
+    ],
+    de: [
+      "Viele kleine Korrekturen aus einem großen Testlauf: Reglerwerte überstehen das Neuladen, jeder Tab behält seinen eigenen Entwurf, und nichts geht verloren, wenn der Speicher voll ist oder der Server nicht speichern kann.",
+      "Vorlagen bleiben auch bei ungewöhnlichen Maßen stabil. Ein sehr niedriger Regalwinkel bekommt jetzt eine Wandschraube statt zwei überlappender. Das gilt für neu erstellte Teile; gespeicherte bleiben, wie sie sind.",
+      "Auf dem Handy: Vollbild klappt auch nach dem Drehen, der Code-Editor ist höher, und die Ergebnisse von Prüfen werden nicht mehr verdeckt.",
+      "Besser mit Tastatur und Screenreader, und der Code-Editor rückt mit Tab ein (Escape, dann Tab verlässt ihn).",
+    ],
+  },
+  {
     id: "2026-12-21",
     en: [
       "Partailor is in public beta: the Beta badge in the header and the help lead to the feedback form. Parts that are not print-tested yet are marked Beta (snap-lid box, insert and screw calibration, AMS).",

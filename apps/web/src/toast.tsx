@@ -19,14 +19,18 @@ let nextId = 1;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
+function remove(id: number) {
+  toasts = toasts.filter((t) => t.id !== id);
+  emit();
+}
+
 export function toast(text: string, onTap?: () => void) {
   const id = nextId++;
-  toasts = [...toasts.slice(-2), { id, text, ...(onTap ? { onTap } : {}) }]; // at most three at once
+  // The same action again replaces its toast instead of stacking up.
+  const others = onTap ? toasts.filter((t) => !t.onTap) : toasts;
+  toasts = [...others.slice(-2), { id, text, ...(onTap ? { onTap } : {}) }]; // at most three at once
   emit();
-  setTimeout(() => {
-    toasts = toasts.filter((t) => t.id !== id);
-    emit();
-  }, onTap ? SHOW_TAP_MS : SHOW_MS);
+  setTimeout(() => remove(id), onTap ? SHOW_TAP_MS : SHOW_MS);
 }
 
 const subscribe = (l: () => void) => {
@@ -52,7 +56,10 @@ export function Toasts() {
     <div ref={ref} className="toasts" popover="manual" role="status" aria-live="polite" data-testid="toasts">
       {list.map((t) =>
         t.onTap ? (
-          <button key={t.id} type="button" className="toast toast-tap" onClick={t.onTap}>
+          <button key={t.id} type="button" className="toast toast-tap" onClick={() => {
+            remove(t.id);
+            t.onTap?.();
+          }}>
             {t.text}
           </button>
         ) : (

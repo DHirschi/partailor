@@ -901,7 +901,7 @@ export function App() {
             <div className="pane-body">
               <div className="panel-head">
                 <h2>{t("code.title")}</h2>
-                <div className="share-actions">
+                <div className="code-actions">
                   <button onClick={() => importRef.current?.click()} disabled={chatBusy} data-testid="share-import">{t("share.import")}</button>
                   <button onClick={exportFile} disabled={!code.trim()} data-testid="share-export">{t("share.export")}</button>
                   <button onClick={exportMakerworld} disabled={!code.trim() || !!stlPart} title={t("share.makerworldTitle")} data-testid="share-makerworld">{t("share.makerworld")}</button>
