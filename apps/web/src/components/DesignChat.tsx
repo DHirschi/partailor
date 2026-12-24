@@ -361,6 +361,7 @@ export function DesignChat({ profile, code, changedValues, onCode, chat, setChat
               <input
                 inputMode="decimal"
                 placeholder="mm"
+                aria-label={`${m.label || t("chat.addMeasure")} (mm)`}
                 value={m.value}
                 onChange={(e) => setMeasurements((ms) => ms.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))}
               />

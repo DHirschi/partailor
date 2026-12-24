@@ -4,7 +4,7 @@
  * once per instance, so every render gets a fresh instance; the libraries are
  * fetched once and written into each instance's in-memory filesystem.
  */
-import { floatingBodies, floatingReport, parseStl } from "@partailor/core";
+import { exitError, floatingBodies, floatingReport, parseStl } from "@partailor/core";
 import { createOpenSCAD } from "openscad-wasm-prebuilt";
 import type { RenderRequest, RenderResult, WorkerMessage } from "./protocol";
 
@@ -91,7 +91,7 @@ async function render(req: RenderRequest): Promise<RenderResult> {
       errors.push("ERROR: OpenSCAD produced no output. Is there any 3D geometry at the top level?");
     }
   } else if (errors.length === 0) {
-    errors.push(log.some((l) => /top level object is empty/i.test(l)) ? "ERROR: The model produced no 3D geometry." : `ERROR: OpenSCAD exited with code ${exitCode}`);
+    errors.push(exitError(log, exitCode));
   }
   if (stl) {
     // Pieces in mid-air are an error for printing, but the model still shows and exports.

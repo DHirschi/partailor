@@ -20,7 +20,7 @@ interface Props {
   /** Receives the WebGL canvas, e.g. to take a thumbnail. */
   onCanvas?: (canvas: HTMLCanvasElement) => void;
   /** Changes when another part is loaded: the view goes back to the default angle. */
-  viewKey?: number;
+  viewKey?: number | string;
   /** An adapted STL: features are added by tapping its surface. */
   features?: FeatureTools;
   /** The part's print settings: the section shows walls, skins and infill as printed. */
@@ -503,21 +503,20 @@ function Dimensions({ bbox, label, color }: { bbox: BoundingBox; label: (n: numb
 }
 
 /** Re-frames the camera on first render and when the part size changes a lot, not on every slider tick. */
-function FitOnResize({ bbox, viewKey }: { bbox: BoundingBox | undefined; viewKey: number }) {
+function FitOnResize({ bbox, viewKey }: { bbox: BoundingBox | undefined; viewKey: number | string }) {
   const bounds = useBounds();
   const camera = useThree((s) => s.camera);
   const controls = useThree((s) => s.controls) as unknown as { target: THREE.Vector3; update: () => void } | null;
   const last = useRef<number>(0);
   const lastKey = useRef(viewKey);
-  // The box shown when the key changed still belongs to the old part: wait for the next render.
-  const staleBox = useRef<BoundingBox | undefined>(undefined);
-  useEffect(() => {
-    if (lastKey.current !== viewKey && staleBox.current === undefined) staleBox.current = bbox;
-  }, [viewKey, bbox]);
+  const lastBox = useRef<BoundingBox | undefined>(undefined);
   useEffect(() => {
     if (!bbox) return;
+    // With the same box as before, a new key still waits for the render of the new part.
+    const boxChanged = bbox !== lastBox.current;
+    lastBox.current = bbox;
     const diag = Math.hypot(...bbox.size);
-    const newPart = lastKey.current !== viewKey && bbox !== staleBox.current;
+    const newPart = lastKey.current !== viewKey && boxChanged;
     if (newPart) {
       // Look from the default angle again; fit() then moves along that direction.
       const center = new THREE.Vector3(...bbox.min).add(new THREE.Vector3(...bbox.max)).multiplyScalar(0.5);
@@ -528,7 +527,6 @@ function FitOnResize({ bbox, viewKey }: { bbox: BoundingBox | undefined; viewKey
       }
       camera.lookAt(center);
       lastKey.current = viewKey;
-      staleBox.current = undefined;
     }
     if (newPart || last.current === 0 || Math.abs(diag - last.current) / last.current > 0.35) {
       bounds.refresh().clip().fit();

@@ -133,7 +133,7 @@ else pillow();
 //   Number of screws in the flange => Anzahl Schrauben im Flansch
 //   Thickness of the flange or of the pillow block's base (mm) => Stärke des Flansches oder des Stehlager-Fußes (mm)
 //   Pillow block: height of the axis above the surface (mm, at least what the bearing needs) => Stehlager: Höhe der Achse über der Fläche (mm, mindestens so viel, wie das Lager braucht)
-//   Press fit => Pressfit
+//   Press fit => Fest (Presssitz)
 //   Slides (to glue in) => Gleitend (zum Einkleben)
 //   Custom => Eigene Maße
 //   Flange => Flansch

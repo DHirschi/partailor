@@ -85,10 +85,10 @@ export function RateVersion({ partId, n, label, extra, onSaved, onError }: Props
             </label>
           )}
           {draft.rating !== "fits" && (
-            <div className="small severity" role="radiogroup">
+            <div className="small severity" role="radiogroup" aria-label={t("feedback.howMuch")}>
               {([1, 2] as const).map((s) => (
                 <label key={s}>
-                  <input type="radio" checked={draft.severity === s} onChange={() => setDraft({ ...draft, severity: s })} />
+                  <input type="radio" name={`severity-${partId}-${n}`} checked={draft.severity === s} onChange={() => setDraft({ ...draft, severity: s })} />
                   {t(s === 1 ? "feedback.slightly" : "feedback.clearly")}
                 </label>
               ))}

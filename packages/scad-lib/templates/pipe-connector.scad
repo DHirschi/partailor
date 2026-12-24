@@ -82,4 +82,4 @@ connector();
 //   Elbow 90° => Winkel 90°
 //   Tee => T-Stück
 //   Cross => Kreuz
-//   Measure the pipe's outside diameter with the caliper at two angles and take the larger value. => Miss den Außendurchmesser des Rohrs mit dem Messschieber an zwei Stellen und nimm den größeren Wert.
+//   Measure the pipe's outside diameter with the caliper at two angles and take the larger value. => Miss den Außendurchmesser des Rohrs mit dem Messschieber in zwei Richtungen und nimm den größeren Wert.

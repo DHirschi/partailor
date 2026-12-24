@@ -13,12 +13,14 @@ export function CostsSection({ printer }: { printer: PrinterSpec }) {
   const { t, i18n } = useTranslation();
   const costs = useCosts();
   const money = (n: number) => `${n.toLocaleString(i18n.language, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${costs.currency}`.trim();
-  const save = (next: CostSettings) => saveCosts(next).catch((e: Error) => toast(errorText(e)));
+  const save = (change: (current: CostSettings) => CostSettings) => saveCosts(change).catch((e: Error) => toast(errorText(e)));
   const set = <K extends "perKwh" | "printerPrice" | "lifeHours" | "upkeepPerHour">(key: K, v: number | undefined) => {
-    const next = { ...costs };
-    if (v === undefined) delete next[key];
-    else next[key] = v;
-    void save(next);
+    void save((current) => {
+      const next = { ...current };
+      if (v === undefined) delete next[key];
+      else next[key] = v;
+      return next;
+    });
   };
   const wear = wearPerHour(costs);
 
@@ -37,10 +39,12 @@ export function CostsSection({ printer }: { printer: PrinterSpec }) {
               max={1000}
               placeholder={t("costs.notSet")}
               onChange={(n) => {
-                const perKg = { ...costs.perKg };
-                if (n === undefined) delete perKg[m];
-                else perKg[m] = n;
-                void save({ ...costs, perKg });
+                void save((current) => {
+                  const perKg = { ...current.perKg };
+                  if (n === undefined) delete perKg[m];
+                  else perKg[m] = n;
+                  return { ...current, perKg };
+                });
               }}
               testId={`cost-kg-${m}`}
             />
@@ -53,7 +57,10 @@ export function CostsSection({ printer }: { printer: PrinterSpec }) {
             maxLength={MAX_CURRENCY}
             defaultValue={costs.currency}
             key={costs.currency}
-            onBlur={(e) => e.target.value.trim() !== costs.currency && void save({ ...costs, currency: e.target.value })}
+            onBlur={(e) => {
+              const currency = e.target.value;
+              if (currency.trim() !== costs.currency) void save((current) => ({ ...current, currency }));
+            }}
             data-testid="cost-currency"
           />
         </label>

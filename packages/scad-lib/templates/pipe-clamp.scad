@@ -88,4 +88,4 @@ mirror([0, 1, 0]) difference() {
 //   Wood screw 3.5 mm => Holzschraube 3,5 mm
 //   Wood screw 4 mm => Holzschraube 4 mm
 //   Wood screw 5 mm => Holzschraube 5 mm
-//   Measure the pipe's outside diameter with the caliper at two angles and take the larger value. => Miss den Außendurchmesser des Rohrs mit dem Messschieber an zwei Stellen und nimm den größeren Wert.
+//   Measure the pipe's outside diameter with the caliper at two angles and take the larger value. => Miss den Außendurchmesser des Rohrs mit dem Messschieber in zwei Richtungen und nimm den größeren Wert.

@@ -55,7 +55,7 @@ export function SettingsDialog({ info, onInfo, onClose, printer, onPrinter, focu
       await startUpdate();
     } catch (e) {
       setPhase("failed");
-      setUpdateError(e instanceof ApiError ? String(e.body.message ?? e.code) : String(e));
+      setUpdateError(errorText(e));
       return;
     }
     await waitForRestart(before);
@@ -69,7 +69,7 @@ export function SettingsDialog({ info, onInfo, onClose, printer, onPrinter, focu
       await startRollback(restoreData);
     } catch (e) {
       setPhase("failed");
-      setUpdateError(e instanceof ApiError ? String(e.body.message ?? e.code) : String(e));
+      setUpdateError(errorText(e));
       return;
     }
     await waitForRestart(before);
@@ -386,7 +386,7 @@ function ServerBackupsBox({ onRestored }: { onRestored: (r: RestoreResult) => vo
       onRestored(await restoreServerBackup(name));
       toast(t("toast.restored"));
     } catch (e) {
-      setError(e instanceof ApiError ? String(e.body.message ?? e.code) : String(e));
+      setError(errorText(e));
     } finally {
       setBusy(undefined);
     }
@@ -403,7 +403,7 @@ function ServerBackupsBox({ onRestored }: { onRestored: (r: RestoreResult) => vo
             setData({ ...data, enabled });
             setDailyBackups(enabled).then(setData, (err: Error) => {
               setData({ ...data, enabled: !enabled });
-              setError(err.message);
+              setError(errorText(err));
             });
           }}
           data-testid="daily-backups"

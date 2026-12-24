@@ -79,6 +79,8 @@ export function parseCustomizer(source: string): Param[] {
   let pendingComment: string[] = [];
   let pendingDirectives: { showIf?: string; measure?: string } = {};
   let inBlockComment = false;
+  /** Open braces: an assignment inside { } is local, and setting it from outside would do nothing. */
+  let depth = 0;
 
   for (let i = 0; i < lines.length; i++) {
     const line = (lines[i] ?? "").trim();
@@ -118,7 +120,8 @@ export function parseCustomizer(source: string): Param[] {
       continue;
     }
 
-    const assignment = ASSIGNMENT.exec(line);
+    const assignment = depth === 0 ? ASSIGNMENT.exec(line) : null;
+    depth = Math.max(0, depth + braceBalance(line));
     // Names every JavaScript object already has (`constructor`, `toString`) would be found in any table of values.
     if (assignment && !(assignment[1]! in {}) && group.toLowerCase() !== "hidden") {
       const [, name, rawValue, annotation] = assignment;
@@ -136,6 +139,12 @@ export function parseCustomizer(source: string): Param[] {
     pendingDirectives = {};
   }
   return params;
+}
+
+/** Opened minus closed braces of a line, outside texts and comments. */
+function braceBalance(line: string): number {
+  const code = line.replace(/"(?:[^"\\]|\\.)*"/g, "").replace(/\/\*.*?\*\//g, "").replace(/\/\/.*$/, "");
+  return code.split("{").length - code.split("}").length;
 }
 
 function buildParam(

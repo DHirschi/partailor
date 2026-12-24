@@ -106,5 +106,5 @@ translate([top_d + 10, 0, 0]) cap();
 //   Loose => Locker
 //   Slides => Gleitend
 //   Press fit => Fest (Presssitz)
-//   Measure the drilled hole with the caliper's inside jaws at two angles and take the smaller value. => Miss das gebohrte Loch mit den Innenschenkeln an zwei Stellen und nimm den kleineren Wert.
+//   Measure the drilled hole with the caliper's inside jaws at two angles and take the smaller value. => Miss das gebohrte Loch mit den Innenschenkeln in zwei Richtungen und nimm den kleineren Wert.
 //   Measure the thickness of the desk top at the hole, e.g. with the caliper's depth rod from the edge. => Miss die Dicke der Tischplatte am Loch, z. B. mit der Tiefenstange des Messschiebers von der Kante aus.

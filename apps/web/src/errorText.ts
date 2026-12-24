@@ -14,5 +14,8 @@ export function errorText(e: unknown): string {
   if (e instanceof HttpError && e.status >= 500) return t("error.server");
   if (/not a Partailor backup/.test(message) || name === "SyntaxError") return t("error.notBackup");
   if (/from a newer Partailor/.test(message)) return t("error.newerBackup");
+  // An answer of the server with an explanation next to its code.
+  const explained = (e as { body?: { message?: unknown } } | null)?.body?.message;
+  if (typeof explained === "string" && explained) return explained;
   return message || name || t("error.unknown");
 }

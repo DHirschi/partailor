@@ -18,6 +18,7 @@ export function PlateBar({ printer }: { printer: PrinterSpec }) {
   const seconds = useMemo(() => plateSeconds(items, plates, SPEED_FACTOR[printer.speed]), [items, plates, printer.speed]);
   const tooBig = useMemo(() => new Set(items.filter((i) => oversize(pieceSize(i.positions), printer.volume).length > 0).map((i) => i.id)), [items, printer.volume]);
   if (items.length === 0) return null;
+  const materials = [...new Set(items.map((i) => i.material))];
   const count = plateCount(items);
   const grams = plateGrams(items);
   const num = (n: number, digits: number) => n.toLocaleString(i18n.language, { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -26,7 +27,7 @@ export function PlateBar({ printer }: { printer: PrinterSpec }) {
   const summary = [
     plates > 1 ? t("plate.piecesOnPlates", { count, plates }) : t("plate.pieces", { count }),
     `≈ ${num(grams, grams < 10 ? 1 : 0)} g`,
-    ...(cost?.total === undefined ? [] : [money(cost.total)]),
+    ...(cost?.total === undefined ? [] : [cost.missing.length ? `${money(cost.total)} + ${t("print.cost.filament")}` : money(cost.total)]),
     formatDuration(seconds),
   ].join(" · ");
   const parts = (["filament", "power", "wear"] as const).flatMap((k) => (cost[k] === undefined ? [] : [`${t(`print.cost.${k}`)} ${money(cost[k])}`]));
@@ -58,6 +59,7 @@ export function PlateBar({ printer }: { printer: PrinterSpec }) {
           <li key={i.id}>
             <span className="plate-name">
               <span className="plate-title">{i.name}</span>
+              <span className="muted small">{i.material}</span>
               {tooBig.has(i.id) && <span className="plate-warn" data-testid="plate-too-big">⚠ {t("plate.tooBig")}</span>}
             </span>
             <span className="plate-count">
@@ -69,8 +71,9 @@ export function PlateBar({ printer }: { printer: PrinterSpec }) {
           </li>
         ))}
       </ul>
+      {materials.length > 1 && <p className="chat-note" data-testid="plate-mixed">{t("plate.mixed", { materials: materials.join(", ") })}</p>}
       <div className="plate-actions">
-        <button className="primary" onClick={download} data-testid="plate-download"><span className="label-long">{t("plate.download")}</span><span className="label-short">3MF</span></button>
+        <button className="primary" onClick={download} aria-label={t("plate.downloadLabel")} data-testid="plate-download"><span className="label-long">{t("plate.download")}</span><span className="label-short">3MF</span></button>
         <button onClick={() => clearPlate()} data-testid="plate-clear">{t("plate.clear")}</button>
       </div>
       {parts.length > 0 && (

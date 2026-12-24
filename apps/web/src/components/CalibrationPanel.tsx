@@ -105,6 +105,11 @@ function KindTabs({ setup, onSetup }: Pick<Props, "setup" | "onSetup">) {
   );
 }
 
+/** The button that opened this view is gone: the keyboard and screen readers go on at its heading. */
+const focusHeading = (el: HTMLElement | null) => {
+  if (document.activeElement === document.body) el?.focus({ preventScroll: true });
+};
+
 export function CalibrationPanel(props: Props) {
   const { setup } = props;
   const panel = isHoleKind(setup.kind) ? <HolePanel {...props} kind={setup.kind} /> : <FitPanel {...props} kind={setup.kind} />;
@@ -143,7 +148,7 @@ function FitPanel({ setup, onSetup, profile, onSave, onClose, exportSlot, kind }
   return (
     <div className="calibration" data-testid="calibration">
       <div className="panel-head">
-        <h2>{t("calibration.title")}</h2>
+        <h2 tabIndex={-1} ref={focusHeading}>{t("calibration.title")}</h2>
         <button className="back" onClick={onClose} data-testid="calibration-back"><Icon name="arrowLeft" /> {t("calibration.close")}</button>
       </div>
 
@@ -291,7 +296,7 @@ function HolePanel({ setup, onSetup, profile, onSave, onClose, exportSlot, kind 
   return (
     <div className="calibration" data-testid="calibration">
       <div className="panel-head">
-        <h2>{t("calibration.title")}</h2>
+        <h2 tabIndex={-1} ref={focusHeading}>{t("calibration.title")}</h2>
         <button className="back" onClick={onClose} data-testid="calibration-back"><Icon name="arrowLeft" /> {t("calibration.close")}</button>
       </div>
       <KindTabs setup={setup} onSetup={onSetup} />

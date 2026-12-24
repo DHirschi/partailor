@@ -89,8 +89,12 @@ export function useCosts(): CostSettings {
   return useSyncExternalStore(subscribe, () => costs, () => costs);
 }
 
-/** Saves the whole settings; rejects with the reason on bad input. */
-export async function saveCosts(next: CostSettings): Promise<CostSettings> {
+/**
+ * Changes the settings as they are stored now, so that what another tab or device entered meanwhile stays; rejects
+ * with the reason on bad input.
+ */
+export async function saveCosts(change: (current: CostSettings) => CostSettings): Promise<CostSettings> {
+  const next = change(local ? costs : await library.getCosts());
   const saved = local ? { ...normalizeCosts(next), updatedAt: new Date().toISOString() } : await library.putCosts(next);
   set(saved);
   return saved;

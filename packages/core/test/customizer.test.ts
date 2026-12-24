@@ -119,3 +119,10 @@ describe("literals", () => {
     ]);
   });
 });
+
+describe("parseCustomizer and braces", () => {
+  it("leaves out assignments inside braces, but not after them or after braces in texts", () => {
+    const code = 'a = 1; // {\nlabel = "{";\ntranslate([0, 0, 0]) {\n  inner = 7; // [1:20]\n}\nb = 2;\n';
+    expect(parseCustomizer(code).map((p) => p.name)).toEqual(["a", "label", "b"]);
+  });
+});

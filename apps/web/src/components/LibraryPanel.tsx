@@ -24,15 +24,22 @@ interface Props {
   /** Shares a version as a link. */
   onShare?: (part: Part, n: number) => void;
   onDeleted: (id: string) => void;
+  onRenamed: (id: string, name: string) => void;
   /** Feedback was added or removed (profile suggestions may change). */
   onFeedback: () => void;
 }
 
 const ICON = RATING_ICON;
 
-export function LibraryPanel({ openPartId, revision, canOpen, onOpen, onShare, onDeleted, onFeedback }: Props) {
+/** The last search, kept while another pane is open. */
+let lastQuery = "";
+
+export function LibraryPanel({ openPartId, revision, canOpen, onOpen, onShare, onDeleted, onRenamed, onFeedback }: Props) {
   const { t, i18n } = useTranslation();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(lastQuery);
+  useEffect(() => {
+    lastQuery = query;
+  }, [query]);
   const [parts, setParts] = useState<PartSummary[]>();
   const [selected, setSelected] = useState<string>();
   const [error, setError] = useState<string>();
@@ -82,6 +89,7 @@ export function LibraryPanel({ openPartId, revision, canOpen, onOpen, onShare, o
         {...(onShare ? { onShare } : {})}
         onFeedback={onFeedback}
         onDuplicated={(copy) => setSelected(copy)}
+        onRenamed={onRenamed}
         onDeleted={(id) => {
           setSelected(undefined);
           setParts((ps) => ps?.filter((p) => p.id !== id));
@@ -248,11 +256,12 @@ interface DetailProps {
   onOpen: (part: Part, n: number) => void;
   onShare?: (part: Part, n: number) => void;
   onDeleted: (id: string) => void;
+  onRenamed: (id: string, name: string) => void;
   onDuplicated: (id: string) => void;
   onFeedback: () => void;
 }
 
-function PartDetail({ id, revision, canOpen, onBack, onOpen, onShare, onDeleted, onDuplicated, onFeedback }: DetailProps) {
+function PartDetail({ id, revision, canOpen, onBack, onOpen, onShare, onDeleted, onRenamed, onDuplicated, onFeedback }: DetailProps) {
   const { t, i18n } = useTranslation();
   const [part, setPart] = useState<Part>();
   const [renaming, setRenaming] = useState<string>();
@@ -337,12 +346,13 @@ function PartDetail({ id, revision, canOpen, onBack, onOpen, onShare, onDeleted,
           onSubmit={(e) => {
             e.preventDefault();
             library.renamePart(id, renaming).then(() => {
+              onRenamed(id, renaming.trim());
               setRenaming(undefined);
               void reload();
             }, fail);
           }}
         >
-          <input value={renaming} onChange={(e) => setRenaming(e.target.value)} maxLength={120} autoFocus />
+          <input aria-label={t("part.namePlaceholder")} value={renaming} onChange={(e) => setRenaming(e.target.value)} maxLength={120} autoFocus />
           <button type="submit" disabled={!renaming.trim()}>{t("library.save")}</button>
         </form>
       )}
@@ -456,7 +466,7 @@ function VersionRow({ partId, v, changes, date, canOpen, onOpen, onShare, onChan
         <div className="version-meta">
           <strong>v{v.n}</strong> <span className="muted small">{date}</span>
           <div className="small">
-            {v.material}{" "}
+            {v.profileName}{" "}
             <span className={`badge ${{ none: "badge-warn", partial: "badge-info", full: "badge-ok" }[v.calibrated]}`}>
               {t(`profile.state.${v.calibrated}`)}
             </span>

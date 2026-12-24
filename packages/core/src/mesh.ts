@@ -253,3 +253,11 @@ export function floatingReport(floating: FloatingBody[]): string[] {
       "Connect it to the rest (e.g. a cut goes all the way through a wall) or move it down to z = 0.",
   );
 }
+
+/** Why OpenSCAD ended without a result, when its log has no ERROR line: its own words instead of only an exit code. */
+export function exitError(log: string[], exitCode: number): string {
+  if (log.some((l) => /top level object is empty/i.test(l))) return "ERROR: The model produced no 3D geometry.";
+  if (log.some((l) => /top level object is not a 3D object/i.test(l))) return "ERROR: The model is only 2D. Give it a height, e.g. with linear_extrude().";
+  const reason = log.filter((l) => l.trim() && !/^Could not initialize localization/.test(l)).at(-1)?.trim();
+  return `ERROR: OpenSCAD exited with code ${exitCode}${reason ? `: ${reason}` : ""}`;
+}

@@ -82,7 +82,7 @@ function AnthropicForm({ onSaved }: { onSaved: (s: Settings) => void }) {
           saveApiKey(key).then(onSaved, () => setError(true));
         }}
       >
-        <input type="password" autoComplete="off" placeholder="sk-ant-…" value={key} onChange={(e) => { setKey(e.target.value); setError(false); }} />
+        <input type="password" autoComplete="off" aria-label={t("ai.key")} placeholder="sk-ant-…" value={key} onChange={(e) => { setKey(e.target.value); setError(false); }} />
         <button className="primary" type="submit" disabled={!key.trim()}>{t("chat.saveKey")}</button>
       </form>
       {error && <p className="chat-note error">{t("chat.keyInvalid")}</p>}

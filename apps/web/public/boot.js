@@ -14,7 +14,12 @@
   try {
     cfg = JSON.parse(document.querySelector('meta[name="partailor-boot"]').getAttribute("content")) || {};
   } catch (e) {}
-  var de = /^de\b/i.test(navigator.language || "");
+  var prefix = cfg.static ? "partailor-online." : "partailor.";
+  var lang = navigator.language || "";
+  try {
+    lang = localStorage.getItem(prefix + "lang") || lang;
+  } catch (e) {}
+  var de = /^de\b/i.test(lang);
   var T = de
     ? {
         oldTitle: "Dieser Browser ist zu alt für Partailor",
@@ -49,7 +54,6 @@
         details: "Error text",
       };
 
-  var prefix = cfg.static ? "partailor-online." : "partailor.";
   // What the app reopens on start; "Start on the overview" puts these aside under <prefix>rescued.
   var LAST_OPEN = ["part", "pane", "code.v2", "values", "chat", "plate"];
 

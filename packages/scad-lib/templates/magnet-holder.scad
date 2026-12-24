@@ -84,7 +84,7 @@ difference() {
 //   Wall around the magnets (mm) => Wand um die Magnete (mm)
 //   How the strip is fixed => Wie die Leiste befestigt wird
 //   Screw size => Schraubengröße
-//   Press fit => Pressfit
+//   Press fit => Fest (Presssitz)
 //   Slides (to glue in) => Gleitend (zum Einkleben)
 //   Screws at both ends => Schrauben an beiden Enden
 //   Double-sided tape => Doppelseitiges Klebeband

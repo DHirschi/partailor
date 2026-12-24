@@ -51,7 +51,7 @@ export function PartBar({ part, dirty, disabled, error, onSaveVersion, onSaveNew
         >
           <input placeholder={t("part.notePlaceholder")} value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} />
           <button className="primary" type="submit" disabled={disabled}>
-            {t("part.saveVersion", { n: part.n + 1 })}
+            {t("part.saveVersion")}
           </button>
         </form>
       )}

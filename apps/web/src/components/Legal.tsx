@@ -81,7 +81,7 @@ export function LegalDialog({ page, onClose }: { page: LegalPage; onClose: () =>
       </div>
       <section>
         {!i18n.language.startsWith("de") && <p className="muted">{t("legal.germanOnly")}</p>}
-        {page === "impressum" ? <Impressum /> : <Datenschutz />}
+        <div lang="de">{page === "impressum" ? <Impressum /> : <Datenschutz />}</div>
       </section>
     </dialog>
   );

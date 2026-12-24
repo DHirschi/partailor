@@ -98,7 +98,7 @@ difference() {
 //   Mark on the top that shows the position => Markierung oben, die die Stellung zeigt
 //   D-shaft (with a flat) => D-Achse (abgeflacht)
 //   Round (set screw) => Rund (mit Madenschraube)
-//   Press fit => Pressfit
+//   Press fit => Fest (Presssitz)
 //   Slides => Gleitend
-//   Measure the shaft across its round part with the caliper. => Miss die Welle über den runden Teil mit dem Messschieber.
-//   Measure from the flat to the opposite round side of the shaft. => Miss von der abgeflachten Seite zur gegenüberliegenden runden Seite der Welle.
+//   Measure the shaft across its round part with the caliper. => Miss die Achse über den runden Teil mit dem Messschieber.
+//   Measure from the flat to the opposite round side of the shaft. => Miss von der abgeflachten Seite zur gegenüberliegenden runden Seite der Achse.

@@ -77,6 +77,6 @@ rotate(-90) {
 //   How far the shelf rests on the support (mm) => Wie tief der Regalboden aufliegt (mm)
 //   Thickness of the ledge the shelf rests on (mm) => Stärke der Auflage für den Boden (mm)
 //   Thickness of the plate against the wall (mm) => Stärke der Platte an der Schrankwand (mm)
-//   Press fit => Pressfit
+//   Press fit => Fest (Presssitz)
 //   Slides => Gleitend
 //   Measure a drilled hole in the cabinet side with the caliper's inside jaws. Common sizes are 3, 5 and 8 mm. => Miss ein Bohrloch in der Schrankwand mit den Innenschenkeln. Übliche Größen sind 3, 5 und 8 mm.

@@ -59,7 +59,7 @@ import { CodeEditor } from "./components/CodeEditor";
 import { DesignChat } from "./components/DesignChat";
 import { LibraryPanel } from "./components/LibraryPanel";
 import { TemplatePanel } from "./components/TemplatePanel";
-import { LogPanel } from "./components/LogPanel";
+import { isMissingCode, LogPanel } from "./components/LogPanel";
 import { ParamPanel } from "./components/ParamPanel";
 import { PrintPanel } from "./components/PrintPanel";
 import { PartBar, type OpenPart } from "./components/PartBar";
@@ -95,7 +95,7 @@ import { PrintReminderCard } from "./components/PrintReminderCard";
 import { RateVersion } from "./components/RateVersion";
 import { buildExport, fileNameSuffix } from "./part/export";
 import { fileName, fingerprintValues, keepCompatible, partFingerprint } from "./part/values";
-import { fixed } from "./num";
+import { fixed, plain } from "./num";
 import { feedbackUrl } from "./beta";
 
 type Pane = "chat" | "templates" | "library" | "code";
@@ -195,12 +195,13 @@ export function App() {
   };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "z") return;
+      const key = e.key.toLowerCase();
+      if (!(e.metaKey || e.ctrlKey) || (key !== "z" && !(key === "y" && e.ctrlKey))) return;
       // Text fields and the code editor keep their own undo.
       const el = e.target as HTMLElement | null;
       if (el?.closest("input, textarea, select, [contenteditable=true], .cm-editor")) return;
       e.preventDefault();
-      step(e.shiftKey ? redo : undo);
+      step(e.shiftKey || key === "y" ? redo : undo);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -316,6 +317,8 @@ export function App() {
     setSaveError(undefined);
     if (next.code === undefined) return;
     setCalibration(undefined);
+    // An open plate would cover the new part.
+    setPlateView({ open: false });
     setCode(next.code);
     setValues(next.values ?? {});
     history.current = startHistory(next.values ?? {});
@@ -330,6 +333,8 @@ export function App() {
       if (!v) throw new Error(t("library.missing"));
       const nextValues = keepCompatible(parseCustomizer(v.code), v.values as Record<string, ScadValue>);
       setMaterial(v.material);
+      const madeFor = v.profile?.printer;
+      if (madeFor && madeFor !== printer) toast(t("part.otherPrinter", { saved: madeFor, printer }), () => setPrinter(madeFor));
       switchPart({
         code: v.code,
         values: nextValues,
@@ -542,15 +547,29 @@ export function App() {
 
   async function download(kind: "stl" | "3mf") {
     const stl = rendered?.result.ok ? rendered.result.stl : undefined;
-    if (!stl || !rendered?.positions) return;
+    const positions = rendered?.positions;
+    if (!stl || !positions) return;
     // Every exported part lands in the library, so feedback can be given after printing.
-    // The file is named for the version about to be saved; the download starts right away.
+    // Save before the download starts: on iOS the download sheet cancels requests still running ("Load failed").
     const saveOnExport = !calibration && (!openPart || dirty) && !saving;
-    const target = calibration ? undefined : saveOnExport ? { name: openPart?.name ?? autoName(), n: openPart ? openPart.n + 1 : 1 } : openPart ? { name: openPart.name, n: openPart.n } : undefined;
+    let target = calibration ? undefined : openPart ? { name: openPart.name, n: openPart.n } : { name: autoName(), n: 1 };
+    if (saveOnExport && target) {
+      const note = t("part.exportNote", { kind: kind.toUpperCase() });
+      const savedFingerprint = fingerprint;
+      const saved = await savePart(openPart ? { note } : { name: target.name, note });
+      if (saved) {
+        // The file carries the number the library gave: with an older version open it is not simply the next one.
+        target = { name: saved.name, n: saved.n };
+        setExportSaved({ name: saved.name, n: saved.n, fingerprint: savedFingerprint });
+        reminders.remember(saved.id, saved.n, saved.name);
+      }
+    } else if (!calibration && openPart) {
+      reminders.remember(openPart.id, openPart.n, openPart.name);
+    }
     const file = buildExport({
       kind,
       stl,
-      positions: rendered.positions,
+      positions,
       ...(calibration ? { calibration } : {}),
       ...(target ? { target } : {}),
       profile,
@@ -560,18 +579,6 @@ export function App() {
       suffix: fileNameSuffix(code, effectiveValues, paramTr),
       bodyLabel: (n) => t("export.body", { n }),
     });
-    // Save before the download starts: on iOS the download sheet cancels requests still running ("Load failed").
-    if (saveOnExport && target) {
-      const note = t("part.exportNote", { kind: kind.toUpperCase() });
-      const savedFingerprint = fingerprint;
-      const saved = await savePart(openPart ? { note } : { name: target.name, note });
-      if (saved) {
-        setExportSaved({ name: saved.name, n: saved.n, fingerprint: savedFingerprint });
-        reminders.remember(saved.id, saved.n, saved.name);
-      }
-    } else if (!calibration && openPart) {
-      reminders.remember(openPart.id, openPart.n, openPart.name);
-    }
     downloadBlob(file.blob, file.name);
     toast(t("toast.download", { kind: kind.toUpperCase() }));
     if (!calibration) noteDownload();
@@ -587,6 +594,7 @@ export function App() {
     if (isPhone()) window.scrollTo({ top: 0 });
   };
   const errors = rendered?.result.errors.length ?? 0;
+  const missingCode = !!rendered?.result.warnings.some(isMissingCode);
   /** Renders the test piece for one fit; undefined (with a message) if that fails. */
   async function renderProbe(u: FitUse) {
     const probe = probeCode(u, printLine(print.settings));
@@ -808,8 +816,12 @@ export function App() {
       {STATIC && legalPage && <LegalDialog page={legalPage} onClose={() => setLegalPage(undefined)} />}
 
       <input ref={importRef} type="file" accept=".scad,.zip,.stl,text/plain,application/zip,model/stl" hidden data-testid="share-file" onChange={(e) => e.target.files?.[0] && void importFile(e.target.files[0])} />
+      {/* The result of a render, for screen readers: the 3D view says nothing. */}
+      <div className="sr-only" role="status" data-testid="render-status">
+        {!busy && rendered && (errors > 0 ? t("log.errors", { count: errors }) : size ? `${t("viewer.size")}: ${size.map((n) => fixed(n, 1)).join(" × ")} mm` : "")}
+      </div>
       <main className={`stage${fullscreen ? " stage-fullscreen" : ""}`}>
-        <Viewer positions={platePreview?.positions ?? rendered?.positions} bbox={platePreview?.bbox ?? rendered?.bbox} viewKey={viewKey} {...(platePreview ? { bed: [bed[0], bed[1]] as [number, number] } : calibration ? {} : { plate: [bed[0], bed[1]] as [number, number] })} {...(calibration ? {} : { print: print.settings })} onCanvas={(c) => (canvasRef.current = c)} {...(featureTools && !calibration && !platePreview ? { features: featureTools } : {})} />
+        <Viewer positions={platePreview?.positions ?? rendered?.positions} bbox={platePreview?.bbox ?? rendered?.bbox} viewKey={platePreview ? "plate" : viewKey} {...(platePreview ? { bed: [bed[0], bed[1]] as [number, number] } : calibration ? {} : { plate: [bed[0], bed[1]] as [number, number] })} {...(calibration ? {} : { print: print.settings })} onCanvas={(c) => (canvasRef.current = c)} {...(featureTools && !calibration && !platePreview ? { features: featureTools } : {})} />
         <div className="overlay">
           {platePreview ? (
             <span data-testid="plate-preview">{t("plate.preview", { n: platePreview.shown + 1, plates: platePreview.plates, printer: printerSpec.name })}</span>
@@ -834,6 +846,11 @@ export function App() {
             </span>
           )}
           {rendered?.result.ok && <span className="muted">{t("viewer.renderedIn", { ms: rendered.result.ms })}</span>}
+          {errors === 0 && missingCode && !calibration && !platePreview && (
+            <button className="link warning show-errors" onClick={() => setPane("code")} data-testid="show-missing">
+              <Icon name="alert" size={14} /> {t("log.missing")}
+            </button>
+          )}
           {errors > 0 &&
             (calibration ? (
               <span className="error">{t("log.errors", { count: errors })}</span>
@@ -911,6 +928,7 @@ export function App() {
                 onOpen={(part, n) => void openVersion(part, n)}
                 onShare={(part, n) => void shareVersion(part, n)}
                 onFeedback={() => setLibraryRevision((r) => r + 1)}
+                onRenamed={(id, name) => setOpenPart((p) => (p?.id === id ? { ...p, name } : p))}
                 onDeleted={(id) => {
                   if (openPart?.id === id) setOpenPart(null);
                   setLibraryRevision((r) => r + 1);
@@ -953,4 +971,4 @@ function StatusBadge({ status, label, detail }: { status: string; label: string;
 }
 
 /** A size in mm with at most one decimal. */
-const num1 = (n: number) => String(Math.round(n * 10) / 10);
+const num1 = (n: number) => plain(Math.round(n * 10) / 10);

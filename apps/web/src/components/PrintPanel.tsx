@@ -35,7 +35,7 @@ export function PrintPanel({ settings: s, fromCode, onChange, estimate, time, ma
     ? [
         `≈ ${num(estimate.grams, estimate.grams < 10 ? 1 : 0)} g`,
         `${num(estimate.meters, 1)} m`,
-        ...(cost?.total === undefined ? [] : [money(cost.total)]),
+        ...(cost?.total === undefined ? [] : [rates.perKg === undefined ? `${money(cost.total)} + ${t("print.cost.filament")}` : money(cost.total)]),
         ...(time === undefined ? [] : [formatDuration(time)]),
       ].join(" · ")
     : undefined;

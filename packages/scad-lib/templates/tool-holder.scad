@@ -87,7 +87,7 @@ mirror([0, 1, 0]) difference() {
 //   Material in front of and behind each hole (mm) => Material vor und hinter jedem Loch (mm)
 //   Height of the back plate (mm) => Höhe der Rückwand (mm)
 //   Back plate thickness (mm) => Stärke der Rückwand (mm)
-//   Triangular braces at both ends => Dreieckstützen an beiden Enden
+//   Triangular braces at both ends => Dreiecksstützen an beiden Enden
 //   Loose => Locker
 //   Slides => Gleitend
 //   Screw for the wall => Schraube für die Wand

@@ -18,11 +18,11 @@ export const CHANGES: Change[] = [
     id: "2026-12-21",
     en: [
       "Partailor is in public beta: the Beta badge in the header and the help lead to the feedback form. Parts that are not print-tested yet are marked Beta (snap-lid box, insert and screw calibration, AMS).",
-      "Share links from Partailor Server open on Partailor Online once it is published, so they also work outside your home network.",
+      "Share links from Partailor Server open on Partailor Online, so they also work outside your home network.",
     ],
     de: [
-      "Partailor ist in der öffentlichen Beta: Das Beta-Abzeichen in der Kopfzeile und die Hilfe führen zum Feedback-Formular. Noch nicht drucktestete Teile sind mit Beta markiert (Dose mit Schnappdeckel, Kalibrierung für Einschmelzmuttern und Schrauben, AMS).",
-      "Geteilte Links aus Partailor Server öffnen Partailor Online, sobald es veröffentlicht ist, und funktionieren damit auch außerhalb deines Heimnetzes.",
+      "Partailor ist in der öffentlichen Beta: Das Beta-Abzeichen in der Kopfzeile und die Hilfe führen zum Feedback-Formular. Noch nicht im Druck getestete Teile sind mit Beta markiert (Dose mit Schnappdeckel, Kalibrierung für Einschmelzmuttern und Schrauben, AMS).",
+      "Geteilte Links aus Partailor Server öffnen Partailor Online und funktionieren damit auch außerhalb deines Heimnetzes.",
     ],
   },
   {
@@ -50,7 +50,7 @@ export const CHANGES: Change[] = [
       "Each printer has its own power for the electricity cost (Settings → Printers). Print settings and the plate show the result, or a link to set costs up.",
     ],
     de: [
-      "Die Druckkosten haben einen eigenen Platz in den Einstellungen: Spulenpreise für alle Materialien, Strom und Verschleiß, den die App aus Druckerpreis und Lebensdauer ausrechnet. Sie werden mit deiner Bibliothek gespeichert, also auf allen Geräten und im Backup; schon eingetragene Preise ziehen von selbst um.",
+      "Die Druckkosten haben einen eigenen Platz in den Einstellungen: Spulenpreise für alle Materialien, Strom und Verschleiß, den die App aus Druckerpreis und Lebensdauer ausrechnet. Sie werden mit deiner Bibliothek gespeichert, also auf allen Geräten und in der Sicherung; schon eingetragene Preise ziehen von selbst um.",
       "Jeder Drucker hat seine eigene Leistung für die Stromkosten (Einstellungen → Drucker). Druckeinstellungen und Platte zeigen das Ergebnis oder einen Link zum Einrichten.",
     ],
   },

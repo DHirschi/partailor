@@ -1,6 +1,6 @@
 import { strFromU8, unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { boundingBox, indexMesh, parseStl, toBinaryStl } from "../src/mesh.js";
+import { boundingBox, exitError, indexMesh, parseStl, toBinaryStl } from "../src/mesh.js";
 import { write3mf } from "../src/threemf.js";
 import { bambuObjectSettings, DEFAULT_PRINT } from "../src/print.js";
 
@@ -81,5 +81,15 @@ describe("3MF", () => {
 
   it("refuses an empty package", () => {
     expect(() => write3mf([])).toThrow();
+  });
+});
+
+describe("exitError", () => {
+  it("gives OpenSCAD's reason, not only the exit code", () => {
+    const init = "Could not initialize localization (application path is '/').";
+    expect(exitError([init, "Current top level object is empty."], 1)).toContain("no 3D geometry");
+    expect(exitError([init, "Current top level object is not a 3D object."], 1)).toContain("only 2D");
+    expect(exitError([init, "Out of memory"], 3)).toBe("ERROR: OpenSCAD exited with code 3: Out of memory");
+    expect(exitError([init], 3)).toBe("ERROR: OpenSCAD exited with code 3");
   });
 });

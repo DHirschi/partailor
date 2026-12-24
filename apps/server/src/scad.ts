@@ -4,7 +4,7 @@
  * worker thread, so a heavy or endless model cannot block the server: after
  * the time limit the worker is stopped.
  */
-import { boundingBox, floatingBodies, floatingReport, LEGACY_LIBRARY, parseCustomizer, parseStl, type BoundingBox, type Param } from "@partailor/core";
+import { boundingBox, exitError, floatingBodies, floatingReport, LEGACY_LIBRARY, parseCustomizer, parseStl, type BoundingBox, type Param } from "@partailor/core";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -177,11 +177,7 @@ export async function renderInThread({ code, profileScad, defines }: RenderJob):
     // Pieces in mid-air would fail to print, so the design loop treats them as an error to fix.
     if (mesh) errors.push(...floatingReport(floatingBodies({ positions: mesh })));
   } else if (errors.length === 0) {
-    errors.push(
-      log.some((l) => /top level object is empty/i.test(l))
-        ? "ERROR: The model produced no 3D geometry."
-        : `ERROR: OpenSCAD exited with code ${rc}`,
-    );
+    errors.push(exitError(log, rc));
   }
 
   return {
