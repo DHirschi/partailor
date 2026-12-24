@@ -33,7 +33,7 @@ export function TemplatePanel({ disabled, onPick, onImportStl }: { disabled: boo
   );
   const words = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
   const shown = TEMPLATES.filter((tpl) => {
-    const text = `${t(`templates.items.${tpl.id}.name`)} ${t(`templates.items.${tpl.id}.desc`)}`.toLocaleLowerCase();
+    const text = `${t(`templates.items.${tpl.id}.name`)} ${t(`templates.items.${tpl.id}.desc`)} ${t(`templates.items.${tpl.id}.find`)}`.toLocaleLowerCase();
     return words.every((w) => text.includes(w));
   });
   return (
@@ -42,6 +42,7 @@ export function TemplatePanel({ disabled, onPick, onImportStl }: { disabled: boo
         <h2>{t("templates.title")}</h2>
       </div>
       <p className="muted templates-hint">{t("templates.hint")}</p>
+      {disabled && <p className="chat-note" data-testid="templates-busy">{t("templates.busy")}</p>}
       <input className="search" type="search" placeholder={t("templates.search")} value={query} onChange={(e) => setQuery(e.target.value)} data-testid="template-search" />
       {words.length === 0 && recentTemplates.length > 0 && (
         <section className="template-recent" data-testid="template-recent">

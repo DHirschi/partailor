@@ -7,22 +7,26 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 interface Toast {
   id: number;
   text: string;
+  /** Tapping the toast does this, e.g. goes to what it is about. */
+  onTap?: () => void;
 }
 
 const SHOW_MS = 2600;
+/** Longer, to leave time for the tap. */
+const SHOW_TAP_MS = 5000;
 let toasts: Toast[] = [];
 let nextId = 1;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
-export function toast(text: string) {
+export function toast(text: string, onTap?: () => void) {
   const id = nextId++;
-  toasts = [...toasts.slice(-2), { id, text }]; // at most three at once
+  toasts = [...toasts.slice(-2), { id, text, ...(onTap ? { onTap } : {}) }]; // at most three at once
   emit();
   setTimeout(() => {
     toasts = toasts.filter((t) => t.id !== id);
     emit();
-  }, SHOW_MS);
+  }, onTap ? SHOW_TAP_MS : SHOW_MS);
 }
 
 const subscribe = (l: () => void) => {
@@ -46,11 +50,17 @@ export function Toasts() {
   }, [list]);
   return (
     <div ref={ref} className="toasts" popover="manual" role="status" aria-live="polite" data-testid="toasts">
-      {list.map((t) => (
-        <div key={t.id} className="toast">
-          {t.text}
-        </div>
-      ))}
+      {list.map((t) =>
+        t.onTap ? (
+          <button key={t.id} type="button" className="toast toast-tap" onClick={t.onTap}>
+            {t.text}
+          </button>
+        ) : (
+          <div key={t.id} className="toast">
+            {t.text}
+          </div>
+        ),
+      )}
     </div>
   );
 }

@@ -1,4 +1,5 @@
-import { useState, type InputHTMLAttributes } from "react";
+import { useRef, useState, type InputHTMLAttributes } from "react";
+import { plain } from "../num";
 
 type Props = Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "type" | "min" | "max"> & {
   value: number;
@@ -23,6 +24,13 @@ export function parseNumber(raw: string): number | undefined {
  */
 export function NumField({ value, onChange, min, max, integer, onFocus, onBlur, ...rest }: Props) {
   const [draft, setDraft] = useState<string>();
+  // The buttons next to the field keep it focused: a value that was not typed here replaces the typed text.
+  const [seen, setSeen] = useState(value);
+  const typed = useRef<number>(undefined);
+  if (value !== seen) {
+    setSeen(value);
+    if (draft !== undefined && value !== typed.current) setDraft(plain(value));
+  }
   // While focused the typed text is shown; otherwise the value, so slider moves and resets show up at once.
 
   const commit = (raw: string) => {
@@ -31,6 +39,7 @@ export function NumField({ value, onChange, min, max, integer, onFocus, onBlur, 
     if (integer) n = Math.round(n);
     if (min !== undefined && n < min) return; // e.g. "1" on the way to "15" with min 5: wait for more digits
     if (max !== undefined && n > max) n = max;
+    typed.current = n;
     if (n !== value) onChange(n);
   };
 
@@ -39,9 +48,9 @@ export function NumField({ value, onChange, min, max, integer, onFocus, onBlur, 
       {...rest}
       type="text"
       inputMode={integer ? "numeric" : "decimal"}
-      value={draft ?? String(value)}
+      value={draft ?? plain(value)}
       onFocus={(e) => {
-        setDraft(String(value));
+        setDraft(plain(value));
         onFocus?.(e);
       }}
       onChange={(e) => {

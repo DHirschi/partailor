@@ -49,7 +49,7 @@ import { ShareDialog } from "./components/ShareDialog";
 import { readShareHash, sharedPart, shareUrl, type SharedPart } from "./share/link";
 import { TEMPLATES } from "./templates";
 import { PlateBar } from "./components/PlateBar";
-import { addToPlate, plateItems, usePlate, usePlateView } from "./plate/store";
+import { addToPlate, plateItems, setPlateView, usePlate, usePlateView } from "./plate/store";
 import { plateCount, plateLayout, platePositions } from "./plate/export";
 import { oversize, SPEED_FACTOR } from "@partailor/core";
 import { usePrinterSpec } from "./printers";
@@ -67,7 +67,8 @@ import { Viewer } from "./components/Viewer";
 import exampleBox from "@partailor/scad-lib/templates/sliding-lid-box.scad?raw";
 import { useRender } from "./scad/useRender";
 import { EMPTY_CHAT, loadChat, saveChat, settledChat, type ChatState } from "./design/chat";
-import { readJson, readText, writeJson, writeText } from "./storage";
+import { loadDraft, saveDraft } from "./draft";
+import { readText, writeText } from "./storage";
 import { downloadBlob } from "./download";
 import { BackupReminder } from "./components/BackupReminder";
 import { SupportCard } from "./components/SupportCard";
@@ -96,8 +97,6 @@ import { fileName, fingerprintValues, keepCompatible, partFingerprint } from "./
 import { fixed } from "./num";
 import { feedbackUrl } from "./beta";
 
-const CODE_KEY = storageKey("code.v2");
-const PART_KEY = storageKey("part");
 type Pane = "chat" | "templates" | "library" | "code";
 const PANES: Pane[] = ["chat", "templates", "library", "code"];
 /** Icons for the phone bar. */
@@ -107,10 +106,11 @@ const isPhone = () => window.matchMedia("(max-width: 800px), (max-width: 1000px)
 
 export function App() {
   const { t, i18n } = useTranslation();
-  const [code, setCode] = useState(() => readText(CODE_KEY) ?? exampleBox);
+  const [draft] = useState(loadDraft);
+  const [code, setCode] = useState(() => draft?.code ?? exampleBox);
   const params = useMemo(() => parseCustomizer(code), [code]);
   const paramTr = useMemo(() => parseTranslations(code, i18n.language), [code, i18n.language]);
-  const [values, setValues] = useState<Record<string, ScadValue>>({});
+  const [values, setValues] = useState<Record<string, ScadValue>>(() => keepCompatible(params, draft?.values ?? {}));
   /** Open settings, `"costs"` scrolled to the print costs. */
   const [settingsOpen, setSettingsOpen] = useState<boolean | "costs">(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -135,7 +135,7 @@ export function App() {
   });
   const [chat, setChat] = useState<ChatState>(loadChat);
   const [chatBusy, setChatBusy] = useState(false);
-  const [openPart, setOpenPart] = useState<OpenPart | null>(() => readJson<OpenPart | null>(PART_KEY, null));
+  const [openPart, setOpenPart] = useState<OpenPart | null>(draft?.openPart ?? null);
   const [libraryRevision, setLibraryRevision] = useState(0);
   const [saving, setSaving] = useState(false);
   /** Template the current unsaved part started from; names it when it is saved on export. */
@@ -157,10 +157,9 @@ export function App() {
   useAmsMaterial(material, setMaterial, (m, label) => toast(t("ams.switched", { material: m, filament: label })));
   const profileScad = useMemo(() => toProfileScad(profile), [profile]);
 
-  useEffect(() => void writeText(CODE_KEY, code), [code]);
+  useEffect(() => saveDraft({ code, values, openPart }), [code, values, openPart]);
   useEffect(() => void writeText(storageKey("pane"), pane ?? ""), [pane]);
   useEffect(() => saveChat(chat), [chat]);
-  useEffect(() => void writeJson(PART_KEY, openPart), [openPart]);
 
   // Keep user-set values that still fit the (possibly edited) parameter list.
   useEffect(() => {
@@ -294,6 +293,13 @@ export function App() {
     }
   }
 
+  /** On a phone the panes cover the model: close them and go to the top, where the part is. */
+  function showPart() {
+    if (!isPhone()) return;
+    setPane(null);
+    window.scrollTo({ top: 0 });
+  }
+
   const discardOk = () => !dirty || window.confirm(t("part.confirmDiscard"));
 
   /**
@@ -329,7 +335,7 @@ export function App() {
         chat: v.chat ? settledChat(v.chat as ChatState) : undefined,
         openPart: { id: part.id, name: part.name, n, saved: partFingerprint(v.code, nextValues, v.material) },
       });
-      if (isPhone()) setPane(null);
+      showPart();
     } catch (e) {
       setSaveError((e as Error).message);
     }
@@ -362,7 +368,7 @@ export function App() {
     const nextCode = tpl ? tpl.code : shared.code!;
     const nextValues = keepCompatible(parseCustomizer(nextCode), shared.values);
     switchPart({ code: nextCode, values: nextValues, ...(tpl ? { templateId: tpl.id } : shared.name ? { importName: shared.name } : {}) });
-    if (isPhone()) setPane(null);
+    showPart();
     toast(t("shareLink.opened"));
   }
   const openSharedRef = useRef(openSharedLink);
@@ -378,8 +384,7 @@ export function App() {
   function startFromTemplate(templateId: string, templateCode: string) {
     if (!discardOk()) return;
     switchPart({ code: templateCode, templateId });
-    // On a phone the pane covers the model: close it so the part is visible.
-    if (isPhone()) setPane(null);
+    showPart();
   }
 
   /** Opens a .scad file or a zip holding one as a new, unsaved part; an .stl file becomes an adapted STL. */
@@ -399,12 +404,12 @@ export function App() {
         if (!discardOk()) return;
         switchPart({ code: made.code, importName: file.name.replace(/\.stl$/i, "") });
         setImportNote({ text: t(made.openEdges ? "stl.open" : "stl.imported", { count: made.openEdges || made.triangles }), warn: made.openEdges > 0 });
-        if (isPhone()) setPane(null);
+        showPart();
         return;
       }
       const part = readShareFile(file.name, new Uint8Array(await file.arrayBuffer()));
       if (discardOk()) switchPart({ code: part.code, importName: part.name });
-      if (isPhone()) setPane(null);
+      showPart();
     } catch (e) {
       const code = (e as Error).message;
       setImportError(t(["no_scad", "not_zip", "not_text", "stl_too_big", "stl_empty", "stl_invalid"].includes(code) ? `share.error.${code}` : "share.error.other"));
@@ -578,6 +583,7 @@ export function App() {
   const leaveCalibration = (p: Pane | null) => {
     setCalibration(undefined);
     setPane(p);
+    if (isPhone()) window.scrollTo({ top: 0 });
   };
   const errors = rendered?.result.errors.length ?? 0;
   /** Renders the test piece for one fit; undefined (with a message) if that fails. */
@@ -611,7 +617,11 @@ export function App() {
 
   async function putOnPlate(name: string, positions: Float32Array) {
     await addToPlate({ name, positions, settings: print.settings, material: profile.material, grams: estimateFilament(positions, print.settings, profile.material).grams });
-    toast(t("plate.added", { count: plateCount(plateItems()) }));
+    toast(t("plate.added", { count: plateCount(plateItems()) }), () => {
+      if (isPhone()) setPane(null);
+      setPlateView({ open: true });
+      requestAnimationFrame(() => document.querySelector(".plate-bar")?.scrollIntoView({ block: "center" }));
+    });
   }
 
   async function probeOnPlate(u: FitUse) {

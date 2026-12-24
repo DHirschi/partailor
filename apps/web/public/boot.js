@@ -51,7 +51,7 @@
 
   var prefix = cfg.static ? "partailor-online." : "partailor.";
   // What the app reopens on start; "Start on the overview" puts these aside under <prefix>rescued.
-  var LAST_OPEN = ["part", "pane", "code.v2", "chat", "plate"];
+  var LAST_OPEN = ["part", "pane", "code.v2", "values", "chat", "plate"];
 
   function moduleWorkers() {
     var ok = false;
@@ -253,6 +253,12 @@
         if (value !== null) {
           rescued[LAST_OPEN[i]] = value;
           localStorage.removeItem(key);
+        }
+        // The tab's own copy too, or the same part would come back (what it held is the one put aside).
+        var own = sessionStorage.getItem(key);
+        if (own !== null) {
+          rescued[LAST_OPEN[i]] = own;
+          sessionStorage.removeItem(key);
         }
       }
       localStorage.setItem(prefix + "rescued", JSON.stringify({ at: new Date().toISOString(), items: rescued }));

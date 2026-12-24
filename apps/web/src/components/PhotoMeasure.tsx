@@ -205,7 +205,13 @@ export function PhotoMeasure({ src, onAdd, onClose }: Props) {
           </>
         )}
         <p className="small muted">{t("photoMeasure.accuracy")}</p>
-        <button onClick={() => dialog.current?.close()} data-testid="measure-done">{t("photoMeasure.done")}</button>
+        <button
+          onClick={() => {
+            add(); // a line drawn but not added yet counts too; closing with ✕ drops it
+            dialog.current?.close();
+          }}
+          data-testid="measure-done"
+        >{t("photoMeasure.done")}</button>
       </div>
     </dialog>
   );

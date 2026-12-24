@@ -44,7 +44,7 @@ describe("evaluateCalibration", () => {
 
   it("fails without anything that slides or brackets it", () => {
     expect(evaluateCalibration("printed", r("n n n n n n n n n n n n")).issues[0]!.code).toBe("none-fit");
-    expect(evaluateCalibration("printed", r("n n n n p p p p p p p p")).issues.at(-1)).toEqual({ code: "no-slide", severity: "error" });
+    expect(evaluateCalibration("printed", r("n n n n p p p p p p p p")).issues.at(-1)).toEqual({ code: "no-estimate", severity: "error" });
   });
 
   it("flags ratings that go backwards", () => {

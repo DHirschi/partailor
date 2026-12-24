@@ -16,12 +16,12 @@ export function ownKeys(store: Storage): string[] {
   return keys;
 }
 
-export async function clearBrowserData(store: Storage = localStorage): Promise<void> {
+export async function clearBrowserData(store: Storage = localStorage, tab: Storage | undefined = globalThis.sessionStorage): Promise<void> {
   const { deleteLibraryDb } = await import("../library/browser");
   await deleteLibraryDb();
   await new Promise<void>((resolve) => {
     const req = indexedDB.deleteDatabase(storageKey("plate"));
     req.onsuccess = req.onerror = req.onblocked = () => resolve();
   });
-  for (const k of ownKeys(store)) store.removeItem(k);
+  for (const s of [store, tab]) if (s) for (const k of ownKeys(s)) s.removeItem(k);
 }

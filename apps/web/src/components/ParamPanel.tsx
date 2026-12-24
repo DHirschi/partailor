@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { foldKey, readFolded, writeFolded } from "../folds";
 import { Icon } from "./Icon";
 import { NumField } from "./NumField";
+import { plain } from "../num";
 import { rangeFill } from "./rangeFill";
 import { StepButtons } from "./StepButtons";
 
@@ -165,12 +166,15 @@ function ParamField({ param, value, onChange, tr }: { param: Param; value: ScadV
 
 function NumberInput(props: { id: string; label: string; value: number; min?: number; max?: number; step?: number; onChange: (v: number) => void }) {
   const { id, label, value, min, max, step, onChange } = props;
+  const { t } = useTranslation();
   const hasRange = min !== undefined && max !== undefined;
   const set = (raw: string) => {
     const n = Number(raw);
     if (raw !== "" && Number.isFinite(n)) onChange(n);
   };
+  const unusual = hasRange && (value < min || value > max);
   return (
+    <>
     <div className="number">
       {hasRange && <input type="range" aria-label={label} style={rangeFill(value, min, max)} value={value} min={min} max={max} step={step ?? "any"} onChange={(e) => set(e.target.value)} />}
       {/* The slider keeps to the range; typed values may go beyond it on purpose. */}
@@ -178,5 +182,7 @@ function NumberInput(props: { id: string; label: string; value: number; min?: nu
       {/* The buttons keep to the slider's range, like the slider. */}
       <StepButtons value={value} step={step} min={min} max={max} onChange={onChange} label={label} />
     </div>
+    {unusual && <p className="range-hint" data-testid={`${id}-range`}>{t("params.usual", { min: plain(min), max: plain(max) })}</p>}
+    </>
   );
 }

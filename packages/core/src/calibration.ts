@@ -49,6 +49,7 @@ export type IssueCode =
   | "incomplete"
   | "not-monotonic"
   | "no-slide"
+  | "no-estimate"
   | "estimated-press"
   | "estimated-loose"
   | "all-fit"
@@ -107,7 +108,7 @@ export function evaluateCalibration(
     if (press.length && loose.length) {
       slideV = (Math.max(...press) + loose[0]!) / 2;
     } else {
-      return { issues: [...issues, { code: "no-slide", severity: "error" }] };
+      return { issues: [...issues, { code: "no-estimate", severity: "error" }] };
     }
     issues.push({ code: "no-slide", severity: "warning" });
   }
