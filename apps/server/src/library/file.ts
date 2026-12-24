@@ -7,7 +7,8 @@ export function libraryFile(dir = dataDir()): string {
   const file = path.join(dir, "partailor.db");
   const legacy = path.join(dir, "print2fit.db");
   if (!fs.existsSync(file) && fs.existsSync(legacy)) {
-    for (const suffix of ["", "-wal", "-shm"]) {
+    // The main file last: after a crash in between, the next start still sees it and moves the rest.
+    for (const suffix of ["-wal", "-shm", ""]) {
       if (fs.existsSync(legacy + suffix)) fs.renameSync(legacy + suffix, file + suffix);
     }
   }

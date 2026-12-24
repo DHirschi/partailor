@@ -6,7 +6,7 @@
 import type { ScadValue } from "@partailor/core";
 import type { OpenPart } from "./components/PartBar";
 import { storageKey } from "./mode";
-import { readJson, readText, writeJson, writeText } from "./storage";
+import { local, readJson, readText, writeJson, writeText } from "./storage";
 
 const CODE_KEY = storageKey("code.v2");
 const VALUES_KEY = storageKey("values");
@@ -25,15 +25,8 @@ function tabStorage(): Storage | undefined {
     return undefined;
   }
 }
-function sharedStorage(): Storage | undefined {
-  try {
-    return typeof localStorage === "undefined" ? undefined : localStorage;
-  } catch {
-    return undefined;
-  }
-}
 
-export function loadDraft(stores = [tabStorage(), sharedStorage()]): Draft | undefined {
+export function loadDraft(stores = [tabStorage(), local()]): Draft | undefined {
   for (const store of stores) {
     if (!store) continue;
     const code = readText(CODE_KEY, store);
@@ -42,7 +35,7 @@ export function loadDraft(stores = [tabStorage(), sharedStorage()]): Draft | und
   return undefined;
 }
 
-export function saveDraft(draft: Draft, stores = [tabStorage(), sharedStorage()]): void {
+export function saveDraft(draft: Draft, stores = [tabStorage(), local()]): void {
   for (const store of stores) {
     if (!store) continue;
     // The code can carry an imported mesh of several MB, so it is only written when it changed.

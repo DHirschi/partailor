@@ -6,6 +6,15 @@ import { initReactI18next } from "react-i18next";
 const en = {
   tagline: "Calibrate once, everything fits",
   status: { loading: "Loading OpenSCAD…", ready: "Ready", rendering: "Rendering…", error: "Error" },
+  error: {
+    storageFull: "The browser's storage is full, so nothing was saved. Download a backup (⚙︎) and free up space on the device.",
+    offline: "The server cannot be reached. Nothing was saved; try again in a moment.",
+    server: "The server reported an error, nothing was saved. Its log has the details.",
+    reload: "Partailor was updated in another tab. Please reload this page.",
+    notBackup: "This is not a readable Partailor backup file.",
+    newerBackup: "The backup is from a newer version. Please update Partailor first.",
+    unknown: "Something went wrong.",
+  },
   params: { title: "Parameters", none: "No customizable parameters found.", reset: "Reset", increase: "Increase {{name}}", decrease: "Decrease {{name}}", undo: "Undo", redo: "Redo", measure: "How to measure", usual: "Usual: {{min}} to {{max}}" },
   code: { title: "OpenSCAD code", show: "Show code", hide: "Hide code", open: "Code and console" },
   log: { title: "Console", show: "{{count}} error – show", show_other: "{{count}} errors – show", errors: "{{count}} error", errors_other: "{{count}} errors", warnings: "{{count}} warning", warnings_other: "{{count}} warnings" },
@@ -87,7 +96,8 @@ const en = {
   },
   profile: {
     title: "Profile",
-    saveError: "Could not save the profile in the library.",
+    loadError: "Your calibrated profiles could not be loaded, so the values here are only starting values. Trying again … ({{error}})",
+    changedElsewhere: "The profile was changed in another tab or on another device. Reload the page to see the new values.",
     state: { none: "uncalibrated", partial: "partly calibrated", full: "calibrated" },
     hint: {
       none: "Starting values for printers with a 0.4 mm nozzle. Print the calibration pieces to make fits exact for your printer.",
@@ -179,6 +189,7 @@ const en = {
     now: "Now",
     new: "New",
     save: "Save to {{profile}} profile",
+    saveFailed: "Not saved: {{error}}",
     saved: "Saved ✓",
     issue: {
       incomplete: "Rate every row to get a result.",
@@ -929,6 +940,15 @@ const en = {
 const de: typeof en = {
   tagline: "Einmal kalibrieren, alles passt",
   status: { loading: "OpenSCAD wird geladen…", ready: "Bereit", rendering: "Rendert…", error: "Fehler" },
+  error: {
+    storageFull: "Der Speicher des Browsers ist voll, es wurde nichts gespeichert. Lade ein Backup herunter (⚙︎) und schaffe Platz auf dem Gerät.",
+    offline: "Der Server ist nicht erreichbar. Es wurde nichts gespeichert; versuch es gleich noch einmal.",
+    server: "Der Server meldet einen Fehler, es wurde nichts gespeichert. Details stehen im Server-Log.",
+    reload: "Partailor wurde in einem anderen Tab aktualisiert. Bitte lade diese Seite neu.",
+    notBackup: "Das ist keine lesbare Partailor-Backup-Datei.",
+    newerBackup: "Das Backup stammt aus einer neueren Version. Bitte aktualisiere zuerst Partailor.",
+    unknown: "Etwas ist schiefgegangen.",
+  },
   params: { title: "Parameter", none: "Keine anpassbaren Parameter gefunden.", reset: "Zurücksetzen", increase: "{{name}} erhöhen", decrease: "{{name}} verringern", undo: "Rückgängig", redo: "Wiederholen", measure: "So misst du", usual: "Üblich: {{min}} bis {{max}}" },
   code: { title: "OpenSCAD-Code", show: "Code zeigen", hide: "Code ausblenden", open: "Code und Konsole" },
   log: { title: "Konsole", show: "{{count}} Fehler – anzeigen", show_other: "{{count}} Fehler – anzeigen", errors: "{{count}} Fehler", errors_other: "{{count}} Fehler", warnings: "{{count}} Warnung", warnings_other: "{{count}} Warnungen" },
@@ -1010,7 +1030,8 @@ const de: typeof en = {
   },
   profile: {
     title: "Profil",
-    saveError: "Profil konnte nicht in der Bibliothek gespeichert werden.",
+    loadError: "Deine kalibrierten Profile konnten nicht geladen werden, hier stehen nur Startwerte. Neuer Versuch läuft … ({{error}})",
+    changedElsewhere: "Das Profil wurde in einem anderen Tab oder auf einem anderen Gerät geändert. Lade die Seite neu, um die neuen Werte zu sehen.",
     state: { none: "unkalibriert", partial: "teilweise kalibriert", full: "kalibriert" },
     hint: {
       none: "Startwerte für Drucker mit 0,4-mm-Düse. Drucke die Kalibrierstücke, damit die Passungen für deinen Drucker exakt werden.",
@@ -1102,6 +1123,7 @@ const de: typeof en = {
     now: "Bisher",
     new: "Neu",
     save: "Im {{profile}}-Profil speichern",
+    saveFailed: "Nicht gespeichert: {{error}}",
     saved: "Gespeichert ✓",
     issue: {
       incomplete: "Bewerte alle Zeilen, dann gibt es ein Ergebnis.",

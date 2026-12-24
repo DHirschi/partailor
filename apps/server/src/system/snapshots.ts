@@ -37,7 +37,12 @@ export function snapshotOf(db: DatabaseSync, dbFile: string, reason: SnapshotRea
   for (let i = 2; fs.existsSync(path.join(dir, name)); i++) name = `partailor-${stamp}-${reason}-${i}.db`;
   const { user_version } = db.prepare("PRAGMA user_version").get() as { user_version: number };
   const target = path.join(dir, name);
-  db.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`);
+  try {
+    db.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`);
+  } catch (e) {
+    fs.rmSync(target, { force: true }); // e.g. disk full: no half copy stays behind
+    throw e;
+  }
   const meta: SnapshotMeta = { name, at, reason, schema: user_version, ...(extra.image ? { image: extra.image } : {}) };
   fs.writeFileSync(`${target}.json`, JSON.stringify(meta, null, 2));
   pruneSnapshots(dir, keep);

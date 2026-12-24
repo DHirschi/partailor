@@ -109,7 +109,7 @@ export async function registerRoutes(app: FastifyInstance, opts: RouteOptions = 
       next.provider = chosen as Provider;
     }
     if (rawKey !== undefined) {
-      const key = rawKey.trim();
+      const key = String(rawKey).trim();
       if (!looksLikeApiKey(key)) return reply.code(400).send({ error: "invalid_api_key_format" });
       next.anthropicApiKey = key;
     }

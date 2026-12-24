@@ -87,6 +87,7 @@ export function restoreBackup(store: Store, input: unknown): RestoreResult {
     const insertFeedback = db.prepare(
       "INSERT INTO feedback (part_id, version, rating, mate, fit, severity, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     );
+    const ratings: { part: string; version: number; f: BackupFeedback }[] = [];
     for (const p of parts) {
       if (!insertPart.run(p.id, p.name, JSON.stringify(p.tags ?? []), p.createdAt, p.updatedAt).changes) {
         result.partsKept++;
@@ -95,10 +96,13 @@ export function restoreBackup(store: Store, input: unknown): RestoreResult {
       for (const v of p.versions) {
         const thumb = v.thumbnail ? Buffer.from(v.thumbnail.slice(v.thumbnail.indexOf(",") + 1), "base64") : null;
         insertVersion.run(p.id, v.n, v.code, JSON.stringify(v.values), JSON.stringify(v.profile), v.profile.material, v.chat == null ? null : JSON.stringify(v.chat), thumb, v.note, v.createdAt);
-        for (const f of v.feedback) insertFeedback.run(p.id, v.n, f.rating, f.mate, f.fit, f.severity, f.note, f.createdAt);
+        for (const f of v.feedback) ratings.push({ part: p.id, version: v.n, f });
       }
       result.partsAdded++;
     }
+    // Ratings are read in the order they were stored, so all of them go in by time.
+    ratings.sort((a, b) => Date.parse(a.f.createdAt) - Date.parse(b.f.createdAt));
+    for (const { part, version, f } of ratings) insertFeedback.run(part, version, f.rating, f.mate, f.fit, f.severity, f.note, f.createdAt);
     db.exec("COMMIT");
   } catch (e) {
     db.exec("ROLLBACK");

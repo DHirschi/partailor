@@ -203,11 +203,13 @@ export class Store {
                 v.n, v.material, v.thumbnail IS NOT NULL AS has_thumb,
                 (SELECT rating FROM feedback f WHERE f.part_id = p.id ORDER BY f.id DESC LIMIT 1) AS last_rating
          FROM parts p JOIN versions v ON v.part_id = p.id AND v.n = (SELECT MAX(n) FROM versions WHERE part_id = p.id)
-         WHERE p.name LIKE $q ESCAPE '\\' OR EXISTS (SELECT 1 FROM json_each(p.tags) t WHERE t.value LIKE $q ESCAPE '\\')
          ORDER BY p.updated_at DESC, p.rowid DESC`,
       )
-      .all({ q: `%${query.replace(/[\\%_]/g, (c) => `\\${c}`)}%` }) as Record<string, string | number | null>[];
-    return rows.map((r) => ({
+      .all() as Record<string, string | number | null>[];
+    // SQLite's LIKE ignores case for ASCII letters only, so umlauts are compared here.
+    const q = query.toLowerCase();
+    const found = rows.map((r) => ({ r, tags: JSON.parse(r.tags as string) as string[] })).filter(({ r, tags }) => (r.name as string).toLowerCase().includes(q) || tags.some((t) => t.toLowerCase().includes(q)));
+    return found.map(({ r, tags }) => ({
       id: r.id as string,
       name: r.name as string,
       createdAt: r.created_at as string,
@@ -215,7 +217,7 @@ export class Store {
       versions: r.n as number,
       latest: { n: r.n as number, material: r.material as Material, hasThumbnail: r.has_thumb === 1 },
       lastRating: (r.last_rating as Rating | null) ?? null,
-      tags: JSON.parse(r.tags as string) as string[],
+      tags,
     }));
   }
 

@@ -1,3 +1,4 @@
+import { errorText } from "../errorText";
 import { DEFAULT_VOLUME, DEFAULT_WATTS, MAX_WATTS, MIN_WATTS, isListedPrinter, isUndescribed, MAX_PRINTER_NAME, MAX_SIZE, MIN_SIZE, PRINTER_SPEEDS, printerSpec, type PrinterSpec, type PrinterSpeed } from "@partailor/core";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -49,7 +50,7 @@ export function PrintersSection({ printer, onPrinter }: { printer: string; onPri
       setDraft(undefined);
       toast(t("printers.saved"));
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e));
     }
   }
 
@@ -59,7 +60,7 @@ export function PrintersSection({ printer, onPrinter }: { printer: string; onPri
       await deletePrinter(name);
       toast(t("printers.removed"));
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e));
     }
   }
 

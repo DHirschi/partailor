@@ -1,3 +1,5 @@
+import i18n from "i18next";
+import { errorText } from "./errorText";
 import { storageKey } from "./mode";
 import { readJson, readText, writeJson, writeText } from "./storage";
 import { cleanPrinterName, detectDrift, MATERIALS, profileId, DEFAULT_PRINTER, ratedCounts, startingProfileInfo, suggestProfile, type FitProfile, type Material, type StartInfo } from "@partailor/core";
@@ -6,11 +8,18 @@ import { library, type ProfileFeedback } from "./library/api";
 
 // Profiles live in the library (the server's SQLite database, or IndexedDB in a
 // browser-only build). Profiles from before M5 sit in localStorage; they are moved
-// once and then removed. If the library can't be reached (plain `vite` dev without
-// a server) the hook falls back to localStorage.
+// once and then removed. Without a library (plain `vite` dev without a server, or a
+// browser that blocks IndexedDB) the hook falls back to localStorage. A server that
+// does not answer is asked again instead: with other values than the calibrated ones
+// parts would not fit, and what is calibrated meanwhile would be lost.
 const LEGACY_KEY = storageKey("profiles");
 const ACTIVE_KEY = storageKey("material");
 const PRINTER_KEY = storageKey("printer");
+const RETRY_MS = 3000;
+const FALLBACK = library.kind === "browser" || import.meta.env.DEV;
+
+/** Changes a profile, given how it is stored now (another tab or device may have changed it since it was loaded). */
+export type ProfileUpdate = (current: FitProfile) => FitProfile;
 
 export type ProfileStore = "loading" | "library" | "local";
 
@@ -46,20 +55,30 @@ export function useProfiles() {
 
   useEffect(() => {
     let cancelled = false;
-    loadFromLibrary().then(
-      (profiles) => {
-        if (cancelled) return;
-        setStored(profiles);
-        setStore("library");
-      },
-      () => {
-        if (cancelled) return;
-        setStored(loadLocal());
-        setStore("local");
-      },
-    );
+    let timer: ReturnType<typeof setTimeout>;
+    const load = () =>
+      loadFromLibrary().then(
+        (profiles) => {
+          if (cancelled) return;
+          setStored(profiles);
+          setStore("library");
+          setError(undefined);
+        },
+        (e: unknown) => {
+          if (cancelled) return;
+          if (FALLBACK) {
+            setStored(loadLocal());
+            setStore("local");
+            return;
+          }
+          setError(i18n.t("profile.loadError", { error: errorText(e) }));
+          timer = setTimeout(load, RETRY_MS);
+        },
+      );
+    void load();
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, []);
 
@@ -78,12 +97,31 @@ export function useProfiles() {
   /** Where the values of an unsaved profile come from; undefined once it is saved. */
   const start: StartInfo | undefined = starting?.start;
 
+  // Back in this tab: another tab or device may have calibrated meanwhile.
+  useEffect(() => {
+    if (store !== "library") return;
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      library.listProfiles().then((list) => setStored(Object.fromEntries(list.map((p) => [p.id, p]))), () => {});
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [store]);
+
+  /** Saves a change to the current profile; rejects when it could not be saved. */
   const saveProfile = useCallback(
-    (p: FitProfile) => {
-      setStored((s) => ({ ...s, [p.id]: p }));
-      if (store === "library") library.putProfile(p).then(() => setError(undefined), (e: Error) => setError(e.message));
+    async (update: ProfileUpdate) => {
+      if (store === "loading") throw new Error(i18n.t("error.offline"));
+      if (store === "local") {
+        const next = update(profile);
+        setStored((s) => ({ ...s, [next.id]: next }));
+        return;
+      }
+      const current = (await library.listProfiles()).find((p) => p.id === profile.id) ?? profile;
+      const next = await library.putProfile(update(current));
+      setStored((s) => ({ ...s, [next.id]: next }));
     },
-    [store],
+    [store, profile],
   );
   const resetProfile = useCallback(
     (p: FitProfile) => {
@@ -92,7 +130,7 @@ export function useProfiles() {
         delete next[p.id];
         return next;
       });
-      if (store === "library") library.deleteProfile(p.id).catch((e: Error) => setError(e.message));
+      if (store === "library") library.deleteProfile(p.id).catch((e: unknown) => setError(errorText(e)));
     },
     [store],
   );

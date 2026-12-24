@@ -441,6 +441,7 @@ export class BrowserLibrary implements LibraryStore {
   async restoreBackup(input: unknown): Promise<RestoreResult> {
     const { profiles, parts, printers, costs } = parseBackup(input);
     const result: RestoreResult = { profilesAdded: 0, profilesKept: 0, partsAdded: 0, partsKept: 0, printersAdded: 0, printersKept: 0, costsAdded: false };
+    const ratings: FeedbackRow[] = [];
     await this.run(ALL, "readwrite", async (tx) => {
       if (costs && !(await req(tx.objectStore("settings").getKey("costs")))) {
         await req(tx.objectStore("settings").add({ key: "costs", data: { ...costs, updatedAt: costs.updatedAt ?? new Date().toISOString() } }));
@@ -471,10 +472,13 @@ export class BrowserLibrary implements LibraryStore {
         await req(tx.objectStore("parts").add({ id: p.id, name: p.name, tags: p.tags ?? [], createdAt: p.createdAt, updatedAt: p.updatedAt, seq: seq++ } satisfies PartRow));
         for (const v of [...p.versions].sort((a, b) => a.n - b.n)) {
           await req(tx.objectStore("versions").add(versionRow(p.id, v.n, { ...v, chat: v.chat ?? null }, v.createdAt)));
-          for (const f of v.feedback) await req(tx.objectStore("feedback").add({ partId: p.id, version: v.n, ...f } satisfies FeedbackRow));
+          for (const f of v.feedback) ratings.push({ partId: p.id, version: v.n, ...f });
         }
         result.partsAdded++;
       }
+      // Ratings are read in the order they were stored, so all of them go in by time.
+      ratings.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+      for (const f of ratings) await req(tx.objectStore("feedback").add(f));
     });
     return result;
   }

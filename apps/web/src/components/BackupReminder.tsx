@@ -1,3 +1,4 @@
+import { errorText } from "../errorText";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { downloadLibraryBackup } from "../library/backup";
@@ -23,7 +24,7 @@ export function BackupReminder() {
       {error && <p className="chat-note error">{error}</p>}
       <div className="profile-actions">
         <button className="link" onClick={() => snooze()}>{t("reminder.later")}</button>
-        <button className="primary" onClick={() => void downloadLibraryBackup().catch((e: Error) => setError(e.message))}>{t("backup.download")}</button>
+        <button className="primary" onClick={() => void downloadLibraryBackup().catch((e: Error) => setError(errorText(e)))}>{t("backup.download")}</button>
       </div>
     </div>
   );

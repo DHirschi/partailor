@@ -1,3 +1,4 @@
+import { errorText } from "../errorText";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { library } from "../library/api";
@@ -51,7 +52,7 @@ export function SafariHint() {
         noteMoveAsked();
         window.location.reload();
       } catch (e) {
-        setError((e as Error).message);
+        setError(errorText(e));
         setBusy(false);
       }
     };
@@ -77,7 +78,7 @@ export function SafariHint() {
       {error && <p className="chat-note error">{error}</p>}
       <div className="profile-actions">
         <button className="link" onClick={() => dismissSafariHint()}>{t("safariHint.ok")}</button>
-        <button className="primary" onClick={() => void downloadLibraryBackup().catch((e: Error) => setError(e.message))}>{t("backup.download")}</button>
+        <button className="primary" onClick={() => void downloadLibraryBackup().catch((e: Error) => setError(errorText(e)))}>{t("backup.download")}</button>
       </div>
     </div>
   );

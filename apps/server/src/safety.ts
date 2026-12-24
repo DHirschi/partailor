@@ -67,7 +67,13 @@ export async function registerSafetyRoutes(app: FastifyInstance, store: Store, u
   app.post<{ Params: { name: string } }>("/api/backups/:name/restore", async (req, reply) => {
     const file = dir && backupPath(dir, req.params.name);
     if (!file) return reply.code(404).send({ error: "not_found" });
-    return restoreBackup(store, JSON.parse(fs.readFileSync(file, "utf8")));
+    let content: unknown;
+    try {
+      content = JSON.parse(fs.readFileSync(file, "utf8"));
+    } catch {
+      return reply.code(400).send({ error: "invalid", message: "not a Partailor backup file" });
+    }
+    return restoreBackup(store, content);
   });
 
   // Going back gives control over Docker on the host like the update, so it also needs a password.

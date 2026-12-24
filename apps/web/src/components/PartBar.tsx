@@ -15,8 +15,9 @@ interface Props {
   dirty: boolean;
   disabled: boolean;
   error?: string;
-  onSaveVersion: (note: string) => void;
-  onSaveNew: (name: string) => void;
+  /** Both answer whether it was saved; if not, the typed text stays. */
+  onSaveVersion: (note: string) => Promise<boolean>;
+  onSaveNew: (name: string) => Promise<boolean>;
   onNew: () => void;
 }
 
@@ -45,8 +46,7 @@ export function PartBar({ part, dirty, disabled, error, onSaveVersion, onSaveNew
           className="part-form"
           onSubmit={(e) => {
             e.preventDefault();
-            onSaveVersion(note.trim());
-            setNote("");
+            void onSaveVersion(note.trim()).then((ok) => ok && setNote(""));
           }}
         >
           <input placeholder={t("part.notePlaceholder")} value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} />
@@ -62,9 +62,11 @@ export function PartBar({ part, dirty, disabled, error, onSaveVersion, onSaveNew
           onSubmit={(e) => {
             e.preventDefault();
             if (!name.trim()) return;
-            onSaveNew(name.trim());
-            setName("");
-            setNaming(false);
+            void onSaveNew(name.trim()).then((ok) => {
+              if (!ok) return;
+              setName("");
+              setNaming(false);
+            });
           }}
         >
           <input

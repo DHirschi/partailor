@@ -91,7 +91,7 @@ async function render(req: RenderRequest): Promise<RenderResult> {
       errors.push("ERROR: OpenSCAD produced no output. Is there any 3D geometry at the top level?");
     }
   } else if (errors.length === 0) {
-    errors.push(`ERROR: OpenSCAD exited with code ${exitCode}`);
+    errors.push(log.some((l) => /top level object is empty/i.test(l)) ? "ERROR: The model produced no 3D geometry." : `ERROR: OpenSCAD exited with code ${exitCode}`);
   }
   if (stl) {
     // Pieces in mid-air are an error for printing, but the model still shows and exports.

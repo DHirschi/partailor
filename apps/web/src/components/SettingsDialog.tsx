@@ -1,3 +1,4 @@
+import { errorText } from "../errorText";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, health, logout, removePassword, restoreServerBackup, serverBackups, setDailyBackups, setPassword, startRollback, startUpdate, systemInfo, type RollbackInfo, type ServerBackups, type SystemInfo } from "../system/api";
@@ -271,7 +272,7 @@ function ClearDataBox() {
       await clearBrowserData();
       window.location.reload();
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e));
       setBusy(false);
     }
   };
@@ -280,7 +281,7 @@ function ClearDataBox() {
       <p>{t("clearData.text")}</p>
       {error && <p className="chat-note error">{error}</p>}
       <div className="settings-actions">
-        <button onClick={() => void downloadLibraryBackup().catch((e: Error) => setError(e.message))}>{t("backup.download")}</button>
+        <button onClick={() => void downloadLibraryBackup().catch((e: Error) => setError(errorText(e)))}>{t("backup.download")}</button>
         <button className="danger-button" disabled={busy} onClick={() => void clear()} data-testid="clear-data-yes">{t("clearData.confirm")}</button>
         <button className="link" onClick={() => setOpen(false)}>{t("clearData.cancel")}</button>
       </div>
@@ -563,7 +564,7 @@ function BackupSection() {
       setResult(await restoreLibraryFile(file));
       toast(t("toast.restored"));
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e));
     } finally {
       setBusy(false);
       if (fileRef.current) fileRef.current.value = "";
@@ -579,7 +580,7 @@ function BackupSection() {
           // A plain link lets the browser stream a large file straight to disk.
           <a className="button" href="api/backup" download data-testid="backup-download" onClick={() => toast(t("toast.backup"))}>{t("backup.download")}</a>
         ) : (
-          <button data-testid="backup-download" onClick={() => void downloadLibraryBackup().catch((e: Error) => setError(e.message))}>{t("backup.download")}</button>
+          <button data-testid="backup-download" onClick={() => void downloadLibraryBackup().catch((e: Error) => setError(errorText(e)))}>{t("backup.download")}</button>
         )}
         <button onClick={() => fileRef.current?.click()} disabled={busy}>{t(busy ? "backup.restoring" : "backup.restore")}</button>
         <input ref={fileRef} type="file" accept="application/json,.json" hidden data-testid="backup-file" onChange={(e) => e.target.files?.[0] && void restore(e.target.files[0])} />

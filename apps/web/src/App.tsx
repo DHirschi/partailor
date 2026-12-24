@@ -1,3 +1,4 @@
+import { errorText } from "./errorText";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { EDITION, STATIC, storageKey } from "./mode";
 import { systemInfo, type SystemInfo } from "./system/api";
@@ -286,7 +287,7 @@ export function App() {
       setLibraryRevision((r) => r + 1);
       return next;
     } catch (e) {
-      setSaveError((e as Error).message);
+      setSaveError(errorText(e));
       return undefined;
     } finally {
       setSaving(false);
@@ -337,7 +338,7 @@ export function App() {
       });
       showPart();
     } catch (e) {
-      setSaveError((e as Error).message);
+      setSaveError(errorText(e));
     }
   }
 
@@ -354,7 +355,7 @@ export function App() {
       if (!v) throw new Error(t("library.missing"));
       openShare(sharedPart(v.code, v.values as Record<string, ScadValue>, TEMPLATES, part.name), part.name);
     } catch (e) {
-      toast((e as Error).message);
+      toast(errorText(e));
     }
   }
   function openSharedLink() {
@@ -731,15 +732,21 @@ export function App() {
                   changes: suggestion.changes,
                   drift: suggestion.drift,
                   onApply: () => {
-                    saveProfile(withHistory(suggestion.profile, profile, "feedback"));
-                    toast(t("toast.profileUpdated"));
+                    // Changed elsewhere meanwhile: the suggestion was made for other values.
+                    saveProfile((current) => {
+                      if (JSON.stringify([current.printed, current.external, current.thread]) !== JSON.stringify([profile.printed, profile.external, profile.thread])) throw new Error(t("profile.changedElsewhere"));
+                      return withHistory(suggestion.profile, current, "feedback");
+                    }).then(
+                      () => toast(t("toast.profileUpdated")),
+                      (e: unknown) => toast(errorText(e)),
+                    );
                   },
                   onDismiss: () => dismissSuggestion(suggestion.key),
                 },
               }
             : {})}
         />
-        {profileError && <p className="chat-note error sidebar-note">{t("profile.saveError")}</p>}
+        {profileError && <p className="chat-note error sidebar-note">{profileError}</p>}
         {calibration ? (
           <CalibrationPanel
             setup={calibration}
@@ -760,8 +767,8 @@ export function App() {
               dirty={dirty}
               disabled={saving || chatBusy}
               {...(saveError ? { error: saveError } : {})}
-              onSaveVersion={(note) => void savePart({ note })}
-              onSaveNew={(name) => void savePart({ name })}
+              onSaveVersion={async (note) => !!(await savePart({ note }))}
+              onSaveNew={async (name) => !!(await savePart({ name }))}
               onNew={newPart}
             />
             {openPart && (
@@ -772,7 +779,7 @@ export function App() {
                   n={openPart.n}
                   label={t("part.rate", { n: openPart.n })}
                   onSaved={() => onRated(openPart.id)}
-                  onError={(e) => setSaveError(e.message)}
+                  onError={(e) => setSaveError(errorText(e))}
                 />
               </div>
             )}

@@ -119,6 +119,19 @@ export function libraryContract(name: string, make: () => Promise<LibraryStore>)
       expect((await store.getPart(a.id))!.tags).toEqual([]);
     });
 
+    it("finds umlauts in either case, and takes % and _ as they are", async () => {
+      await store.createPart("Öse 100%", v());
+      await store.createPart("Haken", v());
+      expect((await store.listParts("öse")).map((p) => p.name)).toEqual(["Öse 100%"]);
+      expect(await store.listParts("0%")).toHaveLength(1);
+      expect(await store.listParts("_")).toHaveLength(0);
+    });
+
+    it("refuses wrong types with a reason", async () => {
+      await expect(store.createPart("X", { ...v(), note: 5 as unknown as string })).rejects.toThrow(/note must be text/);
+      await expect(store.putProfile({ ...PLA, holeComp: null })).rejects.toThrow(/holeComp/);
+    });
+
     it("stores feedback per version and removes it with the part", async () => {
       const { id } = await store.createPart("Halter", v());
       await store.addVersion(id, v());
@@ -242,6 +255,18 @@ export function libraryContract(name: string, make: () => Promise<LibraryStore>)
         // Versions continue after the restored ones.
         expect(await other.addVersion(id, v())).toBe(3);
         expect(JSON.parse(JSON.stringify(await other.exportBackup())).parts).toHaveLength(2);
+      });
+
+      it("keeps the ratings in the order they were given", async () => {
+        const { id } = await store.createPart("Clip", v());
+        await store.addVersion(id, v());
+        await store.addFeedback(id, 2, { rating: "fits", mate: "external", fit: "slide" });
+        await new Promise((r) => setTimeout(r, 5));
+        await store.addFeedback(id, 1, { rating: "loose", mate: "external", fit: "slide" });
+        const other = await make();
+        await other.restoreBackup(await store.exportBackup());
+        expect((await other.getPart(id))!.lastRating).toBe("loose");
+        expect((await other.listParts())[0]!.lastRating).toBe("loose");
       });
 
       it("never overwrites: existing parts and profiles stay as they are", async () => {

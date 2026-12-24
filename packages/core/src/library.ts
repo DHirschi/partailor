@@ -265,12 +265,12 @@ export function normalizeProfile(input: unknown): FitProfile {
     id: p.id,
     printer: p.printer,
     material: p.material,
-    printed: { loose: Number(p.printed?.loose), slide: Number(p.printed?.slide), press: Number(p.printed?.press) },
-    external: { loose: Number(p.external?.loose), slide: Number(p.external?.slide), press: Number(p.external?.press) },
+    printed: { loose: strict(p.printed?.loose), slide: strict(p.printed?.slide), press: strict(p.printed?.press) },
+    external: { loose: strict(p.external?.loose), slide: strict(p.external?.slide), press: strict(p.external?.press) },
     ...(p.thread && typeof p.thread === "object"
-      ? { thread: { loose: Number(p.thread.loose), slide: Number(p.thread.slide), press: Number(p.thread.press) } }
+      ? { thread: { loose: strict(p.thread.loose), slide: strict(p.thread.slide), press: strict(p.thread.press) } }
       : {}),
-    holeComp: Number(p.holeComp),
+    holeComp: strict(p.holeComp),
     calibratedAt: {},
   };
   const holes = normalizeHoles(p.holes);
@@ -327,6 +327,13 @@ export function checkTags(input: unknown): string[] {
 }
 
 /** Bytes a base64 string decodes to. */
+const optionalText = (v: unknown, what: string): string | null => {
+  if (v === undefined || v === null) return null;
+  if (typeof v !== "string") throw new InputError(`${what} must be text`);
+  return v.trim() || null;
+};
+/** A number, never one made up from null, true or an empty text. */
+const strict = (v: unknown): number => (typeof v === "number" || (typeof v === "string" && v.trim() !== "") ? Number(v) : NaN);
 const base64Bytes = (b64: string) => Math.floor((b64.length * 3) / 4) - (b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0);
 
 export function checkThumbnail(dataUrl: unknown): string | null {
@@ -354,7 +361,7 @@ export function checkVersion(v: VersionInput): CleanVersion {
     profile: normalizeProfile(v.profile),
     chat: v.chat === undefined ? null : v.chat,
     thumbnail: checkThumbnail(v.thumbnail),
-    note: v.note?.trim() || null,
+    note: optionalText(v.note, "note"),
   };
 }
 
@@ -368,7 +375,7 @@ export function checkFeedback(input: FeedbackInput): Omit<BackupFeedback, "creat
   if (fit !== null && !(FITS as readonly string[]).includes(fit)) throw new InputError(`fit must be one of ${FITS.join(", ")}`);
   const severity = input.severity ?? 1;
   if (severity !== 1 && severity !== 2) throw new InputError("severity must be 1 or 2");
-  return { rating: rating as Rating, mate: mate as Mate | null, fit: fit as Fit | null, severity, note: input.note?.trim().slice(0, 1000) || null };
+  return { rating: rating as Rating, mate: mate as Mate | null, fit: fit as Fit | null, severity, note: optionalText(input.note, "note")?.slice(0, 1000) ?? null };
 }
 
 const isText = (v: unknown, max = 1000): v is string => typeof v === "string" && v.length <= max;

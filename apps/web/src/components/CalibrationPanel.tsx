@@ -26,6 +26,8 @@ import {
   threadFits,
 } from "@partailor/core";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import type { ProfileUpdate } from "../profiles";
+import { errorText } from "../errorText";
 import { NumField } from "./NumField";
 import { useHoleLabel } from "./holeLabel";
 import { useTranslation } from "react-i18next";
@@ -39,13 +41,35 @@ interface Props {
   setup: CalibrationSetup;
   onSetup: (s: CalibrationSetup) => void;
   profile: FitProfile;
-  onSave: (p: FitProfile) => void;
+  onSave: (update: ProfileUpdate) => Promise<void>;
   onClose: () => void;
   /** Export buttons for the rendered test piece. */
   exportSlot: ReactNode;
 }
 
 type Ratings = (Rating | undefined)[];
+
+/** Saving a result: it counts as saved only once the library has it; after a failure the button can be used again. */
+function useSave(onSave: Props["onSave"]) {
+  const { t } = useTranslation();
+  const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string>();
+  const save = async (update: ProfileUpdate) => {
+    setSaving(true);
+    setError(undefined);
+    try {
+      await onSave(update);
+      setSaved(true);
+      toast(t("toast.calibrated"));
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return { saved, setSaved, saving, error, save };
+}
 
 const draftKey = (profile: FitProfile, kind: CalibrationKind) => storageKey(`calibration.${profile.id}.${kind}`);
 
@@ -98,7 +122,7 @@ function FitPanel({ setup, onSetup, profile, onSave, onClose, exportSlot, kind }
   const { t } = useTranslation();
   const steps = CALIBRATION_STEPS[kind];
   const [ratings, setRatings] = useState<Ratings>(() => loadDraft(profile, kind));
-  const [saved, setSaved] = useState(false);
+  const { saved, setSaved, saving, error, save } = useSave(onSave);
 
   // Each test and material keeps its own draft, so you can print now and rate later.
   useEffect(() => {
@@ -207,15 +231,12 @@ function FitPanel({ setup, onSetup, profile, onSave, onClose, exportSlot, kind }
           )}
           <button
             className="primary"
-            disabled={!result.fits || saved}
-            onClick={() => {
-              onSave(applyCalibration(profile, kind, result));
-              setSaved(true);
-              toast(t("toast.calibrated"));
-            }}
+            disabled={!result.fits || saved || saving}
+            onClick={() => save((current) => applyCalibration(current, kind, result))}
           >
             {saved ? t("calibration.saved") : t("calibration.save", { profile: profile.material })}
           </button>
+          {error && <p className="chat-note error" role="alert" data-testid="calibration-error">{t("calibration.saveFailed", { error })}</p>}
           <button className={`back${saved ? " primary" : ""}`} onClick={onClose} data-testid="calibration-done">
             <Icon name="arrowLeft" /> {t("calibration.close")}
           </button>
@@ -242,7 +263,7 @@ function HolePanel({ setup, onSetup, profile, onSave, onClose, exportSlot, kind 
   const { t } = useTranslation();
   const rows = useMemo(() => cleanHoleRows(kind, setup.rows ?? DEFAULT_HOLE_ROWS[kind]), [kind, setup.rows]);
   const [picks, setPicks] = useState(() => loadHoleDraft(profile, kind));
-  const [saved, setSaved] = useState(false);
+  const { saved, setSaved, saving, error, save } = useSave(onSave);
 
   useEffect(() => {
     setPicks(loadHoleDraft(profile, kind));
@@ -359,15 +380,12 @@ function HolePanel({ setup, onSetup, profile, onSave, onClose, exportSlot, kind 
           )}
           <button
             className="primary"
-            disabled={result.values.length === 0 || saved}
-            onClick={() => {
-              onSave(applyHoleTest(profile, kind, result));
-              setSaved(true);
-              toast(t("toast.calibrated"));
-            }}
+            disabled={result.values.length === 0 || saved || saving}
+            onClick={() => save((current) => applyHoleTest(current, kind, result))}
           >
             {saved ? t("calibration.saved") : t("calibration.save", { profile: profile.material })}
           </button>
+          {error && <p className="chat-note error" role="alert" data-testid="calibration-error">{t("calibration.saveFailed", { error })}</p>}
           <button className={`back${saved ? " primary" : ""}`} onClick={onClose} data-testid="calibration-done">
             <Icon name="arrowLeft" /> {t("calibration.close")}
           </button>

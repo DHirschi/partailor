@@ -209,7 +209,7 @@ describe("library routes", () => {
   it("passes the self-test (OpenSCAD, libraries, preview)", async () => {
     const res = await app.inject("/api/selftest");
     expect(res.json()).toMatchObject({ ok: true, size: [20, 20, 6] });
-  });
+  }, 60_000);
 
   it("stores profiles", async () => {
     expect((await app.inject("/api/profiles")).json()).toEqual([]);

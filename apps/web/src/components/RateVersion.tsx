@@ -1,4 +1,4 @@
-import { detectFits, FITS, MATES, parseCustomizer, type Fit, type Mate, type Severity } from "@partailor/core";
+import { detectFits, FITS, MATES, parseCustomizer, type DetectedFit, type Fit, type Mate, type Severity } from "@partailor/core";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { library, RATINGS, type Rating } from "../library/api";
@@ -27,14 +27,14 @@ export function RateVersion({ partId, n, label, extra, onSaved, onError }: Props
 
   async function startRating(rating: Rating) {
     // Pre-select the fit the part uses, read from its customizer parameters.
-    let detected: { name: string; fit: Fit }[] = [];
+    let detected: DetectedFit[] = [];
     try {
       const full = await library.getVersion(partId, n);
-      if (full) detected = detectFits(parseCustomizer(full.code), full.values as never);
+      if (full) detected = detectFits(parseCustomizer(full.code), full.values as never, full.code);
     } catch {
       // fall back to the general choice
     }
-    setDraft({ rating, fit: detected[0]?.fit ?? "", mate: "external", severity: 1, note: "", detected });
+    setDraft({ rating, fit: detected[0]?.fit ?? "", mate: detected[0]?.mate ?? "external", severity: 1, note: "", detected });
   }
 
   function save(d: Draft) {
@@ -63,7 +63,10 @@ export function RateVersion({ partId, n, label, extra, onSaved, onError }: Props
           <strong className={`rating-${draft.rating}`}>{ICON[draft.rating]} {t(`feedback.${draft.rating}`)}</strong>
           <label className="small">
             {t("feedback.which")}
-            <select value={draft.fit} onChange={(e) => setDraft({ ...draft, fit: e.target.value as Fit | "" })}>
+            <select value={draft.fit} onChange={(e) => {
+              const fit = e.target.value as Fit | "";
+              setDraft({ ...draft, fit, mate: draft.detected.find((d) => d.fit === fit)?.mate ?? draft.mate });
+            }}>
               <option value="">{t("feedback.overall")}</option>
               {FITS.map((f) => <option key={f} value={f}>{t(`fit.${f}`)}</option>)}
             </select>
@@ -120,5 +123,5 @@ interface Draft {
   mate: Mate;
   severity: Severity;
   note: string;
-  detected: { name: string; fit: Fit }[];
+  detected: DetectedFit[];
 }

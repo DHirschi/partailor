@@ -1,3 +1,4 @@
+import { errorText } from "../errorText";
 import { DEFAULT_LIFE_HOURS, DEFAULT_WATTS, MATERIALS, MAX_CURRENCY, wearPerHour, type CostSettings, type PrinterSpec } from "@partailor/core";
 import { useTranslation } from "react-i18next";
 import { saveCosts, useCosts } from "../costs";
@@ -12,7 +13,7 @@ export function CostsSection({ printer }: { printer: PrinterSpec }) {
   const { t, i18n } = useTranslation();
   const costs = useCosts();
   const money = (n: number) => `${n.toLocaleString(i18n.language, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${costs.currency}`.trim();
-  const save = (next: CostSettings) => saveCosts(next).catch((e: Error) => toast(e.message));
+  const save = (next: CostSettings) => saveCosts(next).catch((e: Error) => toast(errorText(e)));
   const set = <K extends "perKwh" | "printerPrice" | "lifeHours" | "upkeepPerHour">(key: K, v: number | undefined) => {
     const next = { ...costs };
     if (v === undefined) delete next[key];

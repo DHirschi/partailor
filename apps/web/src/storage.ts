@@ -2,7 +2,13 @@
  * Browser storage that never throws. Blocked storage (private mode) or a full quota (a long chat with
  * photos) must not break the app: reads fall back, writes report failure.
  */
-const local = (): Storage | undefined => (typeof localStorage === "undefined" ? undefined : localStorage);
+export function local(): Storage | undefined {
+  try {
+    return typeof localStorage === "undefined" ? undefined : localStorage;
+  } catch {
+    return undefined; // site data blocked: even looking at it throws
+  }
+}
 
 export function readText(key: string, store = local()): string | null {
   try {

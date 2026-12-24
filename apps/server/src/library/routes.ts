@@ -42,7 +42,7 @@ export async function registerLibraryRoutes(app: FastifyInstance, store: Store) 
   // Versions carry the design conversation, which can grow large.
   const big = { bodyLimit: 16 * 1024 * 1024 };
 
-  app.get<{ Querystring: { q?: string } }>("/api/parts", async (req) => store.listParts(req.query.q ?? ""));
+  app.get<{ Querystring: { q?: unknown } }>("/api/parts", async (req) => store.listParts(typeof req.query.q === "string" ? req.query.q : ""));
   app.post<{ Body: VersionInput & { name: string } }>("/api/parts", big, async (req, reply) => {
     const { name, ...version } = req.body ?? ({} as VersionInput & { name: string });
     const created = store.createPart(name, version);

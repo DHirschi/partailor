@@ -26,7 +26,7 @@ export interface AppLibrary extends LibraryStore {
   thumbnailSrc(id: string, n: number): string | Promise<string | undefined>;
 }
 
-class HttpError extends Error {
+export class HttpError extends Error {
   constructor(
     readonly status: number,
     message: string,
@@ -100,9 +100,27 @@ export const serverLibrary: AppLibrary = {
 
 /** The library in this browser (IndexedDB), opened on first use. */
 function browserLibrary(): AppLibrary {
-  const lib = import("./browser").then((m) => m.BrowserLibrary.open());
+  const open = () => {
+    const opened = import("./browser").then((m) => m.BrowserLibrary.open());
+    opened.catch(() => (lib = undefined)); // tried again next time
+    return opened;
+  };
+  let lib: ReturnType<typeof open> | undefined;
   const use = <K extends keyof LibraryStore>(k: K) =>
-    ((...args: unknown[]) => lib.then((l) => (l[k] as (...a: unknown[]) => unknown).apply(l, args))) as unknown as LibraryStore[K];
+    (async (...args: unknown[]) => {
+      const run = async () => {
+        const l = await (lib ??= open());
+        return (l[k] as (...a: unknown[]) => unknown).apply(l, args);
+      };
+      try {
+        return await run();
+      } catch (e) {
+        // Another tab deleted or upgraded the database, which closed this connection: open it again once.
+        if ((e as Error)?.name !== "InvalidStateError") throw e;
+        lib = undefined;
+        return run();
+      }
+    }) as unknown as LibraryStore[K];
   return {
     kind: "browser",
     listProfiles: use("listProfiles"),

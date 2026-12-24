@@ -1,3 +1,4 @@
+import { errorText } from "../errorText";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -40,7 +41,7 @@ export function LibraryPanel({ openPartId, revision, canOpen, onOpen, onShare, o
   const [reloads, setReloads] = useState(0);
   const [sort, setSort] = useState(loadSort);
   const [managing, setManaging] = useState(false);
-  const showError = useCallback((e: Error) => setError(e.message), []);
+  const showError = useCallback((e: Error) => setError(errorText(e)), []);
 
   const toggleTag = (tag: string) => {
     const lower = tag.toLocaleLowerCase();
@@ -61,7 +62,7 @@ export function LibraryPanel({ openPartId, revision, canOpen, onOpen, onShare, o
           setParts(p);
           setError(undefined);
         },
-        (e: Error) => setError(e.message),
+        (e: Error) => setError(errorText(e)),
       );
     }, 150);
     return () => clearTimeout(handle);
@@ -261,7 +262,7 @@ function PartDetail({ id, revision, canOpen, onBack, onOpen, onShare, onDeleted,
     () =>
       library.getPart(id).then(
         (p) => (p ? setPart(p) : setError(t("library.missing"))),
-        (e: Error) => setError(e.message),
+        (e: Error) => setError(errorText(e)),
       ),
     [id, t],
   );
@@ -296,7 +297,7 @@ function PartDetail({ id, revision, canOpen, onBack, onOpen, onShare, onDeleted,
   if (!part) return error ? <p className="chat-note error">{error}</p> : null;
 
   const date = (iso: string) => new Date(iso).toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" });
-  const fail = (e: Error) => setError(e.message);
+  const fail = (e: Error) => setError(errorText(e));
 
   return (
     <div className="library" data-testid="part-detail">
