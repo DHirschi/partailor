@@ -32,6 +32,8 @@ screw = "wood3.5"; // [wood3:Wood screw 3 mm, wood3.5:Wood screw 3.5 mm, wood4:W
 hole_d = fit_hole_d(cable_d, cable_fit);
 r_out = hole_d / 2 + wall;
 pitch = 2 * r_out - wall;          // neighbouring rings share a wall
+hd = 2 * screw_hole_d(screw) + 1;           // room for a countersunk head
+w = mount == "screw" ? max(width, hd) : width;
 row_w = (count - 1) * pitch + 2 * r_out;
 tab = mount == "screw" ? screw_hole_d(screw) + 2 * 2.4 + 2 : 2;
 base_w = row_w + 2 * tab;
@@ -41,16 +43,16 @@ x0 = -row_w / 2 + r_out;
 // wall side at the back (+Y), so the front of the part faces the viewer
 mirror([0, 1, 0]) difference() {
   union() {
-    translate([-base_w / 2, 0, 0]) cube([base_w, base, width]);
-    for (i = [0 : count - 1]) translate([x0 + i * pitch, cy, 0]) cylinder(r = r_out, h = width, $fn = p2f_fn(2 * r_out));
+    translate([-base_w / 2, 0, 0]) cube([base_w, base, w]);
+    for (i = [0 : count - 1]) translate([x0 + i * pitch, cy, 0]) cylinder(r = r_out, h = w, $fn = p2f_fn(2 * r_out));
   }
   for (i = [0 : count - 1]) {
-    translate([x0 + i * pitch, cy, 0]) fit_hole(cable_d, width, cable_fit);
-    translate([x0 + i * pitch - hole_d * opening / 200, cy + hole_d * 0.2, -1]) cube([hole_d * opening / 100, r_out + 1, width + 2]);
+    translate([x0 + i * pitch, cy, 0]) fit_hole(cable_d, w, cable_fit);
+    translate([x0 + i * pitch - hole_d * opening / 200, cy + hole_d * 0.2, -1]) cube([hole_d * opening / 100, r_out + 1, w + 2]);
   }
   if (mount == "screw")
     for (s = [-1, 1])
-      translate([s * (base_w / 2 - tab / 2), 0, width / 2]) rotate([-90, 0, 0])
+      translate([s * (base_w / 2 - tab / 2), 0, w / 2]) rotate([-90, 0, 0])
         screw_hole(screw, base, head = "countersunk");
 }
 

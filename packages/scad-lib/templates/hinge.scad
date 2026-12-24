@@ -30,6 +30,7 @@ screw = "wood3.5"; // [wood3:Wood screw 3 mm, wood3.5:Wood screw 3.5 mm, wood4:W
 /* [Hidden] */
 pin_hole = fit_hole_d(pin_d, pin_fit);
 knuckle_d = max(pin_hole + 2 * 2, 2 * leaf_t);       // at least 2 mm wall around the pin
+n_screws = min(screws, floor(length / (2 * screw_hole_d(screw) + 1)));   // as many as fit side by side
 gap = p2f_gap("loose", "printed");                    // between neighbouring knuckles
 seg = (length - (knuckles - 1) * gap) / knuckles;     // length of one knuckle
 kz = knuckle_d / 2;                                   // pin axis height (knuckles rest on the bed)
@@ -54,9 +55,9 @@ module leaf(parity) {
     // pin bore through the whole length
     translate([-1, 0, kz]) rotate([0, 90, 0]) fit_hole(pin_d, length + 2, pin_fit);
     // countersunk screw holes, heads on top
-    if (screws > 0)
-      for (k = [0:screws - 1])
-        translate([length * (k + 0.5) / screws, knuckle_d / 2 + leaf_w / 2, 0])
+    if (n_screws > 0)
+      for (k = [0:n_screws - 1])
+        translate([length * (k + 0.5) / n_screws, knuckle_d / 2 + leaf_w / 2, 0])
           screw_hole(screw, leaf_t, head = "countersunk");
   }
 }

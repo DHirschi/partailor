@@ -43,6 +43,18 @@ describe("templates", () => {
     ]);
   });
 
+  it("stay in one sound piece with unusual sizes", async () => {
+    const read = (f: string) => fs.readFileSync(path.join(dir, f), "utf8");
+    const rack = await render(read("tool-holder.scad"), { defines: ["-D", "tool_d=40"] });
+    expect(rack.bodies).toBe(1);
+    // An M6 hole (6.75 mm with this profile) needs more than the default 7 mm sleeve.
+    const spacer = await render(read("spacer.scad"), { defines: ["-D", 'screw="M6"', "-D", "count=1"] });
+    expect(spacer.bbox!.size[0]).toBeGreaterThan(9);
+    // Wider than set, so the head of the screw stays inside.
+    const clip = await render(read("cable-clip.scad"), { defines: ["-D", "width=5"] });
+    expect(clip.bbox!.size[2]).toBeGreaterThan(7);
+  }, 30_000);
+
   for (const file of templates) {
     const code = fs.readFileSync(path.join(dir, file), "utf8");
 

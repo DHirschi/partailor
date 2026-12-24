@@ -36,7 +36,7 @@ taper = 0.6; // [0:0.1:2]
 // [outer radius at base, outer at tip, inner at base, inner at tip] of an end
 function end(d, mode) =
   mode == "inside"
-    ? let(o = (d - p2f_gap(fit, "external")) / 2)        // printed outside into a real hole
+    ? let(o = fit_peg_d(d, fit, "external") / 2)        // printed outside into a real hole
       [o, o - taper / 2, max(1, o - wall), max(1, o - taper / 2 - wall)]
     : let(i = fit_hole_d(d, fit) / 2)                     // printed hole around a real pipe
       [i + wall, i + taper / 2 + wall, i, i + taper / 2];

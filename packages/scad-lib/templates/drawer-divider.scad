@@ -29,7 +29,7 @@ notch = true;
 length = drawer_w - p2f_gap(drawer_fit, "external");
 slot_w = thickness + p2f_gap("slide", "printed");   // the crossing divider is printed too
 slot_depth = height / 2 + 0.2;                      // a little extra, so crossing tops sit flush
-notch_w = min(30, length / 4);
+notch_w = min(30, length / 4, length / (slots + 1) - slot_w - 8);
 notch_d = min(12, height / 3);
 
 // The strip lies flat: x = length, y = height (the top edge at +y), z = thickness.

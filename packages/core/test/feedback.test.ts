@@ -61,8 +61,13 @@ lid_fit = "loose"; // [loose, slide]
 style = "round"; // [round, square]
 `);
     expect(detectFits(params, { lid_fit: "slide" })).toEqual([
-      { name: "rod_fit", fit: "slide" },
-      { name: "lid_fit", fit: "slide" },
+      { name: "rod_fit", fit: "slide", mate: "external" },
+      { name: "lid_fit", fit: "slide", mate: "external" },
     ]);
+  });
+
+  it("knows which fits are between two printed pieces", () => {
+    const code = 'rod_fit = "slide"; // [loose, slide]\nlid_fit = "press"; // [slide, press]\nthread_fit = "slide"; // [loose, slide]\nfit_hole(8, 5, rod_fit);\ng = p2f_side(lid_fit, "printed");\nc = p2f_thread_gap(thread_fit) / 2;\n';
+    expect(detectFits(parseCustomizer(code), {}, code).map((d) => d.mate)).toEqual(["external", "printed", "printed"]);
   });
 });

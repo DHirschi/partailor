@@ -41,6 +41,17 @@ describe("share files", () => {
     expect(readShareFile(f.name, f.data)).toEqual({ name: "Rohrschelle", code: CODE });
   });
 
+  it("packs the library's old name for parts from before the rename", () => {
+    const f = shareFile("Alt", "include <print2fit.scad>\ncube(1);\n", LIB);
+    expect(Object.keys(unzipSync(f.data))).toContain("print2fit.scad");
+    expect(readShareFile(f.name, f.data).name).toBe("Alt");
+  });
+
+  it("replaces text values that contain a semicolon or quotes", () => {
+    const code = 'label = "a;\\"b"; // 12\nw = 5; // [1:9]\n';
+    expect(applyValues(code, parseCustomizer(code), { label: "new", w: 6 })).toBe('label = "new"; // 12\nw = 6; // [1:9]\n');
+  });
+
   it("reads a plain .scad and a zip from elsewhere, and rejects junk", () => {
     expect(readShareFile("Haken.scad", strToU8("cube(1);"))).toEqual({ name: "Haken", code: "cube(1);" });
     const zip = zipSync({ "thing/files/box.scad": strToU8("cube(2);"), "thing/README.txt": strToU8("hi"), "__MACOSX/x.scad": strToU8("") });

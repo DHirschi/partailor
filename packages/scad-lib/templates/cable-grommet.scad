@@ -33,11 +33,12 @@ plug = 6; // [3:0.5:15]
 
 /* [Hidden] */
 $fn = p2f_fn(hole_d + 2 * collar);
-sleeve_od = hole_d - p2f_gap(hole_fit, "external");   // the sleeve goes into a real hole
+sleeve_od = fit_peg_d(hole_d, hole_fit, "external");   // the sleeve goes into a real hole
 sleeve_id = sleeve_od - 2 * wall;
 inner_d = fit_hole_d(sleeve_id, cap_fit, "printed"); // the sleeve takes half the clearance
 plug_d = fit_peg_d(sleeve_id, cap_fit);              // the cap's plug the other half
 plug_wall = 1.6;
+sw = min(slot_w, max(3, plug_d - 2 * plug_wall - 2));   // the plug keeps enough of its ring to hold
 top_d = sleeve_od + 2 * collar;
 cap_h = collar_h;
 
@@ -62,7 +63,7 @@ module cap() {
     }
     translate([0, 0, cap_h]) p2f_cyl(plug_d - 2 * plug_wall, plug);
     // cable slot from the edge to just past the centre
-    translate([-slot_w / 2, -slot_w / 2, -1]) cube([slot_w, top_d, cap_h + plug + 2]);
+    translate([-sw / 2, -sw / 2, -1]) cube([sw, top_d, cap_h + plug + 2]);
   }
 }
 

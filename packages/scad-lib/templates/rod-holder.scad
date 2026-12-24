@@ -29,18 +29,21 @@ screw = "wood4"; // [wood3.5:Wood screw 3.5 mm, wood4:Wood screw 4 mm, wood5:Woo
 hole_d = fit_hole_d(rod_d, rod_fit);
 r_out = hole_d / 2 + wall;
 cy = plate + hole_d / 2;
-plate_w = 2 * (r_out + ear);
+hd = 2 * screw_hole_d(screw) + 1;           // room for a countersunk head
+th = max(thickness, hd);
+ear_w = max(ear, hd);
+plate_w = 2 * (r_out + ear_w);
 
 // wall side at the back (+Y), so the front of the part faces the viewer
 mirror([0, 1, 0]) difference() {
   union() {
-    translate([-plate_w / 2, 0, 0]) cube([plate_w, plate, thickness]);
-    translate([0, cy, 0]) cylinder(r = r_out, h = thickness, $fn = p2f_fn(2 * r_out));
+    translate([-plate_w / 2, 0, 0]) cube([plate_w, plate, th]);
+    translate([0, cy, 0]) cylinder(r = r_out, h = th, $fn = p2f_fn(2 * r_out));
   }
-  translate([0, cy, 0]) fit_hole(rod_d, thickness, rod_fit);
-  translate([-hole_d * opening / 200, cy + hole_d * 0.25, -1]) cube([hole_d * opening / 100, r_out + 1, thickness + 2]);
+  translate([0, cy, 0]) fit_hole(rod_d, th, rod_fit);
+  translate([-hole_d * opening / 200, cy + hole_d * 0.25, -1]) cube([hole_d * opening / 100, r_out + 1, th + 2]);
   for (s = [-1, 1])
-    translate([s * (r_out + ear / 2), 0, thickness / 2]) rotate([-90, 0, 0])
+    translate([s * (r_out + ear_w / 2), 0, th / 2]) rotate([-90, 0, 0])
       screw_hole(screw, plate, head = "countersunk");
 }
 

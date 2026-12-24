@@ -46,14 +46,24 @@ export const MIN_SPACING = 0.05;
 const round = (v: number) => Math.round(v * 100) / 100;
 const same = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 
+export interface DetectedFit {
+  name: string;
+  fit: Fit;
+  /** What the fit is against: another printed piece when the code uses it that way, else a real object. */
+  mate: Mate;
+}
+
 /** Fit parameters of a part: dropdowns whose options are exactly fit names. */
-export function detectFits(params: Param[], values: Record<string, ScadValue> = {}): { name: string; fit: Fit }[] {
-  const out: { name: string; fit: Fit }[] = [];
+export function detectFits(params: Param[], values: Record<string, ScadValue> = {}, code = ""): DetectedFit[] {
+  const out: DetectedFit[] = [];
   for (const p of params) {
     if (p.type !== "enum" || p.options.length === 0) continue;
     if (!p.options.every((o) => (FITS as readonly ScadValue[]).includes(o.value))) continue;
     const v = values[p.name] ?? p.default;
-    out.push({ name: p.name, fit: v as Fit });
+    const name = p.name.replace(/\$/g, "\\$");
+    // Uncalibrated threads follow the printed clearances.
+    const printed = new RegExp(`\\b${name}\\s*,\\s*"printed"|p2f_thread_gap\\(\\s*${name}\\b`).test(code);
+    out.push({ name: p.name, fit: v as Fit, mate: printed ? "printed" : "external" });
   }
   return out;
 }

@@ -27,7 +27,10 @@ t = thickness;
 // the brace meets the wall above the screws and the arm before the shelf screw
 brace_y = height * 0.45;
 brace_x = arm * 0.7;
-wall_ys = [height * 0.12 + 3, height * 0.3];
+wall_y = [height * 0.12 + 3, height * 0.3];
+hd = 2 * screw_hole_d(screw) + 1;
+// low brackets have room for one screw only
+wall_ys = wall_y[1] - wall_y[0] >= hd ? wall_y : [(wall_y[0] + wall_y[1]) / 2];
 shelf_x = (brace_x + t / 2 + arm) / 2;
 
 // side view: x = away from the wall, y = up

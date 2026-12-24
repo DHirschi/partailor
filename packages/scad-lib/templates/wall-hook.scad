@@ -25,6 +25,8 @@ screw = "wood4"; // [wood3.5:Wood screw 3.5 mm, wood4:Wood screw 4 mm, wood5:Woo
 
 /* [Hidden] */
 t = thickness;
+hd = 2 * screw_hole_d(screw) + 1;           // room for a countersunk head
+w = max(width, hd);
 // screws sit above the tip (so a screwdriver reaches them), 12 mm apart at least
 n_screws = max(1, round(screws));
 y_low = t + tip + 8;
@@ -40,9 +42,9 @@ module profile() {
 }
 
 difference() {
-  linear_extrude(width) offset(r = -t * 0.8) offset(delta = t * 0.8) profile();
+  linear_extrude(w) offset(r = -t * 0.8) offset(delta = t * 0.8) profile();
   for (y = screw_ys)
-    translate([0, y, width / 2]) rotate([0, 90, 0]) screw_hole(screw, t, head = "countersunk");
+    translate([0, y, w / 2]) rotate([0, 90, 0]) screw_hole(screw, t, head = "countersunk");
 }
 
 // @i18n en

@@ -19,11 +19,12 @@ shape = "round"; // [round:Round, hex:Hexagon (easy to hold with a spanner)]
 count = 1; // [1:1:12]
 
 /* [Hidden] */
-pitch = outer_d + 4;
+od = max(outer_d, screw_hole_d(screw, hole) + 2.4);   // at least 1.2 mm of wall around the hole
+pitch = od + 4;
 for (i = [0 : count - 1]) translate([i * pitch, 0, 0])
   difference() {
-    if (shape == "hex") cylinder(d = outer_d / cos(30), h = length, $fn = 6);
-    else cylinder(d = outer_d, h = length, $fn = p2f_fn(outer_d));
+    if (shape == "hex") cylinder(d = od / cos(30), h = length, $fn = 6);
+    else cylinder(d = od, h = length, $fn = p2f_fn(od));
     screw_hole(screw, length, type = hole);
   }
 

@@ -30,21 +30,24 @@ screw = "wood4"; // [wood3.5:Wood screw 3.5 mm, wood4:Wood screw 4 mm, wood5:Woo
 hole_d = fit_hole_d(pipe_d, pipe_fit);
 r_out = hole_d / 2 + wall;
 cy = plate + hole_d / 2;          // pipe centre; the pipe rests on the back plate
-plate_w = 2 * (r_out + foot);
+hd = 2 * screw_hole_d(screw) + 1;           // room for a countersunk head
+w = max(width, hd);
+ft = max(foot, hd);
+plate_w = 2 * (r_out + ft);
 
 // wall side at the back (+Y), so the front of the part faces the viewer
 mirror([0, 1, 0]) difference() {
   union() {
-    translate([-plate_w / 2, 0, 0]) cube([plate_w, plate, width]);
-    translate([0, cy, 0]) cylinder(r = r_out, h = width, $fn = p2f_fn(2 * r_out));
+    translate([-plate_w / 2, 0, 0]) cube([plate_w, plate, w]);
+    translate([0, cy, 0]) cylinder(r = r_out, h = w, $fn = p2f_fn(2 * r_out));
   }
-  translate([0, cy, 0]) fit_hole(pipe_d, width, pipe_fit);
+  translate([0, cy, 0]) fit_hole(pipe_d, w, pipe_fit);
   // front opening, so the pipe clicks in
   if (opening > 0)
-    translate([-hole_d * opening / 200, cy, -1]) cube([hole_d * opening / 100, r_out + 1, width + 2]);
+    translate([-hole_d * opening / 200, cy, -1]) cube([hole_d * opening / 100, r_out + 1, w + 2]);
   // screws go through the feet into the wall (y = 0), heads sink in from the front
   for (s = [-1, 1])
-    translate([s * (r_out + foot / 2), 0, width / 2]) rotate([-90, 0, 0])
+    translate([s * (r_out + ft / 2), 0, w / 2]) rotate([-90, 0, 0])
       screw_hole(screw, plate, head = "countersunk");
 }
 

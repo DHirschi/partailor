@@ -31,7 +31,8 @@ screw = "wood4"; // [wood3:Wood screw 3 mm, wood3.5:Wood screw 3.5 mm, wood4:Woo
 
 /* [Hidden] */
 hole_d = fit_hole_d(tool_d, tool_fit);
-rack_len = count * pitch;
+p = max(pitch, hole_d + 3);          // at least 3 mm between neighbouring holes
+rack_len = count * p;
 depth = hole_d + 2 * edge;
 brace_t = 3;
 screw_xs = count >= 3 ? [rack_len / 4, 3 * rack_len / 4] : [rack_len / 2];
@@ -48,7 +49,7 @@ mirror([0, 1, 0]) difference() {
           polygon([[back_t, shelf_t], [back_t + depth * 0.7, shelf_t], [back_t, shelf_t + (back_h - shelf_t) * 0.8]]);
   }
   for (i = [0 : count - 1])
-    translate([pitch / 2 + i * pitch, back_t + depth / 2, 0]) fit_hole(tool_d, shelf_t, tool_fit);
+    translate([p / 2 + i * p, back_t + depth / 2, 0]) fit_hole(tool_d, shelf_t, tool_fit);
   for (x = screw_xs)
     translate([x, 0, screw_z]) rotate([-90, 0, 0]) screw_hole(screw, back_t, head = "countersunk");
 }

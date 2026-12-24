@@ -35,7 +35,7 @@ spacing = 100; // [40:10:250]
 
 /* [Hidden] */
 g = p2f_side(lid_fit, "printed");   // clearance between the lid's sides and the channel
-b = snap;                            // the ridge sticks out this far; the lid's catch reaches in as far
+b = max(snap, g + 0.3);                            // the ridge sticks out this far; the lid's catch reaches in as far
 lw = 1.6;                            // wall of the lid's sides
 lid_t = 1.6;
 floor_t = mount == "screws" ? max(wall, 2.4) : wall;

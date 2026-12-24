@@ -13,7 +13,7 @@ export function applyValues(source: string, params: Param[], values: Record<stri
     const v = values[p.name];
     if (v === undefined) continue;
     const i = p.line - 1;
-    const re = new RegExp(`^(\\s*${p.name.replace(/\$/g, "\\$")}\\s*=\\s*)(.+?)(\\s*;.*)$`);
+    const re = new RegExp(`^(\\s*${p.name.replace(/\$/g, "\\$")}\\s*=\\s*)((?:"(?:[^"\\\\]|\\\\.)*"|[^";])+?)(\\s*;.*)$`);
     lines[i] = (lines[i] ?? "").replace(re, (_m, head: string, _old: string, tail: string) => `${head}${toScadLiteral(v)}${tail}`);
   }
   return lines.join("\n");
@@ -45,6 +45,7 @@ export function shareFile(baseName: string, source: string, library: { lib: stri
   const zip = zipSync(
     {
       [`${baseName}.scad`]: scad,
+      ...(/^\s*(include|use)\s*<\s*print2fit\.scad\s*>/m.test(source) ? { "print2fit.scad": strToU8(LEGACY_LIBRARY["print2fit.scad"]) } : {}),
       "partailor.scad": strToU8(library.lib),
       "partailor_profile.scad": strToU8(library.profile),
     },
