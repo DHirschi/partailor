@@ -8,8 +8,9 @@ const en = {
   status: { loading: "Loading OpenSCAD…", ready: "Ready", rendering: "Rendering…", error: "Error" },
   error: {
     storageFull: "The browser's storage is full, so nothing was saved. Download a backup (⚙︎) and free up space on the device.",
-    offline: "The server cannot be reached. Nothing was saved; try again in a moment.",
-    server: "The server reported an error, nothing was saved. Its log has the details.",
+    offline: "The server cannot be reached. Try again in a moment.",
+    server: "That did not work: the server reported an error. Its log has the details.",
+    storageBlocked: "The browser does not let Partailor store anything here (e.g. a private window or blocked site data). Open Partailor in a normal window.",
     reload: "Partailor was updated in another tab. Please reload this page.",
     notBackup: "This is not a readable Partailor backup file.",
     newerBackup: "The backup is from a newer version. Please update Partailor first.",
@@ -948,8 +949,9 @@ const de: typeof en = {
   status: { loading: "OpenSCAD wird geladen…", ready: "Bereit", rendering: "Rendert…", error: "Fehler" },
   error: {
     storageFull: "Der Speicher des Browsers ist voll, es wurde nichts gespeichert. Lade eine Sicherung herunter (⚙︎) und schaffe Platz auf dem Gerät.",
-    offline: "Der Server ist nicht erreichbar. Es wurde nichts gespeichert; versuch es gleich noch einmal.",
-    server: "Der Server meldet einen Fehler, es wurde nichts gespeichert. Details stehen im Server-Log.",
+    offline: "Der Server ist nicht erreichbar. Versuch es gleich noch einmal.",
+    server: "Das hat nicht geklappt: Der Server meldet einen Fehler. Details stehen im Server-Log.",
+    storageBlocked: "Der Browser lässt Partailor hier nichts speichern (z. B. privates Fenster oder gesperrte Website-Daten). Öffne Partailor in einem normalen Fenster.",
     reload: "Partailor wurde in einem anderen Tab aktualisiert. Bitte lade diese Seite neu.",
     notBackup: "Das ist keine lesbare Sicherungsdatei von Partailor.",
     newerBackup: "Die Sicherung stammt aus einer neueren Version. Bitte aktualisiere zuerst Partailor.",
