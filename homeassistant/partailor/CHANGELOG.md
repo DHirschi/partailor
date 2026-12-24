@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026.12.49
+
+- Many fixes from a big test round. Slider values survive a reload, every tab keeps its own draft and chat, and nothing
+  is lost silently when the storage is full or the server cannot save.
+- An export always matches the code and values in the editor, and carries the right version number.
+- **Templates stay sound with unusual sizes.** A very low shelf bracket now gets one wall screw instead of two
+  overlapping ones. This applies to newly created parts; saved ones stay as they are.
+- At most two renders run at once on the server, and stopped ones make way. From outside your home network without a
+  password, the MCP token is no longer shown.
+- AI assistants (MCP): printer names and values are understood more reliably.
+- Phones: full screen works after rotating, the code editor is taller, and *Check* results are no longer covered.
+- Better with keyboard and screen readers; dark theme fixes.
+
 ## 2026.12.48
 
 - **Public beta**: a Beta badge in the header and a feedback form; parts not print-tested yet are marked Beta (snap-lid
