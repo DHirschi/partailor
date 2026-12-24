@@ -13,7 +13,7 @@ import { libraryFile } from "./library/file.js";
 import { Store } from "./library/store.js";
 import { registerRoutes, type RouteOptions } from "./routes.js";
 import { registerSafetyRoutes, rollbackInfo } from "./safety.js";
-import { renderScad } from "./scad.js";
+import { renderScad, type NodeRenderResult } from "./scad.js";
 import { isCrossSiteWrite, PERMISSIONS_POLICY, serverCsp } from "./security.js";
 import { dataDir, readSettings } from "./settings.js";
 import { Updater, versionInfo } from "./system/update.js";
@@ -75,9 +75,12 @@ export async function buildApp(opts: AppOptions = {}): Promise<FastifyInstance> 
     return reply.code(202).send({ ok: true });
   });
   // Renders a small part with the fit library and BOSL2: checks OpenSCAD, libraries and the preview in one go.
+  // Reachable without a login, so requests at the same time share one render.
+  let selftest: Promise<NodeRenderResult> | undefined;
   app.get("/api/selftest", async (_req, reply) => {
     const code = 'include <partailor.scad>\ninclude <BOSL2/std.scad>\ndifference() { cuboid([20, 20, 6], rounding = 1, edges = "Z", anchor = BOTTOM); fit_hole(8, 6); }';
-    const r = await renderScad(code, toProfileScad(defaultProfile("PLA")));
+    selftest ??= renderScad(code, toProfileScad(defaultProfile("PLA"))).finally(() => (selftest = undefined));
+    const r = await selftest;
     const preview = r.ok && r.positions && r.bbox ? renderPreview(r.positions, r.bbox, 64).length : 0;
     return reply.code(r.ok ? 200 : 500).send({ ok: r.ok && preview > 0, renderMs: r.ms, size: r.bbox?.size, errors: r.errors, previewBytes: preview });
   });

@@ -56,12 +56,17 @@ describe("outside without a password", () => {
     const proxied = { remoteAddress: "172.17.0.1", headers: { "x-forwarded-for": "203.0.113.7" } };
     expect((await app.inject({ method: "PUT", url: "/api/settings", payload: { previews: false }, ...proxied })).statusCode).toBe(403);
     expect((await app.inject({ method: "PUT", url: "/api/settings", payload: { previews: false } })).statusCode).toBe(200);
+    // The token for AI assistants stays at home.
+    await app.inject({ method: "PUT", url: "/api/mcp", payload: { enabled: true } });
+    expect((await app.inject({ url: "/api/mcp" })).json()).toHaveProperty("token");
+    expect((await app.inject({ url: "/api/mcp", ...outside })).json()).toEqual({ enabled: true });
 
     // Setting a password works from outside, and then the usual login applies.
     const set = await app.inject({ method: "PUT", url: "/api/auth/password", payload: { password: "geheim123" }, ...outside });
     expect(set.statusCode).toBe(200);
     const cookie = String(set.headers["set-cookie"]).split(";")[0]!;
     expect((await app.inject({ url: "/api/auth/status", ...outside })).json()).toMatchObject({ passwordSet: true });
+    expect((await app.inject({ url: "/api/parts", headers: { cookie: "p2f_session=%" } })).statusCode).toBe(401);
     expect((await app.inject({ method: "PUT", url: "/api/settings", payload: { previews: true }, headers: { cookie }, ...outside })).statusCode).toBe(200);
     await app.close();
   });

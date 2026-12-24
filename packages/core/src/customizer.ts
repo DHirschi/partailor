@@ -119,7 +119,8 @@ export function parseCustomizer(source: string): Param[] {
     }
 
     const assignment = ASSIGNMENT.exec(line);
-    if (assignment && group.toLowerCase() !== "hidden") {
+    // Names every JavaScript object already has (`constructor`, `toString`) would be found in any table of values.
+    if (assignment && !(assignment[1]! in {}) && group.toLowerCase() !== "hidden") {
       const [, name, rawValue, annotation] = assignment;
       const description = pendingComment.filter(Boolean).join(" ") || undefined;
       const param = buildParam(name!, rawValue!, annotation, {

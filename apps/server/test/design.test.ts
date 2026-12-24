@@ -8,7 +8,7 @@ import { buildApp } from "../src/app.js";
 import { addUsage, DesignError, runDesignTurn, type DesignEvent } from "@partailor/core/design";
 import { renderPreview } from "@partailor/core/design";
 import { systemPrompt, userMessage } from "@partailor/core";
-import { librarySource, renderScad, renderTimeoutMs } from "../src/scad.js";
+import { librarySource, MAX_RENDERS, renderScad, renderTimeoutMs, withRenderSlot } from "../src/scad.js";
 import { fakeModel, message, renderCall, text } from "./fake-model.js";
 
 const PROFILE = toProfileScad(defaultProfile("PLA"));
@@ -45,6 +45,24 @@ describe("renderPreview", () => {
 });
 
 describe("renderScad (Node)", () => {
+  it("runs only a few renders at once, and the rest in order", async () => {
+    let now = 0;
+    let most = 0;
+    const order: number[] = [];
+    const jobs = [0, 1, 2, 3, 4, 5].map((i) =>
+      withRenderSlot(async () => {
+        most = Math.max(most, ++now);
+        order.push(i);
+        await new Promise((r) => setTimeout(r, 5));
+        now--;
+        if (i === 1) throw new Error("a failing render frees its place too");
+      }),
+    );
+    expect((await Promise.allSettled(jobs)).filter((r) => r.status === "rejected")).toHaveLength(1);
+    expect(most).toBe(MAX_RENDERS);
+    expect(order).toEqual([0, 1, 2, 3, 4, 5]);
+  });
+
   it("renders with the library and reports size and parameters", async () => {
     const r = await render(GOOD);
     expect(r.ok).toBe(true);

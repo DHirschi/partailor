@@ -28,6 +28,12 @@ after = 5;
 `;
 
 describe("parseCustomizer", () => {
+  it("leaves names that every JavaScript object has alone", () => {
+    const params = parseCustomizer("constructor = 5;\ntoString = 1;\n__proto__ = 2;\nwidth = 3;\n");
+    expect(params.map((p) => p.name)).toEqual(["width"]);
+    expect(toDefineArgs(params, {})).toEqual([]);
+  });
+
   const params = parseCustomizer(BOX);
   const byName = Object.fromEntries(params.map((p) => [p.name, p]));
 

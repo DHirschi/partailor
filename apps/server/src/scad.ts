@@ -77,7 +77,30 @@ function workerFile(): { url: URL; execArgv: string[] } {
   return { url: new URL(ts ? "./scad-worker.ts" : "./scad-worker.js", import.meta.url), execArgv: ts ? ["--import", "tsx"] : [] };
 }
 
+/** Renders at the same time; each takes several hundred MB, so more wait for their turn. */
+export const MAX_RENDERS = 2;
+let running = 0;
+const waiting: (() => void)[] = [];
+
+/** Runs a task as soon as one of the MAX_RENDERS places is free, in order of arrival. */
+export async function withRenderSlot<T>(task: () => Promise<T>): Promise<T> {
+  if (running >= MAX_RENDERS) await new Promise<void>((go) => waiting.push(go));
+  else running++;
+  try {
+    return await task();
+  } finally {
+    // The place goes straight to the next one waiting.
+    const next = waiting.shift();
+    if (next) next();
+    else running--;
+  }
+}
+
 export function renderScad(code: string, profileScad: string, defines: string[] = [], timeoutMs = renderTimeoutMs()): Promise<NodeRenderResult> {
+  return withRenderSlot(() => renderInWorker(code, profileScad, defines, timeoutMs));
+}
+
+function renderInWorker(code: string, profileScad: string, defines: string[], timeoutMs: number): Promise<NodeRenderResult> {
   const started = performance.now();
   const failed = (error: string): NodeRenderResult => ({
     ok: false,

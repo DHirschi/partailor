@@ -415,7 +415,11 @@ async function amsMaterialFromHa(): Promise<Material | undefined> {
 
 export async function registerMcpRoutes(app: FastifyInstance, store: Store, opts: Partial<McpContext> = {}) {
   // Settings, for the logged-in app (the /api/ auth hook applies).
-  app.get("/api/mcp", async () => mcpState());
+  // From outside without a password Partailor is read-only, and the token would allow changes later on.
+  app.get("/api/mcp", async (req) => {
+    const state = mcpState();
+    return outsideWithoutPassword(req) ? { enabled: state.enabled } : state;
+  });
   app.put<{ Body: { enabled?: unknown; regenerate?: unknown } }>("/api/mcp", async (req, reply) => {
     const { enabled, regenerate } = req.body ?? {};
     if (enabled !== undefined && typeof enabled !== "boolean") return reply.code(400).send({ error: "invalid_enabled" });

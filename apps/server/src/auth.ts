@@ -57,7 +57,12 @@ export function validSession(token: string | undefined, secret: string | undefin
 function cookieValue(req: FastifyRequest, name: string): string | undefined {
   for (const part of (req.headers.cookie ?? "").split(";")) {
     const [k, ...v] = part.trim().split("=");
-    if (k === name) return decodeURIComponent(v.join("="));
+    if (k !== name) continue;
+    try {
+      return decodeURIComponent(v.join("="));
+    } catch {
+      return undefined; // broken escape: no session
+    }
   }
   return undefined;
 }
