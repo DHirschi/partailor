@@ -15,6 +15,19 @@ export interface PlateItem {
   material: Material;
   /** Filament for one piece (g). */
   grams: number;
+  /** The library version it is, so its rating can be asked for; missing for test pieces and what could not be saved. */
+  source?: PlatePrint;
+}
+
+export interface PlatePrint {
+  partId: string;
+  n: number;
+  name: string;
+}
+
+/** The library versions on the plate, each one once. */
+export function platePrints(list: readonly PlateItem[]): PlatePrint[] {
+  return [...new Map(list.flatMap((i) => (i.source ? [[`${i.source.partId} ${i.source.n}`, i.source] as const] : []))).values()];
 }
 
 const DB = storageKey("plate");

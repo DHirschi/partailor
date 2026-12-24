@@ -19,6 +19,7 @@ export const CHANGES: Change[] = [
     en: [
       "Ratings always reach the right profile: when your clearances changed, a download is saved as a new version. An older version tells you so, and can be shown with its clearances from back then.",
       "Rate printed threads on their own, such as the lid of the screw jar. The thread clearances learn from it.",
+      "Parts put on the plate are saved in your library, and after downloading the plate Partailor asks how each one fitted, so series prints count too.",
       "Printers with similar names each keep their own calibration, and renaming a printer takes its calibration along.",
       "Less gets lost: switching templates can be undone, long renders can be stopped, and the profile can take back its last change or start over (Details).",
       "Partailor Server: Log out now ends the login on the server too, and there is Log out everywhere. Logins end after 90 days without use. If you use a password, please log in once more after this update.",
@@ -26,6 +27,7 @@ export const CHANGES: Change[] = [
     de: [
       "Bewertungen landen immer beim richtigen Profil: Haben sich deine Spielmaße geändert, wird ein Download als neue Version gespeichert. Eine ältere Version weist darauf hin und lässt sich mit den Spielmaßen von damals zeigen.",
       "Gedruckte Gewinde kannst du eigens bewerten, etwa den Deckel der Schraubdose. Die Gewinde-Spielmaße lernen daraus.",
+      "Teile auf der Platte werden in deiner Bibliothek gespeichert, und nach dem Herunterladen der Platte fragt Partailor bei jedem, wie es gepasst hat. So zählen auch Serien.",
       "Drucker mit ähnlichen Namen behalten jeweils ihre eigene Kalibrierung, und beim Umbenennen eines Druckers kommt sie mit.",
       "Es geht weniger verloren: Ein Vorlagenwechsel lässt sich rückgängig machen, lange Berechnungen lassen sich stoppen, und das Profil kann die letzte Änderung zurücknehmen oder neu beginnen (Details).",
       "Partailor Server: Abmelden beendet die Anmeldung jetzt auch auf dem Server, dazu gibt es Überall abmelden. Anmeldungen enden nach 90 Tagen ohne Nutzung. Mit Passwort meldest du dich nach diesem Update bitte einmal neu an.",

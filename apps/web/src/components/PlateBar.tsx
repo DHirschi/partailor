@@ -4,12 +4,12 @@ import { useCosts } from "../costs";
 import { useMemo } from "react";
 import { formatDuration, oversize, SPEED_FACTOR, type PrinterSpec } from "@partailor/core";
 import { buildPlate3mf, pieceSize, plateCost, plateCount, plateGrams, plateLayout, plateSeconds } from "../plate/export";
-import { clearPlate, removeFromPlate, setPlateCount, setPlateView, usePlate, usePlateView } from "../plate/store";
+import { clearPlate, platePrints, type PlatePrint, removeFromPlate, setPlateCount, setPlateView, usePlate, usePlateView } from "../plate/store";
 import { toast } from "../toast";
 import { Icon } from "./Icon";
 
 /** The collected print plate: pieces with their count, total filament and cost, one 3MF for all, for the chosen printer. */
-export function PlateBar({ printer }: { printer: PrinterSpec }) {
+export function PlateBar({ printer, onDownloaded }: { printer: PrinterSpec; onDownloaded: (prints: PlatePrint[]) => void }) {
   const { t, i18n } = useTranslation();
   const items = usePlate();
   const costs = useCosts();
@@ -37,6 +37,7 @@ export function PlateBar({ printer }: { printer: PrinterSpec }) {
     const name = `${t("plate.file")}_${count}_${date}`;
     const { blob, plates } = buildPlate3mf(items, name, printer.volume);
     downloadBlob(blob, `${name}.3mf`);
+    onDownloaded(platePrints(items));
     toast(plates > 1 ? t("plate.downloadPlates", { count: plates }) : t("toast.download", { kind: "3MF" }));
   };
 

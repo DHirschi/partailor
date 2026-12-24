@@ -52,7 +52,7 @@ import { ShareDialog } from "./components/ShareDialog";
 import { readShareHash, sharedPart, shareUrl, type SharedPart } from "./share/link";
 import { TEMPLATES } from "./templates";
 import { PlateBar } from "./components/PlateBar";
-import { addToPlate, plateItems, setPlateView, usePlate, usePlateView } from "./plate/store";
+import { addToPlate, plateItems, setPlateView, usePlate, usePlateView, type PlatePrint } from "./plate/store";
 import { plateCount, plateLayout, platePositions } from "./plate/export";
 import { oversize, SPEED_FACTOR } from "@partailor/core";
 import { usePrinterSpec } from "./printers";
@@ -259,8 +259,8 @@ export function App() {
     return () => clearTimeout(timer);
   }, [thanks]);
   /** Feedback was saved for a part: its reminder is answered, and the profile suggestion may change. */
-  const onRated = (partId: string) => {
-    reminders.forget(partId);
+  const onRated = (partId: string, n: number) => {
+    reminders.forget(partId, n);
     setLibraryRevision((r) => r + 1);
     setThanks(true);
     toast(t("toast.rated"));
@@ -606,27 +606,26 @@ export function App() {
 
   const download = (kind: "stl" | "3mf") => withModel((stl, positions) => exportModel(kind, stl, positions));
 
+  /**
+   * The library version of the part as it is, saved first when it changed since: what gets printed must be there to be
+   * rated. Undefined when it could not be saved; `now` tells that this call saved it.
+   */
+  async function printedVersion(note: string): Promise<(PlatePrint & { now: boolean }) | undefined> {
+    if (saving || (openPart && !dirty && !otherClearances)) return openPart ? { partId: openPart.id, n: openPart.n, name: openPart.name, now: false } : undefined;
+    const saved = await savePart(openPart ? { note } : { name: autoName(), note });
+    return saved && { partId: saved.id, n: saved.n, name: saved.name, now: true };
+  }
+
   async function exportModel(kind: "stl" | "3mf", stl: Parameters<typeof buildExport>[0]["stl"], positions: Float32Array) {
-    // Every exported part lands in the library, so feedback can be given after printing.
     // Save before the download starts: on iOS the download sheet cancels requests still running ("Load failed").
-    const saveOnExport = !calibration && (!openPart || dirty || otherClearances) && !saving;
-    let target: { name: string; n?: number } | undefined = calibration ? undefined : openPart ? { name: openPart.name, n: openPart.n } : { name: autoName(), n: 1 };
-    if (saveOnExport && target) {
-      const note = t("part.exportNote", { kind: kind.toUpperCase() });
-      const savedFingerprint = fingerprint;
-      const saved = await savePart(openPart ? { note } : { name: target.name, note });
-      if (saved) {
-        // The file carries the number the library gave: with an older version open it is not simply the next one.
-        target = { name: saved.name, n: saved.n };
-        setExportSaved({ name: saved.name, n: saved.n, fingerprint: savedFingerprint });
-        reminders.remember(saved.id, saved.n, saved.name);
-      } else {
-        // Not in the library: a version number would name another design.
-        target = { name: target.name };
-      }
-    } else if (!calibration && openPart) {
-      reminders.remember(openPart.id, openPart.n, openPart.name);
+    const name = openPart?.name ?? autoName();
+    const printed = calibration ? undefined : await printedVersion(t("part.exportNote", { kind: kind.toUpperCase() }));
+    if (printed) {
+      if (printed.now) setExportSaved({ name: printed.name, n: printed.n, fingerprint });
+      reminders.remember([printed]);
     }
+    // The file carries the number the library gave; not in the library, a number would name another design.
+    const target = calibration ? undefined : printed ? { name: printed.name, n: printed.n } : { name };
     const file = buildExport({
       kind,
       stl,
@@ -697,8 +696,15 @@ export function App() {
     toast(t("probe.started"));
   }
 
-  async function putOnPlate(name: string, positions: Float32Array) {
-    await addToPlate({ name, positions, settings: print.settings, material: profile.material, grams: estimateFilament(positions, print.settings, profile.material).grams });
+  /** Puts the part on the plate; like a download, that saves it. */
+  async function partOnPlate(positions: Float32Array) {
+    const name = openPart?.name ?? autoName();
+    const source = await printedVersion(t("part.plateNote"));
+    await putOnPlate(source ? `${source.name} v${source.n}` : name, positions, source && { partId: source.partId, n: source.n, name: source.name });
+  }
+
+  async function putOnPlate(name: string, positions: Float32Array, source?: PlatePrint) {
+    await addToPlate({ name, positions, ...(source ? { source } : {}), settings: print.settings, material: profile.material, grams: estimateFilament(positions, print.settings, profile.material).grams });
     toast(t("plate.added", { count: plateCount(plateItems()) }), () => {
       if (isPhone()) setPane(null);
       setPlateView({ open: true });
@@ -717,7 +723,7 @@ export function App() {
       <button disabled={!canExport || saving} onClick={() => void download("3mf")} className="primary"><span className="label-long">{t("export.threemf")}</span><span className="label-short">3MF</span></button>
       <button disabled={!canExport || saving} onClick={() => void download("stl")}><span className="label-long">{t("export.stl")}</span><span className="label-short">STL</span></button>
       {!calibration && (
-        <button disabled={!canExport || !rendered?.positions} onClick={() => void withModel((_stl, positions) => putOnPlate(openPart?.name ?? autoName(), positions))} data-testid="plate-add">
+        <button disabled={!canExport || saving || !rendered?.positions} onClick={() => void withModel((_stl, positions) => partOnPlate(positions))} data-testid="plate-add">
           {t("plate.add")}
         </button>
       )}
@@ -732,7 +738,7 @@ export function App() {
   const exportExtras = (
     <div className="export-extras">
       {!calibration && <ProbeList fits={fits} profile={profile} counts={ratedCounts} onDownload={downloadProbe} onPlate={probeOnPlate} disabled={!canExport} />}
-      <PlateBar printer={printerSpec} />
+      <PlateBar printer={printerSpec} onDownloaded={reminders.remember} />
       {exportSaved && exportSaved.fingerprint === fingerprint && !calibration && (
         <p className="muted export-saved" data-testid="export-saved">{t("export.saved", { name: exportSaved.name, n: exportSaved.n })}</p>
       )}
@@ -795,9 +801,9 @@ export function App() {
           <PrintReminderCard
             key={`${reminders.due.partId}-${reminders.due.n}`}
             reminder={reminders.due}
-            onRated={() => onRated(reminders.due!.partId)}
-            onSnooze={() => reminders.snooze(reminders.due!.partId)}
-            onForget={() => reminders.forget(reminders.due!.partId)}
+            onRated={() => onRated(reminders.due!.partId, reminders.due!.n)}
+            onSnooze={() => reminders.snooze(reminders.due!.partId, reminders.due!.n)}
+            onForget={() => reminders.forget(reminders.due!.partId, reminders.due!.n)}
           />
         )}
         {thanks && <p className="chat-note rated-thanks" data-testid="rated-thanks">{t("remind.thanks")}</p>}
@@ -865,7 +871,7 @@ export function App() {
                   partId={openPart.id}
                   n={openPart.n}
                   label={t("part.rate", { n: openPart.n })}
-                  onSaved={() => onRated(openPart.id)}
+                  onSaved={() => onRated(openPart.id, openPart.n)}
                   onError={(e) => setSaveError(errorText(e))}
                 />
               </div>

@@ -22,19 +22,28 @@ export const REMIND_AFTER = 2 * HOUR;
 export const SNOOZE = 24 * HOUR;
 /** After this the print is either rated, forgotten or never happened. */
 export const EXPIRE = 30 * 24 * HOUR;
-const MAX = 10;
+/** Room for a full plate. */
+const MAX = 50;
 
-/** Adds an export; a newer export of the same part replaces the older one (that version is what gets printed). */
-export function addReminder(list: PrintReminder[], r: PrintReminder): PrintReminder[] {
-  return [...list.filter((x) => x.partId !== r.partId), r].slice(-MAX);
+/**
+ * Adds what was exported together: one part, or everything on a plate. A newer export of the same part replaces the
+ * older ones (that version is what gets printed), but a plate can hold several versions of one part.
+ */
+export function addReminders(list: PrintReminder[], added: PrintReminder[]): PrintReminder[] {
+  return [...list.filter((x) => !added.some((r) => r.partId === x.partId)), ...added].slice(-MAX);
 }
 
-export function removeReminder(list: PrintReminder[], partId: string): PrintReminder[] {
-  return list.filter((x) => x.partId !== partId);
+export const addReminder = (list: PrintReminder[], r: PrintReminder): PrintReminder[] => addReminders(list, [r]);
+
+/** Without `n`: every version of the part. */
+const about = (x: PrintReminder, partId: string, n?: number) => x.partId === partId && (n === undefined || x.n === n);
+
+export function removeReminder(list: PrintReminder[], partId: string, n?: number): PrintReminder[] {
+  return list.filter((x) => !about(x, partId, n));
 }
 
-export function snoozeReminder(list: PrintReminder[], partId: string, now: number): PrintReminder[] {
-  return list.map((x) => (x.partId === partId ? { ...x, snoozedUntil: now + SNOOZE } : x));
+export function snoozeReminder(list: PrintReminder[], partId: string, now: number, n?: number): PrintReminder[] {
+  return list.map((x) => (about(x, partId, n) ? { ...x, snoozedUntil: now + SNOOZE } : x));
 }
 
 export function pruneReminders(list: PrintReminder[], now: number): PrintReminder[] {
@@ -71,8 +80,11 @@ export function usePrintReminders() {
     };
   }, []);
 
-  const remember = useCallback((partId: string, n: number, name: string) => setList((l) => addReminder(l, { partId, n, name, at: Date.now() })), []);
-  const forget = useCallback((partId: string) => setList((l) => removeReminder(l, partId)), []);
-  const snooze = useCallback((partId: string) => setList((l) => snoozeReminder(l, partId, Date.now())), []);
+  const remember = useCallback((prints: Pick<PrintReminder, "partId" | "n" | "name">[]) => {
+    const at = Date.now();
+    setList((l) => addReminders(l, prints.map(({ partId, n, name }) => ({ partId, n, name, at }))));
+  }, []);
+  const forget = useCallback((partId: string, n?: number) => setList((l) => removeReminder(l, partId, n)), []);
+  const snooze = useCallback((partId: string, n?: number) => setList((l) => snoozeReminder(l, partId, Date.now(), n)), []);
   return { due: dueReminder(list, now), remember, forget, snooze };
 }

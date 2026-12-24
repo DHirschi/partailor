@@ -241,6 +241,7 @@ const en = {
     useCurrent: "Use the current ones",
     autoName: "Part from {{date}}",
     exportNote: "Exported as {{kind}}",
+    plateNote: "Put on the plate",
   },
   library: {
     codeChanged: "Code changed",
@@ -1205,6 +1206,7 @@ const de: typeof en = {
     useCurrent: "Die aktuellen nehmen",
     autoName: "Teil vom {{date}}",
     exportNote: "Als {{kind}} exportiert",
+    plateNote: "Auf die Platte gelegt",
   },
   library: {
     codeChanged: "Code geändert",

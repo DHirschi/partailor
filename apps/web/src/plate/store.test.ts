@@ -3,7 +3,7 @@ import { DEFAULT_PRINT } from "@partailor/core";
 import { strFromU8, unzipSync } from "fflate";
 import { beforeEach, describe, expect, it } from "vitest";
 import { buildPlate3mf, plateCount, plateGrams, plateLayout, platePositions } from "./export";
-import { addToPlate, clearPlate, loadPlate, plateItems, removeFromPlate, resetPlateForTests, setPlateCount } from "./store";
+import { addToPlate, clearPlate, loadPlate, plateItems, platePrints, removeFromPlate, resetPlateForTests, setPlateCount } from "./store";
 
 const cube = (s: number) => {
   // two triangles are enough for a footprint
@@ -30,6 +30,18 @@ describe("print plate", () => {
     expect(plateItems().map((i) => [i.name, i.count])).toEqual([["Clip", 3], ["Cap", 2]]);
     removeFromPlate(first!.id);
     expect(plateItems()).toHaveLength(1);
+  });
+
+  it("knows after a reload which library versions it holds, each one once", async () => {
+    const source = { partId: "a", n: 2, name: "Clip" };
+    await addToPlate({ ...item("Clip v2", 20), source });
+    await addToPlate({ ...item("Clip v2", 20), source }, 4);
+    await addToPlate({ ...item("Clip v3", 25), source: { ...source, n: 3 } });
+    await addToPlate(item("Test piece", 10));
+    await new Promise((r) => setTimeout(r, 20));
+    resetPlateForTests();
+    await loadPlate();
+    expect(platePrints(plateItems())).toEqual([source, { ...source, n: 3 }]);
   });
 
   it("writes one object per piece and splits onto more plates", async () => {
