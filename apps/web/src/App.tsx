@@ -38,7 +38,7 @@ import {
   TRACE_DEFINES,
   type FitUse,
 } from "@partailor/core";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast, Toasts } from "./toast";
 import { record, redo, startHistory, undo } from "./history";
 import { useTranslation } from "react-i18next";
@@ -212,6 +212,14 @@ export function App() {
   const [thanks, setThanks] = useState(false);
   /** The 3D view over the whole screen, with its tools and the size, but without the panels. */
   const [fullscreen, setFullscreen] = useState(false);
+  // The sticky export bar's height: fields reached with Tab stop above it (scroll-padding in styles.css).
+  const exportObserver = useRef<ResizeObserver>(undefined);
+  const exportRef = useCallback((el: HTMLDivElement | null) => {
+    exportObserver.current?.disconnect();
+    if (!el || typeof ResizeObserver === "undefined") return;
+    exportObserver.current = new ResizeObserver(() => document.documentElement.style.setProperty("--export-h", `${Math.round(el.offsetHeight)}px`));
+    exportObserver.current.observe(el);
+  }, []);
   // The phone's bottom bar: its real height (safe area included) lets the export row sit right on top of it.
   const navRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -761,7 +769,11 @@ export function App() {
             onSetup={setCalibration}
             profile={profile}
             onSave={saveProfile}
-            onClose={() => setCalibration(undefined)}
+            onClose={() => {
+              setCalibration(undefined);
+              // Back to the button that led here.
+              requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-testid="calibrate"]')?.focus({ preventScroll: true }));
+            }}
             exportSlot={exportButtons}
           />
         ) : (
@@ -807,7 +819,7 @@ export function App() {
               tr={paramTr}
             />
             <PrintPanel settings={print.settings} fromCode={print.found} onChange={(next) => setCode((c) => setPrintSettings(c, next))} estimate={filament} {...(printTime !== undefined ? { time: printTime } : {})} material={profile.material} printer={printerSpec.name} {...(printerSpec.watts !== undefined && { watts: printerSpec.watts })} onCosts={() => setSettingsOpen("costs")} />
-            <div className="export">{exportButtons}</div>
+            <div className="export" ref={exportRef}>{exportButtons}</div>
             <button className="link phone-only open-code" onClick={() => setPane("code")} data-testid="open-code">{t("code.open")}</button>
           </>
         )}

@@ -1,4 +1,5 @@
 import { errorText } from "../errorText";
+import { focusHeading } from "../focus";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -102,7 +103,7 @@ export function LibraryPanel({ openPartId, revision, canOpen, onOpen, onShare, o
   return (
     <div className="library" data-testid="library">
       <div className="panel-head">
-        <h2>{t("library.title")}</h2>
+        <h2 tabIndex={-1} ref={focusHeading}>{t("library.title")}</h2>
       </div>
       <div className="library-tools">
         <input type="search" placeholder={t("library.search")} value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -336,7 +337,7 @@ function PartDetail({ id, revision, canOpen, onBack, onOpen, onShare, onDeleted,
       </div>
 
       {renaming === undefined ? (
-        <h2 className="part-title">
+        <h2 className="part-title" tabIndex={-1} ref={focusHeading}>
           {part.name}
           <button className="link" aria-label={t("library.rename")} onClick={() => setRenaming(part.name)}><Icon name="pencil" /></button>
         </h2>

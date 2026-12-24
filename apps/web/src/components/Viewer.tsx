@@ -544,10 +544,20 @@ function FitOnResize({ bbox, viewKey }: { bbox: BoundingBox | undefined; viewKey
   }, [viewKey]);
   useEffect(() => {
     const target = controls as unknown as { addEventListener?: (e: string, f: () => void) => void; removeEventListener?: (e: string, f: () => void) => void } | null;
-    const onStart = () => (moved.current = true);
+    // A mere tap also starts and ends a movement: only a changed camera counts.
+    let from = "";
+    const pose = () => [...camera.position.toArray(), ...camera.quaternion.toArray()].map((n) => n.toFixed(3)).join();
+    const onStart = () => (from = pose());
+    const onEnd = () => {
+      if (pose() !== from) moved.current = true;
+    };
     target?.addEventListener?.("start", onStart);
-    return () => target?.removeEventListener?.("start", onStart);
-  }, [controls]);
+    target?.addEventListener?.("end", onEnd);
+    return () => {
+      target?.removeEventListener?.("start", onStart);
+      target?.removeEventListener?.("end", onEnd);
+    };
+  }, [controls, camera]);
   useEffect(() => {
     if (!last.current || Math.abs(Math.log(aspect / fittedAspect.current)) < 0.2) return;
     fittedAspect.current = aspect;
@@ -556,7 +566,6 @@ function FitOnResize({ bbox, viewKey }: { bbox: BoundingBox | undefined; viewKey
   return null;
 }
 
-/** The build plate under the plate preview: a light square with its outline, slightly below z = 0. */
 /** The plate preview's plate: a tinted area from (0, 0), inside the camera bounds so the view frames it. */
 function BuildPlate({ size: [w, d], color }: { size: [number, number]; color: string }) {
   return (

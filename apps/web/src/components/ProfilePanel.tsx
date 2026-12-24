@@ -68,7 +68,7 @@ export function ProfilePanel({ profile, material, onMaterial, onPrinter, savedPr
         <button className="link" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
           <Icon name="chevronDown" size={14} className={open ? "fold-arrow" : "fold-arrow folded"} /> {t("profile.details")}
         </button>
-        {onCalibrate && <button onClick={onCalibrate}>{t("profile.calibrate")}</button>}
+        {onCalibrate && <button onClick={onCalibrate} data-testid="calibrate">{t("profile.calibrate")}</button>}
       </div>
       {open && (
         <table className="profile-table" data-testid="profile-table">

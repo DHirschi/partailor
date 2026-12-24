@@ -1,3 +1,4 @@
+import { focusHeading } from "../focus";
 import { storageKey } from "../mode";
 import { readJson, writeJson } from "../storage";
 import {
@@ -104,11 +105,6 @@ function KindTabs({ setup, onSetup }: Pick<Props, "setup" | "onSetup">) {
     </div>
   );
 }
-
-/** The button that opened this view is gone: the keyboard and screen readers go on at its heading. */
-const focusHeading = (el: HTMLElement | null) => {
-  if (document.activeElement === document.body) el?.focus({ preventScroll: true });
-};
 
 export function CalibrationPanel(props: Props) {
   const { setup } = props;
