@@ -9,6 +9,7 @@
 import {
   DEFAULT_PRINTER,
   MATERIALS,
+  PRINTERS,
   TRACE_DEFINES,
   isFitEcho,
   parseCustomizer,
@@ -23,6 +24,7 @@ import {
   checkName,
   type FitProfile,
   type Material,
+  type Param,
   type ScadValue,
 } from "@partailor/core";
 import { PREVIEW_DESCRIPTION, renderPreview, toBase64 } from "@partailor/core/design";
@@ -33,6 +35,7 @@ import path from "node:path";
 import { readFilament } from "./ams.js";
 import { outsideWithoutPassword } from "./auth.js";
 import type { Store } from "./library/store.js";
+import { viaHttps } from "./security.js";
 import { librarySource, renderScad, scadLibDir, type NodeRenderResult } from "./scad.js";
 import { readSettings, writeSettings } from "./settings.js";
 import { versionInfo } from "./system/update.js";
@@ -95,10 +98,13 @@ export function loadTemplates(dir = path.join(scadLibDir(), "templates")): Templ
   }
   return files.map((f) => {
     const code = fs.readFileSync(path.join(dir, f), "utf8");
-    const header = code.split(/\r?\n/).filter((l) => l.startsWith("//")).map((l) => l.replace(/^\/\/\s?/, ""));
-    const first = header[0] ?? "";
-    const title = first.replace(/^Partailor template:\s*/i, "").replace(/\.$/, "") || f.replace(/\.scad$/, "");
-    const description = header.slice(1).filter((l) => !l.startsWith("@") && !l.startsWith("[")).slice(0, 3).join(" ");
+    // The comment at the top: its first sentence is the title, the rest the description.
+    const lines = code.split(/\r?\n/);
+    const end = lines.findIndex((l) => !l.startsWith("//"));
+    const header = lines.slice(0, end < 0 ? undefined : end).map((l) => l.replace(/^\/\/\s?/, "")).filter((l) => !l.startsWith("@")).join(" ").replace(/^Partailor template:\s*/i, "").trim();
+    const [first = ""] = header.split(/\.(?=\s+[A-Z]|$)/);
+    const title = first || f.replace(/\.scad$/, "");
+    const description = header.slice(first.length + 1).trim();
     return { id: f.replace(/\.scad$/, ""), title, description, code };
   });
 }
@@ -113,6 +119,26 @@ export function defaultPrinter(profiles: FitProfile[]): string {
   return [...profiles].sort((a, b) => latest(b).localeCompare(latest(a)))[0]?.printer ?? DEFAULT_PRINTER;
 }
 
+const words = (name: string) => name.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+
+/**
+ * The printer an assistant means: assistants shorten names ("P2S"), and a name that is not understood must not
+ * quietly end in uncalibrated clearances. Exact names first, else the only known printer with all the words.
+ */
+export function resolvePrinter(store: Store, asked: string): string {
+  const known = new Map([...store.listProfiles().map((p) => p.printer), ...store.listPrinters().map((p) => p.name), ...PRINTERS].reverse().map((name) => [profileId(name, "PLA"), name]));
+  const exact = known.get(profileId(asked.replace(/\s+/g, " ").trim(), "PLA"));
+  if (exact) return exact;
+  const wanted = words(asked);
+  const matches = wanted.length ? [...known.values()].filter((name) => wanted.every((w) => words(name).includes(w))) : [];
+  if (matches.length === 1) return matches[0]!;
+  throw new ToolError(
+    matches.length
+      ? `printer "${asked}" could be ${matches.join(", ")}; use the full name`
+      : `unknown printer "${asked}"; known: ${[...known.values()].sort().join(", ")}. Leave it out for the user's own printer; other printers are added in Partailor under Fits.`,
+  );
+}
+
 export interface ProfileChoice {
   profile: FitProfile;
   source: string;
@@ -121,7 +147,7 @@ export interface ProfileChoice {
 /** The profile a tool call uses: the saved one for printer and material, or the starting values. */
 export async function chooseProfile(store: Store, args: { printer?: unknown; material?: unknown }, amsMaterial: () => Promise<Material | undefined>): Promise<ProfileChoice> {
   const saved = store.listProfiles();
-  const printer = typeof args.printer === "string" && args.printer.trim() ? args.printer.trim() : defaultPrinter(saved);
+  const printer = typeof args.printer === "string" && args.printer.trim() ? resolvePrinter(store, args.printer) : defaultPrinter(saved);
   if (args.material !== undefined && !isMaterial(args.material)) throw new ToolError(`material must be one of ${MATERIALS.join(", ")}`);
   const material = (args.material as Material | undefined) ?? (await amsMaterial()) ?? "PLA";
   const own = saved.find((p) => p.id === profileId(printer, material));
@@ -155,26 +181,33 @@ const PROFILE_ARGS = {
   material: { type: "string", enum: [...MATERIALS], description: "Default: the filament loaded in the AMS (Home Assistant add-on), else PLA." },
 };
 
+/** Clients can run tools that change nothing without asking each time. */
+const READ_ONLY = { annotations: { readOnlyHint: true } };
+
 export const TOOLS = [
   {
     name: "get_fit_profile",
+    ...READ_ONLY,
     description:
       "The user's calibrated fit profile for a printer and material: clearances (mm, on the diameter) for loose, slide and press fits, between printed parts and around real objects, plus printed threads and screw holes. Use it to understand which clearances the parts will get; never hard-code clearances yourself.",
     inputSchema: { type: "object", properties: { ...PROFILE_ARGS } },
   },
   {
     name: "design_guide",
+    ...READ_ONLY,
     description:
       "How to write OpenSCAD parts for Partailor: the fit library (fit_hole, fit_peg, fit_pocket, screw_hole, nut_trap, snap_hook, …), Customizer parameters and conventions, with the library source. Read it before writing code for render_code.",
     inputSchema: { type: "object", properties: {} },
   },
   {
     name: "list_templates",
+    ...READ_ONLY,
     description: "Ready-made parametric parts (pipe clamp, boxes, hooks, …) with their parameters. Prefer a template when it matches; render it with render_template.",
     inputSchema: { type: "object", properties: {} },
   },
   {
     name: "render_template",
+    ...READ_ONLY,
     description: "Renders a template with parameter values and the user's fit profile. Returns size, errors, the fits used with their clearances, the code, and an eight-view preview image.",
     inputSchema: {
       type: "object",
@@ -188,6 +221,7 @@ export const TOOLS = [
   },
   {
     name: "render_code",
+    ...READ_ONLY,
     description:
       "Renders OpenSCAD code (starting with include <partailor.scad>) with the user's fit profile. Returns size, errors and warnings, the fits used with their clearances, the parameters, and an eight-view preview image.",
     inputSchema: {
@@ -202,6 +236,7 @@ export const TOOLS = [
   },
   {
     name: "save_part",
+    annotations: { readOnlyHint: false, destructiveHint: false },
     description:
       "Saves code as a part in the user's Partailor library (a new part, or a new version of part_id), with the fit profile it was made with, so the user can open, adjust, print and rate it in Partailor. Never overwrites or deletes anything.",
     inputSchema: {
@@ -228,18 +263,67 @@ export interface McpContext {
   appUrl?: string;
 }
 
-function cleanValues(params: ReturnType<typeof parseCustomizer>, input: unknown): Record<string, ScadValue> {
-  if (input === undefined || input === null) return {};
+/** What a value may be, for the assistant: choices of a dropdown, usual range of a number. */
+function paramInfo(p: Param) {
+  return {
+    ...(p.type === "enum" ? { options: p.options.map((o) => (String(o.value) === o.label ? o.value : { value: o.value, label: o.label })) } : {}),
+    ...("min" in p && p.min !== undefined ? { min: p.min } : {}),
+    ...("max" in p && p.max !== undefined ? { max: p.max } : {}),
+    ...("step" in p && p.step !== undefined ? { step: p.step } : {}),
+    ...("maxLength" in p && p.maxLength !== undefined ? { max_length: p.maxLength } : {}),
+  };
+}
+
+const asNumber = (v: unknown): number | undefined => {
+  const n = typeof v === "string" && v.trim() ? Number(v) : v;
+  return typeof n === "number" && Number.isFinite(n) ? n : undefined;
+};
+
+/** A value as the parameter's type needs it, else a ToolError that says what fits. */
+function typedValue(p: Param, v: unknown): ScadValue {
+  switch (p.type) {
+    case "number": {
+      const n = asNumber(v);
+      if (n === undefined) throw new ToolError(`${p.name} must be a number`);
+      return n;
+    }
+    case "boolean":
+      if (typeof v === "boolean") return v;
+      if (v === "true" || v === "false") return v === "true";
+      throw new ToolError(`${p.name} must be true or false`);
+    case "string":
+      if (typeof v !== "string" && typeof v !== "number") throw new ToolError(`${p.name} must be a text`);
+      return String(v);
+    case "vector": {
+      const list = Array.isArray(v) ? v.map(asNumber) : [];
+      if (list.length !== p.default.length || list.includes(undefined)) throw new ToolError(`${p.name} must be a list of ${p.default.length} numbers`);
+      return list as number[];
+    }
+    case "enum": {
+      const option = p.options.find((o) => o.value === v) ?? p.options.find((o) => String(o.value) === String(v));
+      if (!option) throw new ToolError(`${p.name} must be one of ${p.options.map((o) => JSON.stringify(o.value)).join(", ")}`);
+      return option.value;
+    }
+  }
+}
+
+/** The values in the types the parameters need, and notes on numbers outside their usual range. */
+export function cleanValues(params: Param[], input: unknown): { values: Record<string, ScadValue>; notes: string[] } {
+  const values: Record<string, ScadValue> = {};
+  const notes: string[] = [];
+  if (input === undefined || input === null) return { values, notes };
   if (typeof input !== "object" || Array.isArray(input)) throw new ToolError("values must be an object of parameter values");
-  const out: Record<string, ScadValue> = {};
   for (const [k, v] of Object.entries(input as Record<string, unknown>)) {
     const p = params.find((x) => x.name === k);
     if (!p) throw new ToolError(`unknown parameter ${k}; known: ${params.map((x) => x.name).join(", ")}`);
-    const ok = typeof v === "number" || typeof v === "string" || typeof v === "boolean" || (Array.isArray(v) && v.every((x) => typeof x === "number"));
-    if (!ok) throw new ToolError(`value of ${k} must be a number, string, boolean or list of numbers`);
-    out[k] = v as ScadValue;
+    const value = typedValue(p, v);
+    values[k] = value;
+    if (p.type !== "number" && p.type !== "vector") continue;
+    const { min = -Infinity, max = Infinity } = p;
+    // The range is what the slider offers: other values may work, but often do not make a sound part.
+    if ([value].flat().some((n) => (n as number) < min || (n as number) > max)) notes.push(`${k} = ${JSON.stringify(value)} is outside its usual range${p.min !== undefined ? ` from ${p.min}` : ""}${p.max !== undefined ? ` to ${p.max}` : ""}; check the result`);
   }
-  return out;
+  return { values, notes };
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -248,7 +332,7 @@ async function renderReport(ctx: McpContext, code: string, valuesIn: unknown, ch
   if (typeof code !== "string" || !code.trim()) throw new ToolError("code is empty");
   if (code.length > 4 * 1024 * 1024) throw new ToolError("code is too large");
   const params = parseCustomizer(code);
-  const values = cleanValues(params, valuesIn);
+  const { values, notes } = cleanValues(params, valuesIn);
   const result = await (ctx.render ?? renderScad)(code, toProfileScad(choice.profile), [...toDefineArgs(params, values), ...TRACE_DEFINES]);
   const fits = parseFitEchoes(result.echoes).map((u) => ({
     ...u,
@@ -260,11 +344,11 @@ async function renderReport(ctx: McpContext, code: string, valuesIn: unknown, ch
     profile: profileName(choice.profile),
     profile_source: choice.source,
     errors: result.errors.slice(0, 10),
-    warnings: result.warnings.slice(0, 10),
+    warnings: [...notes, ...result.warnings.slice(0, 10)],
     echo: result.echoes.filter((e) => !isFitEcho(e)).slice(0, 20),
     ...(result.bbox ? { bounding_box_mm: { size: result.bbox.size.map(round2), min: result.bbox.min.map(round2), max: result.bbox.max.map(round2) } } : {}),
     fits,
-    parameters: params.map((p) => ({ name: p.name, type: p.type, default: p.default, value: values[p.name] ?? p.default, ...(p.description ? { description: p.description } : {}) })),
+    parameters: params.map((p) => ({ name: p.name, type: p.type, default: p.default, value: values[p.name] ?? p.default, ...paramInfo(p), ...(p.description ? { description: p.description } : {}) })),
     triangles: result.triangles,
   };
   const text = JSON.stringify(report, null, 1);
@@ -288,7 +372,8 @@ export async function callTool(ctx: McpContext, name: string, args: Record<strin
     case "design_guide": {
       const guide = systemPrompt(librarySource())
         .replace(/inside Partailor\./, "inside Partailor, through MCP.")
-        .concat("\n\n## Through MCP\nRender with the render_code tool (not a tool named render) and look at the preview it returns. Save the result with save_part so the user finds it in Partailor's library.\n");
+        .replace(/render_part/g, "render_code")
+        .concat("\n\n## Through MCP\nRender with the render_code tool and look at the preview it returns. Save the result with save_part so the user finds it in Partailor's library.\n");
       return { content: [{ type: "text", text: guide }] };
     }
     case "list_templates": {
@@ -298,18 +383,18 @@ export async function callTool(ctx: McpContext, name: string, args: Record<strin
           id: t.id,
           title: t.title,
           description: t.description,
-          parameters: parseCustomizer(t.code).map((p) => ({ name: p.name, label: en[p.name] ?? p.name, type: p.type, default: p.default, ...(p.description ? { description: p.description } : {}) })),
+          parameters: parseCustomizer(t.code).map((p) => ({ name: p.name, label: en[p.name] ?? p.name, type: p.type, default: p.default, ...paramInfo(p), ...(p.description ? { description: p.description } : {}) })),
         };
       });
-      return { content: [{ type: "text", text: JSON.stringify(list, null, 1) }] };
+      return { content: [{ type: "text", text: JSON.stringify(list) }] };
     }
     case "render_template": {
       const t = templates().find((x) => x.id === args.template);
       if (!t) throw new ToolError(`unknown template ${String(args.template)}; see list_templates`);
       const choice = await chooseProfile(ctx.store, args, ams);
-      const { content } = await renderReport(ctx, t.code, args.values, choice);
+      const { content, result } = await renderReport(ctx, t.code, args.values, choice);
       content.push({ type: "text", text: `Template code (save it with save_part, with the same values):\n${t.code}` });
-      return { content };
+      return { content, ...(result.ok ? {} : { isError: true }) };
     }
     case "render_code": {
       const choice = await chooseProfile(ctx.store, args, ams);
@@ -320,17 +405,26 @@ export async function callTool(ctx: McpContext, name: string, args: Record<strin
       const choice = await chooseProfile(ctx.store, args, ams);
       const code = args.code;
       if (typeof code !== "string" || !code.trim()) throw new ToolError("code is empty");
-      const values = cleanValues(parseCustomizer(code), args.values);
+      const params = parseCustomizer(code);
+      const { values, notes } = cleanValues(params, args.values);
+      const partId = typeof args.part_id === "string" && args.part_id ? args.part_id : undefined;
+      if (!partId && typeof args.name !== "string") throw new ToolError("name is required for a new part");
+      const name = partId ? "" : checkName(args.name);
       const note = typeof args.note === "string" && args.note.trim() ? args.note.trim().slice(0, 200) : "Saved by an AI assistant (MCP)";
       const version = { code, values, profile: choice.profile, note };
-      if (typeof args.part_id === "string" && args.part_id) {
-        const n = ctx.store.addVersion(args.part_id, version);
-        if (n === undefined) throw new ToolError(`unknown part ${args.part_id}`);
-        return { content: [{ type: "text", text: JSON.stringify({ part_id: args.part_id, version: n, profile: profileName(choice.profile), open_in: ctx.appUrl }) }] };
+      let saved: { part_id: string; version: number };
+      if (partId) {
+        const n = ctx.store.addVersion(partId, version);
+        if (n === undefined) throw new ToolError(`unknown part ${partId}`);
+        saved = { part_id: partId, version: n };
+      } else {
+        const created = ctx.store.createPart(name, version);
+        saved = { part_id: created.id, version: created.n };
       }
-      if (typeof args.name !== "string") throw new ToolError("name is required for a new part");
-      const created = ctx.store.createPart(checkName(args.name), version);
-      return { content: [{ type: "text", text: JSON.stringify({ part_id: created.id, version: created.n, profile: profileName(choice.profile), open_in: ctx.appUrl }) }] };
+      // Saved either way (a draft may be worth keeping), but the assistant has to know when it does not render.
+      const r = await (ctx.render ?? renderScad)(code, toProfileScad(choice.profile), toDefineArgs(params, values));
+      const report = { ...saved, profile: profileName(choice.profile), profile_source: choice.source, renders: r.ok, ...(r.ok ? {} : { errors: r.errors.slice(0, 10) }), ...(notes.length ? { warnings: notes } : {}), open_in: ctx.appUrl };
+      return { content: [{ type: "text", text: JSON.stringify(report) }] };
     }
     default:
       throw new RpcError(-32602, `unknown tool ${name}`);
@@ -359,6 +453,7 @@ export const INSTRUCTIONS =
 
 /** Answers one JSON-RPC message; undefined for notifications. */
 export async function handleRpc(ctx: McpContext, msg: RpcRequest): Promise<object | undefined> {
+  if (!msg || typeof msg !== "object") return { jsonrpc: "2.0", id: null, error: { code: -32600, message: "invalid request" } };
   const id = msg.id ?? null;
   const notification = msg.id === undefined;
   try {
@@ -450,7 +545,7 @@ export async function registerMcpRoutes(app: FastifyInstance, store: Store, opts
 
   app.post(MCP_PATH, { bodyLimit: 8 * 1024 * 1024 }, async (req, reply) => {
     if (!guard(req, reply)) return reply;
-    const ctx: McpContext = { store, amsMaterial: amsMaterialFromHa, ...opts };
+    const ctx: McpContext = { store, amsMaterial: amsMaterialFromHa, appUrl: `${viaHttps(req.headers, (req.raw.socket as { encrypted?: boolean }).encrypted === true) ? "https" : "http"}://${req.host}/`, ...opts };
     const body = req.body;
     if (Array.isArray(body)) {
       const answers = (await Promise.all(body.map((m) => handleRpc(ctx, m as RpcRequest)))).filter(Boolean);

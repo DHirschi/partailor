@@ -225,6 +225,7 @@ export async function registerRoutes(app: FastifyInstance, opts: RouteOptions = 
         ? opts.streamFactory(key!)
         : sdkStreamFactory(new Anthropic({ apiKey: key! }));
     const jobId = jobs.start(async (emit, signal) => {
+      let costUsd = 0;
       try {
         const result = await runDesignTurn({
           stream,
@@ -237,17 +238,21 @@ export async function registerRoutes(app: FastifyInstance, opts: RouteOptions = 
           userText: userMessage(ctx),
           ...(images ? { userImages: images } : {}),
           onEvent: (e) => emit(withMesh(e)),
+          onSpend: (usd, model) => {
+            if (!pricedModel(model)) return;
+            costUsd += usd;
+            recordSpend(usd);
+          },
           signal,
           ...(openai ? { model: openai.model } : designConfig()),
         });
-        if (pricedModel(result.model)) recordSpend(result.usage.costUsd);
-      emit(withMesh({ type: "done", ...result }));
+        emit(withMesh({ type: "done", ...result }));
       } catch (e) {
         const { code, detail } = classifyError(e);
         if (code === "internal") req.log.error(e);
         else if (code !== "aborted") req.log.warn({ code, status: (e as { status?: number }).status, detail }, "Design turn failed");
         // Internal errors stay in the log; the chat shows the API's own message for the rest.
-        emit({ type: "error", code, message: code === "internal" ? "" : detail });
+        emit({ type: "error", code, message: code === "internal" ? "" : detail, ...(costUsd ? { costUsd } : {}) });
       }
     });
     return reply.code(202).send({ jobId });

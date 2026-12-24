@@ -104,10 +104,14 @@ export function toOpenAITools(tools: Anthropic.Beta.BetaToolUnion[] | undefined)
 
 // --- Response ------------------------------------------------------------------------------------------------
 
+/** Some servers send content as a list of parts (text, thinking, …) and tool arguments as an object. */
+type ChunkContent = string | null | { type?: string; text?: unknown }[];
+type ToolCallDelta = { index?: number; id?: string; function?: { name?: string; arguments?: string | object | null } };
+
 interface Chunk {
   model?: string;
   choices?: {
-    delta?: { content?: string | null; tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: string } }[] };
+    delta?: { content?: ChunkContent; tool_calls?: ToolCallDelta[] | null };
     finish_reason?: string | null;
   }[];
   usage?: { prompt_tokens?: number; completion_tokens?: number } | null;
@@ -116,6 +120,13 @@ interface Chunk {
 
 /** Tool call ids must suit both APIs (Anthropic allows letters, digits, _ and -). */
 const safeId = (id: string | undefined) => (id ? id.replace(/[^A-Za-z0-9_-]/g, "_") : "") || `call_${randomId().replace(/-/g, "")}`;
+
+/** The visible text of a message's content; thinking and other parts are left out. */
+function textOf(content: ChunkContent | undefined): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content.map((p) => (p && (p.type === undefined || p.type === "text") && typeof p.text === "string" ? p.text : "")).join("");
+}
 
 /** Collects streamed chunks into one Anthropic-style message. */
 export class Accumulator {
@@ -140,17 +151,21 @@ export class Accumulator {
       const i = tc.index ?? this.calls.length;
       const call = (this.calls[i] ??= { name: "", args: "" });
       if (tc.id) call.id = tc.id;
-      if (tc.function?.name) call.name += tc.function.name;
-      if (tc.function?.arguments) call.args += tc.function.arguments;
+      // Usually the name comes once (or in pieces); some servers repeat it in every chunk.
+      if (tc.function?.name && tc.function.name !== call.name) call.name += tc.function.name;
+      const args = tc.function?.arguments;
+      if (args) call.args += typeof args === "string" ? args : JSON.stringify(args);
     }
-    const delta = choice.delta?.content ?? "";
+    const delta = textOf(choice.delta?.content);
     this.text += delta;
     return delta;
   }
 
   /** The message; throws when a tool call's arguments are not valid JSON (the loop then asks again). */
   message(): Message {
-    const toolUses = this.calls.filter(Boolean).map((c) => {
+    // Cut off at the length limit: a tool call is incomplete then, and asking again would end the same way.
+    const cutOff = this.finish === "length";
+    const toolUses = (cutOff ? [] : this.calls.filter(Boolean)).map((c) => {
       let input: unknown;
       try {
         input = c.args.trim() ? JSON.parse(c.args) : {};
@@ -159,7 +174,7 @@ export class Accumulator {
       }
       return { type: "tool_use" as const, id: safeId(c.id), name: c.name, input };
     });
-    const stop = toolUses.length ? "tool_use" : this.finish === "length" ? "max_tokens" : this.finish === "content_filter" ? "refusal" : "end_turn";
+    const stop = toolUses.length ? "tool_use" : cutOff ? "max_tokens" : this.finish === "content_filter" ? "refusal" : "end_turn";
     return {
       id: `msg_${randomId().replace(/-/g, "")}`,
       type: "message",
@@ -182,6 +197,12 @@ function headers(config: OpenAIConfig): Record<string, string> {
   };
 }
 
+/** An error body in the shape classifyError reads: OpenAI-style, or Ollama's {error: "text"}, or plain text. */
+function errorBody(inner: unknown, fallback: string): { message: string; type?: string } {
+  if (inner && typeof inner === "object" && typeof (inner as { message?: unknown }).message === "string") return inner as { message: string; type?: string };
+  return { message: typeof inner === "string" && inner ? inner : fallback };
+}
+
 async function apiError(res: Response): Promise<Error> {
   const text = await res.text().catch(() => "");
   let body: { error?: unknown } | undefined;
@@ -190,14 +211,24 @@ async function apiError(res: Response): Promise<Error> {
   } catch {
     body = undefined;
   }
-  // classifyError reads OpenAI-style bodies ({error: {message, type}}); Ollama and others send {error: "text"}
-  // or plain text, which are brought into that shape.
-  const inner = body?.error;
-  const error =
-    inner && typeof inner === "object" && typeof (inner as { message?: unknown }).message === "string"
-      ? (inner as { message: string; type?: string })
-      : { message: typeof inner === "string" ? inner : text.trim().slice(0, 300) || res.statusText };
+  // The HTML error page of a proxy in between says nothing useful.
+  const plain = /^\s*</.test(text) ? "" : text.trim().slice(0, 300);
+  const error = errorBody(body?.error, plain || `HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ""}`);
   return Anthropic.APIError.generate(res.status, { error }, error.message, res.headers);
+}
+
+/** An error the server reports inside an answer that began well. */
+function answerError(inner: unknown): Error {
+  const error = errorBody(inner, "The AI provider reported an error.");
+  const code = Number((inner as { code?: unknown } | null)?.code);
+  // Without headers the SDK takes it for a connection error.
+  return Anthropic.APIError.generate(code >= 400 && code < 600 ? code : 500, { error }, error.message, new Headers());
+}
+
+/** The address answers, but not as an OpenAI-compatible API (a web page, an address without /v1, …). */
+function notAnApi(baseUrl: string): Error {
+  const message = `${baseUrl} did not answer like an OpenAI-compatible API. Check the address; it usually ends in /v1.`;
+  return Anthropic.APIError.generate(422, { error: { message } }, message, new Headers());
 }
 
 type Fetch = typeof fetch;
@@ -223,38 +254,66 @@ export function openaiStreamFactory(config: OpenAIConfig, doFetch: Fetch = fetch
       }
       if (!res.ok) throw await apiError(res);
       const acc = new Accumulator(config.model);
+      const take = (chunk: Chunk) => {
+        if (chunk.error) throw answerError(chunk.error);
+        const delta = acc.add(chunk);
+        if (delta) for (const l of listeners) l(delta);
+      };
+      const lost = (e: unknown) => (signal?.aborted ? e : new Anthropic.APIConnectionError({ message: `The connection to ${config.baseUrl} broke off: ${(e as Error).message}`, cause: e as Error }));
+      const parse = (json: string): unknown => {
+        try {
+          return JSON.parse(json);
+        } catch {
+          throw notAnApi(config.baseUrl);
+        }
+      };
       // Some servers answer without streaming; take the whole message then.
       if (!(res.headers.get("content-type") ?? "").includes("text/event-stream")) {
-        const whole = (await res.json()) as { model?: string; choices?: { message?: { content?: string; tool_calls?: { id?: string; function?: { name?: string; arguments?: string } }[] }; finish_reason?: string }[]; usage?: Chunk["usage"] };
+        const body = await res.text().catch((e: unknown) => {
+          throw lost(e);
+        });
+        const whole = parse(body) as { model?: string; choices?: { message?: { content?: ChunkContent; tool_calls?: ToolCallDelta[] | null }; finish_reason?: string }[]; usage?: Chunk["usage"]; error?: unknown } | null;
+        if (!whole?.error && !Array.isArray(whole?.choices)) throw notAnApi(config.baseUrl);
         const choice = whole.choices?.[0];
-        const delta = acc.add({
+        take({
+          ...(whole.error ? { error: whole.error } : {}),
           ...(whole.model ? { model: whole.model } : {}),
           usage: whole.usage ?? null,
           choices: [{ delta: { content: choice?.message?.content ?? "", tool_calls: (choice?.message?.tool_calls ?? []).map((c, index) => ({ ...c, index })) }, finish_reason: choice?.finish_reason ?? null }],
         });
-        if (delta) for (const l of listeners) l(delta);
         return acc.message();
       }
       const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
       let buffer = "";
+      /** Takes one line of the stream; true at its end marker. */
+      const line = (raw: string): boolean => {
+        const text = raw.trim();
+        if (!text.startsWith("data:")) return false;
+        const data = text.slice(5).trim();
+        if (data === "[DONE]") return true;
+        if (data) take(parse(data) as Chunk);
+        return false;
+      };
       for (;;) {
-        const { value, done: end } = await reader.read();
-        if (end) break;
+        const { value, done: end } = await reader.read().catch((e: unknown) => {
+          throw lost(e);
+        });
+        if (end) {
+          line(buffer);
+          return acc.message();
+        }
         buffer += value;
         let nl: number;
         while ((nl = buffer.indexOf("\n")) >= 0) {
-          const line = buffer.slice(0, nl).trim();
+          const next = buffer.slice(0, nl);
           buffer = buffer.slice(nl + 1);
-          if (!line.startsWith("data:")) continue;
-          const data = line.slice(5).trim();
-          if (data === "[DONE]") continue;
-          const chunk = JSON.parse(data) as Chunk;
-          if (chunk.error) throw Anthropic.APIError.generate(500, chunk, (chunk.error as { message?: string }).message ?? "Stream error", undefined);
-          const delta = acc.add(chunk);
-          if (delta) for (const l of listeners) l(delta);
+          if (line(next)) {
+            // Some servers keep the connection open after the end.
+            void reader.cancel().catch(() => {});
+            return acc.message();
+          }
         }
       }
-      return acc.message();
     })();
     // The loop always awaits finalMessage(); this only keeps an early failure from counting as unhandled.
     done.catch(() => {});
@@ -278,7 +337,8 @@ export async function listModels(config: Omit<OpenAIConfig, "model" | "vision">,
     throw new Anthropic.APIConnectionError({ message: `Could not reach ${config.baseUrl}: ${(e as Error).message}`, cause: e as Error });
   }
   if (!res.ok) throw await apiError(res);
-  const body = (await res.json().catch(() => ({}))) as { data?: { id?: unknown }[]; models?: { id?: unknown; name?: unknown }[] };
-  const list = body.data ?? body.models ?? [];
+  const body = (await res.json().catch(() => null)) as { data?: { id?: unknown }[]; models?: { id?: unknown; name?: unknown }[] } | null;
+  const list = body?.data ?? body?.models;
+  if (!Array.isArray(list)) throw notAnApi(config.baseUrl);
   return [...new Set(list.map((m) => (typeof m.id === "string" ? m.id : typeof (m as { name?: unknown }).name === "string" ? (m as { name: string }).name : "")).filter(Boolean))].sort();
 }

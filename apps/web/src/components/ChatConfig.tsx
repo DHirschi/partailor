@@ -1,3 +1,4 @@
+import { plain } from "../num";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { deleteApiKey, deleteOpenAI, saveDesignConfig, saveProvider, type Provider, type Settings } from "../design/api";
@@ -140,16 +141,16 @@ export function ChatConfig({ settings, onSettings, mode, locked, onMode, service
 /** Warning amount per day for Claude: past it, Partailor asks before each further request. */
 function DailyLimit({ settings, onSettings }: { settings: Settings; onSettings: (s: Settings) => void }) {
   const { t } = useTranslation();
-  const [value, setValue] = useState(settings.dailyWarnUsd ? String(settings.dailyWarnUsd) : "");
+  const [value, setValue] = useState(settings.dailyWarnUsd ? plain(settings.dailyWarnUsd) : "");
   const [error, setError] = useState(false);
   const save = () => {
     const clean = value.trim();
-    if (clean === (settings.dailyWarnUsd ? String(settings.dailyWarnUsd) : "")) return;
+    if (clean === (settings.dailyWarnUsd ? plain(settings.dailyWarnUsd) : "")) return;
     saveDesignConfig({ dailyWarnUsd: clean === "" ? null : clean }).then(
       (s) => {
         setError(false);
         onSettings(s);
-        setValue(s.dailyWarnUsd ? String(s.dailyWarnUsd) : "");
+        setValue(s.dailyWarnUsd ? plain(s.dailyWarnUsd) : "");
       },
       () => setError(true),
     );

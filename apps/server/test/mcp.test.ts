@@ -1,10 +1,10 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { defaultProfile } from "@partailor/core";
+import { defaultProfile, parseCustomizer } from "@partailor/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
-import { defaultPrinter, handleRpc, loadTemplates, tokenMatches } from "../src/mcp.js";
+import { cleanValues, defaultPrinter, handleRpc, loadTemplates, resolvePrinter, tokenMatches } from "../src/mcp.js";
 import { Store } from "../src/library/store.js";
 
 const rpc = (method: string, params: Record<string, unknown> = {}, id: number | undefined = 1) => ({ jsonrpc: "2.0", ...(id === undefined ? {} : { id }), method, params });
@@ -27,11 +27,44 @@ describe("MCP helpers", () => {
     expect(defaultPrinter([])).toBe("Bambu Lab P2S");
   });
 
+  it("understands shortened printer names and never guesses", () => {
+    const store = new Store(":memory:");
+    store.putProfile(defaultProfile("PLA", "Werkstatt Drucker"));
+    expect(resolvePrinter(store, "bambu lab  p2s")).toBe("Bambu Lab P2S");
+    expect(resolvePrinter(store, "P2S")).toBe("Bambu Lab P2S");
+    expect(resolvePrinter(store, "Bambu P2S")).toBe("Bambu Lab P2S");
+    expect(resolvePrinter(store, "werkstatt")).toBe("Werkstatt Drucker");
+    expect(() => resolvePrinter(store, "A1")).toThrow(/A1 mini/); // A1 or A1 mini
+    expect(() => resolvePrinter(store, "Ultimaker S5")).toThrow(/unknown printer.*Bambu Lab P2S/);
+  });
+
+  it("checks values against the parameters", () => {
+    const params = parseCustomizer('d = 5; // [1:1:10]\nm = "a"; // [a:Round, b:Square]\non = true;\nsize = [1, 2];\nlabel = "x";\n');
+    expect(cleanValues(params, { d: "8", m: "b", on: "false", size: [3, "4"], label: 7 })).toEqual({ values: { d: 8, m: "b", on: false, size: [3, 4], label: "7" }, notes: [] });
+    expect(cleanValues(params, { d: 99 })).toEqual({ values: { d: 99 }, notes: [expect.stringContaining("from 1 to 10")] });
+    expect(() => cleanValues(params, { m: "zzz" })).toThrow('m must be one of "a", "b"');
+    expect(() => cleanValues(params, { d: "abc" })).toThrow("d must be a number");
+    expect(() => cleanValues(params, { size: [1] })).toThrow("list of 2 numbers");
+  });
+
+  it("tells choices and ranges, names only its own tools, and survives an odd batch", async () => {
+    const ctx = { store: new Store(":memory:") };
+    const text = async (name: string) => ((await handleRpc(ctx, rpc("tools/call", { name, arguments: {} }))) as { result: { content: { text: string }[] } }).result.content[0]!.text;
+    const list = JSON.parse(await text("list_templates")) as { parameters: { type: string; options?: unknown[]; min?: number }[] }[];
+    const all = list.flatMap((t) => t.parameters);
+    expect(all.filter((p) => p.type === "enum").every((p) => p.options!.length > 0)).toBe(true);
+    expect(all.some((p) => p.min !== undefined)).toBe(true);
+    expect(await text("design_guide")).not.toContain("render_part");
+    expect(await handleRpc(ctx, null as never)).toMatchObject({ error: { code: -32600 } });
+  });
+
   it("finds the templates with a title and parameters", () => {
     const list = loadTemplates();
     expect(list.length).toBeGreaterThanOrEqual(25);
     const clamp = list.find((t) => t.id === "pipe-clamp")!;
     expect(clamp.title).toBe("pipe clamp for wall mounting");
+    expect(list.find((t) => t.id === "hose-adapter")!.title).toMatch(/power tool$/);
+    expect(list.every((t) => t.title && !t.description.includes("@"))).toBe(true);
     expect(clamp.code).toContain("include <partailor.scad>");
   });
 
@@ -119,6 +152,9 @@ describe("MCP over HTTP", () => {
     const saved = await call("save_part", { name: "Spacer from MCP", code: "include <partailor.scad>\nd = 8; // [3:1:20]\ncylinder(d = d, h = 5);\n", values: { d: 10 } });
     const { part_id, version } = JSON.parse((saved.result.content[0] as { text: string }).text);
     expect(version).toBe(1);
+    expect(JSON.parse((saved.result.content[0] as { text: string }).text)).toMatchObject({ renders: true, open_in: "http://localhost:80/" });
+    const broken = await call("save_part", { name: "Broken", code: "cube(;" });
+    expect(JSON.parse((broken.result.content[0] as { text: string }).text)).toMatchObject({ version: 1, renders: false, errors: [expect.any(String)] });
     const part = (await app.inject(`/api/parts/${part_id}`)).json() as { name: string; versions: { note: string }[] };
     expect(part.name).toBe("Spacer from MCP");
     const next = await call("save_part", { part_id, code: "include <partailor.scad>\ncube(3);\n", note: "smaller" });

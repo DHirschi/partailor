@@ -29,4 +29,17 @@ describe("extractScad", () => {
     expect(q.code).toBeUndefined();
     expect(q.text).toContain("Glas");
   });
+
+  const FULL = "// Partailor template: spacer, e.g. for a shelf\ninclude <partailor.scad>\nd = 10; // [3:40]\ncylinder(d = d, h = 5);";
+
+  it("does not take a snippet for the whole part", () => {
+    expect(extractScad(`Ganz:\n\`\`\`openscad\n${FULL}\n\`\`\`\nNur diese Zeile:\n\`\`\`openscad\nd = 30;\n\`\`\``).code).toBe(FULL + "\n");
+  });
+
+  it("accepts other fences, extra info and a missing end", () => {
+    expect(extractScad(`Hier:\n\`\`\`openscad\n${FULL}\n`)).toEqual({ code: FULL + "\n", text: "Hier:" });
+    expect(extractScad(`~~~openscad\n${FULL}\n~~~\nFertig.`)).toEqual({ code: FULL + "\n", text: "Fertig." });
+    expect(extractScad(`\`\`\`openscad title="a.scad"\r\n${FULL}\r\n\`\`\`\r\nFertig.`).text).toBe("Fertig.");
+    expect(extractScad(`openscad\n${FULL}`).code).toBe(FULL + "\n");
+  });
 });

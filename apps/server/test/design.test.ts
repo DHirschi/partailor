@@ -177,6 +177,13 @@ describe("runDesignTurn", () => {
     expect(r.usage.costUsd).toBeCloseTo(2 * 0.0148, 8);
   });
 
+  it("reports what answers cost even when the turn fails later", async () => {
+    const { factory } = fakeModel([message([renderCall(GOOD)], "tool_use"), message([text("…")], "max_tokens")]);
+    const spent: number[] = [];
+    await expect(runDesignTurn({ stream: factory, render, system: SYSTEM, history: [], userText: "x", onSpend: (usd) => spent.push(usd) })).rejects.toThrow(DesignError);
+    expect(spent).toEqual([expect.closeTo(0.0148, 8), expect.closeTo(0.0148, 8)]);
+  });
+
   it("prices fallback answers by the model that produced them", () => {
     const zero = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0 };
     expect(addUsage(zero, message([], "end_turn", "claude-opus-4-8")).costUsd).toBeCloseTo((1000 * 5 + 500 * 25 + 4000 * 0.5) / 1e6, 10);

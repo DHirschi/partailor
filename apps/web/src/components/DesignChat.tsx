@@ -1,6 +1,7 @@
 import type { FitProfile, ScadValue } from "@partailor/core";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { plain } from "../num";
 import { toast } from "../toast";
 import { cancelDesign, copyText, getSettings, manualPrompt, startDesign, type Provider, type RenderReport, type Settings } from "../design/api";
 import { ApiKeyForm } from "./ApiKeyForm";
@@ -12,7 +13,7 @@ import { useChatService } from "../design/services";
 import { useFollowJob } from "../design/useFollowJob";
 import { STATIC, storageKey } from "../mode";
 import { readText, writeText } from "../storage";
-import { applyEvent, EMPTY_CHAT, extractScad, type ChatState } from "../design/chat";
+import { applyEvent, EMPTY_CHAT, extractScad, looksLikeScad, type ChatState } from "../design/chat";
 import { MAX_PHOTOS, photoDataUrl, preparePhoto, type Photo } from "../design/images";
 import { Icon } from "./Icon";
 
@@ -185,6 +186,7 @@ export function DesignChat({ profile, code, changedValues, onCode, chat, setChat
   function takeAnswer(raw = answer) {
     const { code: next, text } = extractScad(raw);
     if (!next && !text) return;
+    if (!next && looksLikeScad(text)) toast(t("manual.noCode"));
     setAnswer("");
     setPasteOpen(false);
     setChat((c) => ({
@@ -226,6 +228,14 @@ export function DesignChat({ profile, code, changedValues, onCode, chat, setChat
   function retryLast() {
     const user = chat.entries[chat.entries.length - 2];
     if (user?.role !== "user") return;
+    // The photos themselves are gone after a reload: back into the message field, to attach them again.
+    if (user.photos?.length && !sentPhotos.current.length) {
+      setChat((c) => ({ ...c, entries: c.entries.slice(0, -2) }));
+      setInput(user.text);
+      setMeasurements((user.measurements ?? []).map((m) => ({ label: m.label, value: plain(m.value) })));
+      toast(t("chat.photosAgain"));
+      return;
+    }
     void send({ text: user.text, measurements: user.measurements ?? [] });
   }
 
@@ -242,7 +252,9 @@ export function DesignChat({ profile, code, changedValues, onCode, chat, setChat
     // After Claude only asked questions, the editor still holds an unrelated part: don't send it along.
     const withCode = isNew ? buildOnCurrent : chat.hasPart !== false;
 
+    const before = chat.entries;
     if (!retry) setInput("");
+    setPhotoError(false);
     setSending(true);
     setChat((c) => ({
       ...c,
@@ -268,7 +280,7 @@ export function DesignChat({ profile, code, changedValues, onCode, chat, setChat
       // Past the daily warning amount: go on only with the user's go-ahead, else take the message back.
       if ("error" in started && started.error === "over_daily_limit") {
         if (!window.confirm(t("chat.overLimit", { spent: usd(started.spentTodayUsd), limit: usd(started.dailyWarnUsd) }))) {
-          setChat((c) => ({ ...c, entries: c.entries.slice(0, -2) }));
+          setChat((c) => ({ ...c, entries: before }));
           if (!retry) setInput(text);
           return;
         }

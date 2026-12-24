@@ -227,6 +227,7 @@ export async function localStartDesign(req: DesignRequest): Promise<{ jobId: str
 
   const jobId = jobs.start(async (emit, signal) => {
     const release = await keepAwake();
+    let costUsd = 0;
     const renderer = designRenderer(profileScad);
     try {
       const result = await runDesignTurn({
@@ -240,15 +241,19 @@ export async function localStartDesign(req: DesignRequest): Promise<{ jobId: str
         userText: userMessage(ctx),
         ...(images.length ? { userImages: images } : {}),
         onEvent: (e) => emit(withMesh(e)),
+        onSpend: (usd, model) => {
+          if (!pricedModel(model)) return;
+          costUsd += usd;
+          recordSpend(usd);
+        },
         signal,
         ...(openai ? { model: openai.model } : { model: view.model, effort: view.effort as Effort }),
       });
-      if (pricedModel(result.model)) recordSpend(result.usage.costUsd);
       emit(withMesh({ type: "done", ...result }));
     } catch (e) {
       const { code, detail } = classifyError(e);
       if (code === "internal") console.error(e);
-      emit({ type: "error", code, message: code === "internal" ? "" : detail });
+      emit({ type: "error", code, message: code === "internal" ? "" : detail, ...(costUsd ? { costUsd } : {}) });
     } finally {
       renderer.dispose();
       release();

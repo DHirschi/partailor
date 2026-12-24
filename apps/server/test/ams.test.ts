@@ -26,6 +26,11 @@ describe("AMS filament from Home Assistant", () => {
     expect(activeFilament(STATES.map((s) => ({ ...s, attributes: { ...s.attributes, active: false } })))).toBeUndefined();
   });
 
+  it("is not misled by other sensors with the same attributes", () => {
+    const other = slot("sensor.a_boiler", { active: true, type: "heating" });
+    expect(activeFilament([other, ...STATES])).toMatchObject({ type: "PETG", material: "PETG" });
+  });
+
   it("asks Home Assistant only in the add-on, with the Supervisor token", async () => {
     const calls: [string, RequestInit | undefined][] = [];
     const fake = (async (url: string, init?: RequestInit) => {

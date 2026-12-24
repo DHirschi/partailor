@@ -2,12 +2,12 @@ import { useTranslation } from "react-i18next";
 import type { Entry } from "../design/chat";
 import { STATIC } from "../mode";
 import { Markdown } from "./Markdown";
-import { fixed } from "../num";
+import { fixed, plain } from "../num";
 
-/** Errors where sending the same message again may work. */
 /** Errors whose server-side explanation does not fit Partailor Online. */
 const ONLINE_ERRORS = new Set(["connection", "lost", "internal", "network"]);
-const RETRYABLE = new Set(["rate_limit", "overloaded", "server", "connection", "api", "no_reply", "network", "lost", "aborted", "max_tokens"]);
+/** Errors where sending the same message again may work. */
+const RETRYABLE = new Set(["rate_limit", "overloaded", "server", "connection", "api", "no_reply", "network", "lost", "aborted", "max_tokens", "internal"]);
 
 /** "claude-sonnet-5-5" → "Sonnet 5.5" */
 export function modelName(id: string): string {
@@ -32,7 +32,7 @@ export function ChatEntries({ entries, canRetry, onRetry }: { entries: Entry[]; 
             {e.text}
             {e.measurements && (
               <ul className="chat-measurements">
-                {e.measurements.map((m, j) => <li key={j}>{m.label}: {m.value} mm</li>)}
+                {e.measurements.map((m, j) => <li key={j}>{m.label}: {plain(m.value)} mm</li>)}
               </ul>
             )}
           </div>

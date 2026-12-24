@@ -100,6 +100,8 @@ function priceFor(model: string, promptTokens: number): Price {
 /** Models with server-side refusal fallback (Claude except Haiku 5.5). */
 const hasFallback = (model: string) => model.startsWith("claude-") && !model.startsWith("claude-haiku");
 
+const NO_USAGE: Usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0 };
+
 export function addUsage(total: Usage, message: Message): Usage {
   const u = message.usage;
   const input = u.input_tokens ?? 0;
@@ -181,6 +183,8 @@ export interface TurnOptions {
   /** Photos the user attached to this message (base64, already downscaled by the browser). */
   userImages?: UserImage[];
   onEvent?: (e: DesignEvent) => void;
+  /** What each answered request cost, as soon as it is known: also counts turns that are stopped or fail later. */
+  onSpend?: (costUsd: number, model: string) => void;
   signal?: AbortSignal;
   maxRenders?: number;
   /** Defaults to MODEL at effort "high". */
@@ -198,7 +202,7 @@ export async function runDesignTurn(opts: TurnOptions): Promise<TurnResult> {
       ]
     : opts.userText;
   const messages: MessageParam[] = [...opts.history, { role: "user", content }];
-  let usage: Usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0 };
+  let usage: Usage = NO_USAGE;
   let renders = 0;
   let code: string | undefined;
   let jsonRetries = 0;
@@ -244,10 +248,16 @@ export async function runDesignTurn(opts: TurnOptions): Promise<TurnResult> {
         continue;
       }
       // Unparseable streamed tool input or a dropped connection: re-issue the request. API errors propagate.
-      if (err instanceof Anthropic.APIError || jsonRetries++ >= 2) throw err;
+      if (err instanceof Anthropic.APIError) throw err;
+      if (jsonRetries++ >= 2) {
+        // The SDK's own errors here are streams that ended early.
+        if (err instanceof Anthropic.AnthropicError) throw new Anthropic.APIConnectionError({ message: err.message, cause: err });
+        throw err;
+      }
       continue;
     }
     usage = addUsage(usage, message);
+    opts.onSpend?.(addUsage(NO_USAGE, message).costUsd, message.model);
     model = message.model;
 
     if (message.stop_reason === "refusal") {

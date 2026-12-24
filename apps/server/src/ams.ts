@@ -33,7 +33,9 @@ const isSlot = (s: HaState) =>
 
 /** The active slot's filament, if a slot is active. */
 export function activeFilament(states: HaState[]): ActiveFilament | undefined {
-  const slot = states.find((s) => isSlot(s) && s.attributes!.active === true);
+  // Other integrations may have sensors with these attributes too: a slot with a known filament type comes first.
+  const active = states.filter((s) => isSlot(s) && s.attributes!.active === true);
+  const slot = active.find((s) => materialOfFilament(String(s.attributes!.type).trim())) ?? active[0];
   if (!slot) return undefined;
   const a = slot.attributes!;
   const type = String(a.type).trim();

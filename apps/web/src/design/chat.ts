@@ -47,27 +47,37 @@ export interface ManualState {
 
 /**
  * Splits a reply pasted from the AI chat into the OpenSCAD code and the text around it. Takes the last
- * openscad/scad block, else the last block that looks like OpenSCAD (unlabelled, or mislabelled as c, cpp, text … by
- * some chats); a paste that is only code counts as code too.
+ * openscad/scad block that is more than a snippet, else the last block that looks like OpenSCAD (unlabelled, or
+ * mislabelled as c, cpp, text … by some chats); a paste that is only code counts as code too. Fences may be ``` or
+ * ~~~, and the last one may be missing when the answer was copied incompletely.
  */
 export function extractScad(reply: string): { code?: string; text: string } {
-  const blocks = [...reply.matchAll(/```([\w+-]*)[ \t]*\r?\n([\s\S]*?)```/g)];
+  const blocks = [...reply.matchAll(/^[ \t]*(```+|~~~+)[ \t]*([\w+-]*)[^\n`]*\r?\n([\s\S]*?)(?:^[ \t]*\1[ \t]*\r?$|(?![\s\S]))/gm)].map((m) => ({
+    all: m[0],
+    scad: /^(open)?scad$/i.test(m[2]!),
+    label: m[2]!,
+    code: m[3]!,
+  }));
+  const last = (fits: (b: (typeof blocks)[number]) => boolean) => blocks.filter(fits).at(-1);
   const pick =
-    [...blocks].reverse().find((b) => /^(open)?scad$/i.test(b[1]!)) ??
-    [...blocks].reverse().find((b) => !b[1] && looksLikeScad(b[2]!)) ??
-    [...blocks].reverse().find((b) => looksLikeScad(b[2]!));
+    last((b) => b.scad && looksLikeScad(b.code)) ??
+    last((b) => !b.label && looksLikeScad(b.code)) ??
+    last((b) => looksLikeScad(b.code)) ??
+    last((b) => b.scad);
   if (pick) {
-    const text = reply.replace(pick[0], "").replace(/\n{3,}/g, "\n\n").trim();
-    return { code: pick[2]!.trimEnd() + "\n", text };
+    const text = reply.replace(pick.all, () => "").replace(/\n{3,}/g, "\n\n").trim();
+    return { code: pick.code.trimEnd() + "\n", text };
   }
-  if (blocks.length === 0 && looksLikeScad(reply) && /;\s*$/m.test(reply) && !/^[A-ZÄÖÜ][^;{}\n]{60,}$/m.test(reply)) {
-    return { code: reply.trim() + "\n", text: "" };
+  // Copied from the rendered answer: the block's label ends up as the first line.
+  const bare = reply.trim().replace(/^(open)?scad[ \t]*\r?\n/i, "");
+  if (blocks.length === 0 && looksLikeScad(bare) && /;\s*$/m.test(bare) && !/^[A-ZÄÖÜ][^;{}\n]{60,}$/m.test(bare)) {
+    return { code: bare.trim() + "\n", text: "" };
   }
   return { text: reply.trim() };
 }
 
-function looksLikeScad(s: string): boolean {
-  return /include\s*<|use\s*<|\bmodule\s+\w+\s*\(|\b(cube|cylinder|difference|union|linear_extrude)\s*\(/.test(s);
+export function looksLikeScad(s: string): boolean {
+  return /include\s*<|use\s*<|\bmodule\s+\w+\s*\(|\b(cube|cylinder|sphere|difference|union|linear_extrude|rotate_extrude)\s*\(/.test(s);
 }
 
 const CHAT_KEY = storageKey("chat");
@@ -133,9 +143,10 @@ export function applyEvent(c: ChatState, e: DesignEvent): ChatState {
       return { ...rest, history: e.history, totalCostUsd: c.totalCostUsd + e.usage.costUsd };
     }
     case "error": {
-      entries[i] = { ...last, pending: false, error: e.code, ...(e.message ? { errorDetail: e.message } : {}) };
+      // Answers before the error (or before "Stop") were billed as well.
+      entries[i] = { ...last, pending: false, error: e.code, ...(e.message ? { errorDetail: e.message } : {}), ...(e.costUsd ? { costUsd: e.costUsd } : {}) };
       const { job: _failed, ...rest } = next;
-      return rest;
+      return { ...rest, totalCostUsd: c.totalCostUsd + (e.costUsd ?? 0) };
     }
   }
 }

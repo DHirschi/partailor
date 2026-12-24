@@ -113,6 +113,40 @@ describe("openaiStreamFactory", () => {
     expect(requests[0]!.body).toMatchObject({ model: "gpt-test", stream: true, messages: [{ role: "system", content: "SYS" }, { role: "user", content: "hi" }] });
   });
 
+  const ask = (answer: Response) => openaiStreamFactory(CONFIG, fakeFetch([answer]).doFetch)({ model: "x", max_tokens: 10, messages: [] }).finalMessage();
+  const fails = async (p: Promise<unknown>) => classifyError(await p.then(() => undefined, (e: unknown) => e));
+
+  it("reads common variations of the format", async () => {
+    // Content as a list of parts (thinking left out), tool arguments as an object, the name in every chunk.
+    const parts = await ask(sse([{ choices: [{ delta: { content: [{ type: "thinking", thinking: [{ type: "text", text: "hm" }] }, { type: "text", text: "Hallo" }] }, finish_reason: "stop" }] }]));
+    expect(parts.content).toEqual([{ type: "text", text: "Hallo", citations: null }]);
+    const call = (fn: object) => ({ choices: [{ delta: { tool_calls: [{ index: 0, id: "c", function: fn }] } }] });
+    expect((await ask(sse([call({ name: "render_part", arguments: { code: CODE } })]))).content).toMatchObject([{ name: "render_part", input: { code: CODE } }]);
+    const json = JSON.stringify({ code: CODE });
+    expect((await ask(sse([call({ name: "render_part", arguments: json.slice(0, 9) }), call({ name: "render_part", arguments: json.slice(9) })]))).content).toMatchObject([{ name: "render_part", input: { code: CODE } }]);
+  });
+
+  it("says that the answer was cut off in the middle of a tool call", async () => {
+    const msg = await ask(sse([{ choices: [{ delta: { tool_calls: [{ index: 0, id: "c", function: { name: "render_part", arguments: '{"code": "cu' } }] }, finish_reason: "length" }] }]));
+    expect(msg).toMatchObject({ stop_reason: "max_tokens", content: [] });
+  });
+
+  it("ends at [DONE] even when the connection stays open", async () => {
+    const body = new ReadableStream<Uint8Array>({ start: (c) => c.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"Hi"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n')) });
+    expect((await ask(new Response(body, { headers: { "content-type": "text/event-stream" } }))).content).toMatchObject([{ text: "Hi" }]);
+  });
+
+  it("explains broken connections, web pages and errors inside the stream", async () => {
+    const broken = new ReadableStream<Uint8Array>({ start: (c) => c.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"H"}}]}\n\n')), pull: (c) => c.error(new Error("socket hang up")) });
+    expect((await fails(ask(new Response(broken, { headers: { "content-type": "text/event-stream" } })))).code).toBe("connection");
+    expect(await fails(ask(new Response("<html>Login</html>", { headers: { "content-type": "text/html" } })))).toMatchObject({ code: "api", detail: expect.stringContaining("/v1") });
+    expect(await fails(ask(sse([{ error: { message: "slow down", code: 429 } }])))).toEqual({ code: "rate_limit", detail: "slow down" });
+    expect(await fails(ask(sse([{ error: "out of memory" }])))).toEqual({ code: "server", detail: "out of memory" });
+    expect(await fails(ask(new Response("<html>Bad gateway</html>", { status: 502 })))).toMatchObject({ code: "server", detail: "HTTP 502" });
+    const page = (async () => new Response("<html>", { headers: { "content-type": "text/html" } })) as unknown as typeof fetch;
+    expect((await fails(listModels(CONFIG, page))).detail).toContain("/v1");
+  });
+
   it("also takes an answer that is not streamed", async () => {
     const whole = { model: "m", choices: [{ message: { content: "Hallo" }, finish_reason: "stop" }], usage: { prompt_tokens: 5, completion_tokens: 2 } };
     const { doFetch } = fakeFetch([new Response(JSON.stringify(whole), { headers: { "content-type": "application/json" } })]);

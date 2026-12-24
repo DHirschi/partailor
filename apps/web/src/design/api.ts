@@ -51,7 +51,7 @@ export type DesignEvent =
   | { type: "render"; attempt: number; ok: boolean; errors: string[]; warnings: string[]; size?: [number, number, number] }
   | { type: "code"; code: string }
   | { type: "done"; history: unknown[]; code?: string; reply: string; usage: Usage; renders: number; model: string }
-  | { type: "error"; code: string; message: string };
+  | { type: "error"; code: string; message: string; /** What the answers before the error cost. */ costUsd?: number };
 
 export interface DesignRequest {
   /** Opaque conversation history as returned by the server (thinking blocks included). */

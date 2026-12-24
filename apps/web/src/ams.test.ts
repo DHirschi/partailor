@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amsSwitch } from "./ams";
+import { amsLastSeen, amsSwitch, setAmsLastSeen } from "./ams";
 
 describe("following the AMS", () => {
   it("takes the AMS material on the first look", () => {
@@ -17,5 +17,17 @@ describe("following the AMS", () => {
   it("does nothing when switched off or for filaments without a profile", () => {
     expect(amsSwitch("PETG", null, "PLA", false)).toBeUndefined();
     expect(amsSwitch(undefined, null, "PLA", true)).toBeUndefined();
+  });
+
+  it("remembers across reloads what the AMS showed", () => {
+    const data = new Map<string, string>();
+    const store = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) } as unknown as Storage;
+    expect(amsLastSeen(store)).toBeNull();
+    setAmsLastSeen("PETG", store);
+    expect(amsLastSeen(store)).toBe("PETG");
+    setAmsLastSeen(undefined, store); // a filament without a profile
+    expect(amsLastSeen(store)).toBeUndefined();
+    setAmsLastSeen(null, store); // following switched on again
+    expect(amsLastSeen(store)).toBeNull();
   });
 });

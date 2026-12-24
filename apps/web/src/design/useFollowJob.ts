@@ -28,6 +28,10 @@ export function useFollowJob(job: ChatState["job"], setChat: (update: (c: ChatSt
   const onCodeRef = useRef(onCode);
   onCodeRef.current = onCode;
   const jobId = job?.id;
+  // The conversation's turn right now: after another part was opened (e.g. from a share link), the old turn's code
+  // must not replace it.
+  const current = useRef(jobId);
+  current.current = jobId;
   useEffect(() => {
     if (!jobId || following.has(jobId)) return;
     following.add(jobId);
@@ -39,7 +43,7 @@ export function useFollowJob(job: ChatState["job"], setChat: (update: (c: ChatSt
           try {
             await followDesign(jobId, seen, (e) => {
               seen++;
-              if (e.type === "code") onCodeRef.current(e.code);
+              if (e.type === "code" && current.current === jobId) onCodeRef.current(e.code);
               apply(e);
             });
             return;
