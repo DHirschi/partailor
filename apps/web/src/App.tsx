@@ -18,6 +18,8 @@ import {
   toDefineArgs,
   toProfileScad,
   withHistory,
+  undoLastChange,
+  findProfile,
   isGeneratedStlPart,
   joinMesh,
   newStlPart,
@@ -94,7 +96,8 @@ import { usePrintReminders } from "./part/reminders";
 import { PrintReminderCard } from "./components/PrintReminderCard";
 import { RateVersion } from "./components/RateVersion";
 import { buildExport, fileNameSuffix } from "./part/export";
-import { fileName, fingerprintValues, keepCompatible, partFingerprint } from "./part/values";
+import { fileName, fingerprintValues, hasWork, keepCompatible, partFingerprint } from "./part/values";
+import { clearancesChanged, madeWith, partProfile } from "./part/profile";
 import { fixed, plain } from "./num";
 import { feedbackUrl } from "./beta";
 
@@ -104,6 +107,9 @@ const PANES: Pane[] = ["chat", "templates", "library", "code"];
 const NAV_ICONS = { adjust: "sliders", chat: "chat", templates: "grid", library: "library" } as const;
 /** Phone layout (same breakpoints as styles.css): one view at a time, chosen in the bar at the bottom. */
 const isPhone = () => window.matchMedia("(max-width: 800px), (max-width: 1000px) and (max-height: 500px) and (orientation: landscape)").matches;
+
+/** What a part can start from without anything to lose. */
+const STARTING_CODES = [exampleBox, ...TEMPLATES.map((tpl) => tpl.code)];
 
 export function App() {
   const { t, i18n } = useTranslation();
@@ -153,8 +159,10 @@ export function App() {
   const [exportSaved, setExportSaved] = useState<{ name: string; n: number; fingerprint: string }>();
   const [saveError, setSaveError] = useState<string>();
   const canvasRef = useRef<HTMLCanvasElement>(undefined);
-  const { profile, start: profileStart, printer, setPrinter, savedPrinters, material, setMaterial, saveProfile, store: profileStore, error: profileError } = useProfiles();
+  const { profile: ownProfile, start: profileStart, saved: profileSaved, profiles, printer, setPrinter, savedPrinters, material, setMaterial, saveProfile, resetProfile, renamePrinter, store: profileStore, error: profileError } = useProfiles();
   const [calibration, setCalibration] = useState<CalibrationSetup>();
+  /** What the part is made with: the current profile, or the clearances of an older version when asked for. */
+  const profile = useMemo(() => (calibration ? ownProfile : partProfile(openPart, ownProfile)), [calibration, openPart, ownProfile]);
   useAmsMaterial(material, setMaterial, (m, label) => toast(t("ams.switched", { material: m, filament: label })));
   const profileScad = useMemo(() => toProfileScad(profile), [profile]);
 
@@ -207,7 +215,7 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const { suggestion, dismiss: dismissSuggestion, rated: ratedPrints, counts: ratedCounts } = useFitSuggestion(profile, profileStore, libraryRevision);
+  const { suggestion, dismiss: dismissSuggestion, rated: ratedPrints, counts: ratedCounts } = useFitSuggestion(ownProfile, profileStore, libraryRevision);
   const reminders = usePrintReminders();
   const [thanks, setThanks] = useState(false);
   /** The 3D view over the whole screen, with its tools and the size, but without the panels. */
@@ -260,6 +268,8 @@ export function App() {
 
   const fingerprint = useMemo(() => partFingerprint(code, values, material), [code, values, material]);
   const dirty = !!openPart && openPart.saved !== fingerprint;
+  // While the profiles load, the starting values stand in for them.
+  const otherClearances = profileStore !== "loading" && clearancesChanged(openPart, profile, code);
 
   async function savePart(target: { name: string; note?: string } | { note: string }): Promise<OpenPart | undefined> {
     setSaving(true);
@@ -277,11 +287,11 @@ export function App() {
       let next: OpenPart | undefined;
       if ("name" in target) {
         const r = await library.createPart(target.name, version);
-        next = { id: r.id, name: target.name, n: r.n, saved: fingerprint };
+        next = { id: r.id, name: target.name, n: r.n, saved: fingerprint, madeWith: madeWith(profile), ...(openPart?.asMade ? { asMade: true } : {}) };
       } else if (openPart) {
         const n = await library.addVersion(openPart.id, version);
         if (n === undefined) throw new Error(t("library.missing"));
-        next = { ...openPart, n, saved: fingerprint };
+        next = { ...openPart, n, saved: fingerprint, madeWith: madeWith(profile) };
       }
       if (next) {
         setOpenPart(next);
@@ -312,11 +322,34 @@ export function App() {
 
   const discardOk = () => !dirty || window.confirm(t("part.confirmDiscard"));
 
+  /** The part as it is now, to come back to after switching to another one. */
+  const currentPart = () => ({ code, values, openPart, chat: settledChat(chat), templateId, importName, importNote, material, printer, history: history.current });
+  const chatBusyRef = useRef(chatBusy);
+  chatBusyRef.current = chatBusy;
+  const undoRef = useRef<(part: ReturnType<typeof currentPart>) => void>(undefined);
+  undoRef.current = (part) => {
+    // The AI is already at work on the part shown now.
+    if (chatBusyRef.current) return toast(t("part.undoBusy"));
+    switchPart({ ...part, openPart: part.openPart ?? undefined });
+    setImportNote(part.importNote);
+    setMaterial(part.material);
+    setPrinter(part.printer);
+    history.current = part.history;
+    showPart();
+  };
+  /** Before another part takes over: unsaved work can be brought back for some seconds. */
+  function offerUndo() {
+    if (openPart ? !dirty : !hasWork({ code, values, params, talked: chat.entries.length > 0 }, STARTING_CODES)) return;
+    const part = currentPart();
+    toast(t("part.replaced"), () => undoRef.current?.(part), t("part.undo"));
+  }
+
   /**
    * Shows another part and clears what belonged to the previous one. Without `code` the editor keeps its
    * code and values (a new part from the current one).
    */
   function switchPart(next: { code?: string; values?: Record<string, ScadValue>; openPart?: OpenPart; chat?: ChatState; templateId?: string; importName?: string }) {
+    offerUndo();
     setOpenPart(next.openPart ?? null);
     setChat(next.chat ?? EMPTY_CHAT);
     setTemplateId(next.templateId);
@@ -342,12 +375,14 @@ export function App() {
       const nextValues = keepCompatible(parseCustomizer(v.code), v.values as Record<string, ScadValue>);
       setMaterial(v.material);
       const madeFor = v.profile?.printer;
-      if (madeFor && madeFor !== printer) toast(t("part.otherPrinter", { saved: madeFor, printer }), () => setPrinter(madeFor));
+      // A renamed printer keeps its profiles' ids: then it is the same one.
+      const sameProfile = findProfile(Object.values(profiles), printer, v.material)?.id === v.profile?.id;
+      if (madeFor && madeFor !== printer && !sameProfile) toast(t("part.otherPrinter", { saved: madeFor, printer }), () => setPrinter(madeFor));
       switchPart({
         code: v.code,
         values: nextValues,
         chat: v.chat ? settledChat(v.chat as ChatState) : undefined,
-        openPart: { id: part.id, name: part.name, n, saved: partFingerprint(v.code, nextValues, v.material) },
+        openPart: { id: part.id, name: part.name, n, saved: partFingerprint(v.code, nextValues, v.material), ...(v.profile ? { madeWith: madeWith(v.profile) } : {}) },
       });
       showPart();
     } catch (e) {
@@ -494,7 +529,7 @@ export function App() {
       return undefined; // e.g. a half-typed diameter
     }
   }, [calibration, code, defines]);
-  const { rendered, busy, status, engineError, renderOnce, whenRendered } = useRender(source, profileScad);
+  const { rendered, busy, status, engineError, renderOnce, whenRendered, slow, stopped, stop, again } = useRender(source, profileScad);
   // While the plate bar is open, the 3D view shows the plate as it goes into the 3MF.
   const plate = usePlate();
   const plateView = usePlateView();
@@ -574,7 +609,7 @@ export function App() {
   async function exportModel(kind: "stl" | "3mf", stl: Parameters<typeof buildExport>[0]["stl"], positions: Float32Array) {
     // Every exported part lands in the library, so feedback can be given after printing.
     // Save before the download starts: on iOS the download sheet cancels requests still running ("Load failed").
-    const saveOnExport = !calibration && (!openPart || dirty) && !saving;
+    const saveOnExport = !calibration && (!openPart || dirty || otherClearances) && !saving;
     let target: { name: string; n?: number } | undefined = calibration ? undefined : openPart ? { name: openPart.name, n: openPart.n } : { name: autoName(), n: 1 };
     if (saveOnExport && target) {
       const note = t("part.exportNote", { kind: kind.toUpperCase() });
@@ -610,7 +645,19 @@ export function App() {
     if (!calibration) noteDownload();
   }
 
-  const canExport = !!rendered?.result.ok;
+  /** Takes back the last calibration or applied suggestion. */
+  const undoProfile = () =>
+    void saveProfile((current) => {
+      const back = current.history?.at(-1)?.at === ownProfile.history?.at(-1)?.at ? undoLastChange(current) : undefined;
+      if (!back) throw new Error(t("profile.changedElsewhere"));
+      return back;
+    }).then(() => toast(t("profile.undone")), (e: unknown) => toast(errorText(e)));
+  const startOver = () => {
+    if (!window.confirm(t("profile.resetConfirm", { printer, material }))) return;
+    resetProfile().then(() => toast(t("profile.resetDone")), (e: unknown) => toast(errorText(e)));
+  };
+
+  const canExport = !!rendered?.result.ok && !stopped;
   const size = rendered?.bbox?.size;
   const shownPane = calibration ? null : pane;
   /** The pane toggles and the phone bar stay visible while calibrating; using them returns to the part. */
@@ -740,7 +787,7 @@ export function App() {
           }}
         />
       )}
-      {settingsOpen && <SettingsDialog focus={settingsOpen === "costs" ? "costs" : undefined} info={sysInfo} onInfo={setSysInfo} onClose={() => setSettingsOpen(false)} printer={printer} onPrinter={setPrinter} />}
+      {settingsOpen && <SettingsDialog focus={settingsOpen === "costs" ? "costs" : undefined} info={sysInfo} onInfo={setSysInfo} onClose={() => setSettingsOpen(false)} printer={printer} onPrinter={setPrinter} onRenamePrinter={renamePrinter} />}
 
       <aside className="sidebar">
         {welcomeCard("welcome-in-sidebar")}
@@ -755,10 +802,10 @@ export function App() {
         )}
         {thanks && <p className="chat-note rated-thanks" data-testid="rated-thanks">{t("remind.thanks")}</p>}
         <ProfilePanel
-          profile={profile}
+          profile={ownProfile}
           material={material}
           onMaterial={setMaterial}
-          {...(calibration ? {} : { onPrinter: setPrinter, savedPrinters, rated: ratedPrints, counts: ratedCounts, start: profileStart })}
+          {...(calibration ? {} : { onPrinter: setPrinter, savedPrinters, rated: ratedPrints, counts: ratedCounts, start: profileStart, onUndo: undoProfile, ...(profileSaved ? { onReset: startOver } : {}) })}
           onCalibrate={calibration ? undefined : () => setCalibration({ kind: "printed", nominal: 8 })}
           {...(suggestion && !calibration
             ? {
@@ -768,7 +815,7 @@ export function App() {
                   onApply: () => {
                     // Changed elsewhere meanwhile: the suggestion was made for other values.
                     saveProfile((current) => {
-                      if (JSON.stringify([current.printed, current.external, current.thread]) !== JSON.stringify([profile.printed, profile.external, profile.thread])) throw new Error(t("profile.changedElsewhere"));
+                      if (JSON.stringify([current.printed, current.external, current.thread]) !== JSON.stringify([ownProfile.printed, ownProfile.external, ownProfile.thread])) throw new Error(t("profile.changedElsewhere"));
                       return withHistory(suggestion.profile, current, "feedback");
                     }).then(
                       () => toast(t("toast.profileUpdated")),
@@ -785,7 +832,7 @@ export function App() {
           <CalibrationPanel
             setup={calibration}
             onSetup={setCalibration}
-            profile={profile}
+            profile={ownProfile}
             onSave={saveProfile}
             onClose={() => {
               setCalibration(undefined);
@@ -803,6 +850,8 @@ export function App() {
             <PartBar
               part={openPart}
               dirty={dirty}
+              {...(otherClearances ? { clearances: "changed" as const } : profile !== ownProfile && clearancesChanged(openPart, ownProfile, code) ? { clearances: "asMade" as const } : {})}
+              {...(openPart?.madeWith?.id === ownProfile.id ? { onAsMade: (on: boolean) => setOpenPart((p) => p && { ...p, asMade: on }) } : {})}
               disabled={saving || chatBusy}
               {...(saveError ? { error: saveError } : {})}
               onSaveVersion={async (note) => !!(await savePart({ note }))}
@@ -875,7 +924,13 @@ export function App() {
               })}
             </span>
           )}
-          {rendered?.result.ok && <span className="muted">{t("viewer.renderedIn", { ms: rendered.result.ms })}</span>}
+          {(slow || stopped) && (
+            <span className="long-render" data-testid="long-render">
+              {t(slow ? "viewer.slow" : "viewer.stopped")}
+              <button type="button" onClick={slow ? stop : again}>{t(slow ? "viewer.stop" : "viewer.again")}</button>
+            </span>
+          )}
+          {rendered?.result.ok && !slow && !stopped && <span className="muted">{t("viewer.renderedIn", { ms: rendered.result.ms })}</span>}
           {errors === 0 && missingCode && !calibration && !platePreview && (
             <button className="link warning show-errors" onClick={() => setPane("code")} data-testid="show-missing">
               <Icon name="alert" size={14} /> {t("log.missing")}

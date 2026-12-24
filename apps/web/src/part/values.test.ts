@@ -1,6 +1,6 @@
 import { parseCustomizer } from "@partailor/core";
 import { describe, expect, it } from "vitest";
-import { fileName, fingerprintValues, keepCompatible, partFingerprint } from "./values";
+import { fileName, fingerprintValues, hasWork, keepCompatible, partFingerprint } from "./values";
 
 describe("part values", () => {
   it("keeps only values that still fit the parameters", () => {
@@ -20,5 +20,20 @@ describe("part values", () => {
     expect(fileName("Café 2/3")).toBe("Cafe-2-3");
     expect(fileName("!!!")).toBe("partailor-part");
     expect(fileName("x".repeat(80))).toHaveLength(60);
+  });
+});
+
+describe("hasWork", () => {
+  const code = "w = 10; // [1:20]\n";
+  const params = parseCustomizer(code);
+  it("is false for an untouched template, also with a slider back at its default", () => {
+    expect(hasWork({ code, values: {}, params, talked: false }, [code])).toBe(false);
+    expect(hasWork({ code, values: { w: 10 }, params, talked: false }, [code])).toBe(false);
+  });
+  it("is true for changed values, own code or a conversation", () => {
+    expect(hasWork({ code, values: { w: 12 }, params, talked: false }, [code])).toBe(true);
+    expect(hasWork({ code, values: {}, params, talked: false }, [])).toBe(true);
+    expect(hasWork({ code, values: {}, params, talked: true }, [code])).toBe(true);
+    expect(hasWork({ code: " \n", values: {}, params: [], talked: false }, [code])).toBe(false);
   });
 });

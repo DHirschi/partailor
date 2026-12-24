@@ -9,11 +9,15 @@ interface Toast {
   text: string;
   /** Tapping the toast does this, e.g. goes to what it is about. */
   onTap?: () => void;
+  /** A button next to the text does it instead, e.g. "Undo". */
+  action?: string;
 }
 
 const SHOW_MS = 2600;
 /** Longer, to leave time for the tap. */
 const SHOW_TAP_MS = 5000;
+/** Longer still: read what happened, then decide. */
+const SHOW_ACTION_MS = 9000;
 let toasts: Toast[] = [];
 let nextId = 1;
 const listeners = new Set<() => void>();
@@ -24,13 +28,13 @@ function remove(id: number) {
   emit();
 }
 
-export function toast(text: string, onTap?: () => void) {
+export function toast(text: string, onTap?: () => void, action?: string) {
   const id = nextId++;
   // The same action again replaces its toast instead of stacking up.
-  const others = onTap ? toasts.filter((t) => !t.onTap) : toasts;
-  toasts = [...others.slice(-2), { id, text, ...(onTap ? { onTap } : {}) }]; // at most three at once
+  const others = onTap ? toasts.filter((t) => !t.onTap || t.action !== action) : toasts;
+  toasts = [...others.slice(-2), { id, text, ...(onTap ? { onTap } : {}), ...(action ? { action } : {}) }]; // at most three at once
   emit();
-  setTimeout(() => remove(id), onTap ? SHOW_TAP_MS : SHOW_MS);
+  setTimeout(() => remove(id), action ? SHOW_ACTION_MS : onTap ? SHOW_TAP_MS : SHOW_MS);
 }
 
 const subscribe = (l: () => void) => {
@@ -55,7 +59,17 @@ export function Toasts() {
   return (
     <div ref={ref} className="toasts" popover="manual" role="status" aria-live="polite" data-testid="toasts">
       {list.map((t) =>
-        t.onTap ? (
+        t.onTap && t.action ? (
+          <div key={t.id} className="toast toast-action">
+            <span>{t.text}</span>
+            <button type="button" onClick={() => {
+              remove(t.id);
+              t.onTap?.();
+            }}>
+              {t.action}
+            </button>
+          </div>
+        ) : t.onTap ? (
           <button key={t.id} type="button" className="toast toast-tap" onClick={() => {
             remove(t.id);
             t.onTap?.();

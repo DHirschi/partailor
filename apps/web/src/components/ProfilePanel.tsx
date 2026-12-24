@@ -21,13 +21,17 @@ interface Props {
   rated?: number;
   /** Rated prints per mate and fit, shown next to each clearance. */
   counts?: Record<Mate, Record<Fit, number>>;
+  /** Takes back the last change; offered while the profile knows what was before. */
+  onUndo?: () => void;
+  /** Forgets everything learned; absent while nothing is saved. */
+  onReset?: () => void;
   /** Where the values of an unsaved profile come from. */
   start?: StartInfo;
   /** Clearance changes suggested by print feedback; `drift` when a fit that fitted went one way several times. */
   suggestion?: { changes: FitChange[]; drift?: Drift[]; onApply: () => void; onDismiss: () => void };
 }
 
-export function ProfilePanel({ profile, material, onMaterial, onPrinter, savedPrinters = [], rated, counts, start, onCalibrate, suggestion }: Props) {
+export function ProfilePanel({ profile, material, onMaterial, onPrinter, savedPrinters = [], rated, counts, start, onUndo, onReset, onCalibrate, suggestion }: Props) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const mm = signedMm;
@@ -99,7 +103,12 @@ export function ProfilePanel({ profile, material, onMaterial, onPrinter, savedPr
             </tr>
             <tr className={profile.thread ? "" : "muted"}>
               <th title={t("profile.threadHint")}>{t("profile.thread")}{profile.calibratedAt.thread ? " ✓" : ""}</th>
-              {FITS.map((f) => <td key={f}>{mm(threadFits(profile)[f])}</td>)}
+              {FITS.map((f) => (
+                <td key={f}>
+                  {mm(threadFits(profile)[f])}
+                  {counts?.thread[f] ? <small className="fit-source muted">{t("profile.prints", { count: counts.thread[f] })}</small> : null}
+                </td>
+              ))}
             </tr>
             <tr>
               <th>{t("profile.holeComp")}</th>
@@ -126,6 +135,12 @@ export function ProfilePanel({ profile, material, onMaterial, onPrinter, savedPr
       )}
       {open && <FitCode profile={profile} calibrated={state !== "none"} />}
       {open && profile.history && profile.history.length > 0 && <History history={profile.history} />}
+      {open && ((onUndo && profile.before) || onReset) && (
+        <div className="profile-back">
+          {onUndo && profile.before && <button className="link" onClick={onUndo} data-testid="profile-undo">{t("profile.undo")}</button>}
+          {onReset && <button className="link" onClick={onReset} data-testid="profile-reset">{t("profile.reset")}</button>}
+        </div>
+      )}
       {suggestion && (
         <div className="suggestion" data-testid="profile-suggestion">
           <strong>{t(suggestion.drift?.length ? "suggest.driftTitle" : "suggest.title")}</strong>

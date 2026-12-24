@@ -1,3 +1,4 @@
+import { defaultProfile } from "@partailor/core";
 import { describe, expect, it } from "vitest";
 import { loadDraft, saveDraft, type Draft } from "./draft";
 
@@ -45,4 +46,14 @@ describe("draft", () => {
     saveDraft({ ...clip, code: "x".repeat(300) }, [small]);
     expect(loadDraft([small])).toBeUndefined();
   });
+});
+
+it("drops a broken profile from the draft instead of failing on it", () => {
+  const store = fakeStore();
+  const openPart = { id: "a", name: "Hook", n: 1, saved: "x" };
+  saveDraft({ ...hook, openPart: { ...openPart, madeWith: { id: "x" } as never, asMade: true } }, [store]);
+  expect(loadDraft([store])!.openPart).toEqual(openPart);
+  const madeWith = defaultProfile("PLA");
+  saveDraft({ ...hook, openPart: { ...openPart, madeWith, asMade: true } }, [store]);
+  expect(loadDraft([store])!.openPart).toEqual({ ...openPart, madeWith, asMade: true });
 });

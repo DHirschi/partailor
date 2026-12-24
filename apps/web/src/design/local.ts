@@ -188,7 +188,8 @@ async function keepAwake(): Promise<() => void> {
 function designRenderer(profileScad: string) {
   const renderer = new ScadRenderer();
   const render = async (code: string): Promise<RenderOutcome> => {
-    const r = await renderer.renderAlways({ code, defines: [], libraries: { "partailor.scad": partailorLib, "partailor_profile.scad": profileScad, ...LEGACY_LIBRARY } });
+    // Nobody else can stop this renderer, so there is always a result.
+    const r = (await renderer.renderAlways({ code, defines: [], libraries: { "partailor.scad": partailorLib, "partailor_profile.scad": profileScad, ...LEGACY_LIBRARY } }))!;
     const params = parseCustomizer(code);
     if (!r.ok || !r.stl) return { ok: false, params, echoes: r.echoes, warnings: r.warnings, errors: r.errors, triangles: 0 };
     const { positions } = parseStl(r.stl);

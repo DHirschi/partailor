@@ -25,4 +25,4 @@ export interface RenderResult {
   ms: number;
 }
 
-export type WorkerMessage = RenderResult | { type: "ready" } | { type: "fatal"; message: string };
+export type WorkerMessage = RenderResult | { type: "started"; id: number } | { type: "ready" } | { type: "fatal"; message: string };

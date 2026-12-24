@@ -1,3 +1,4 @@
+import type { FitProfile } from "@partailor/core";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -8,11 +9,19 @@ export interface OpenPart {
   n: number;
   /** Fingerprint of code, values and material at that version. */
   saved: string;
+  /** The profile that version was made with; missing for parts opened before this was kept. */
+  madeWith?: FitProfile;
+  /** Shown with the clearances of that time instead of the current ones. */
+  asMade?: boolean;
 }
 
 interface Props {
   part: OpenPart | null;
   dirty: boolean;
+  /** "changed": the clearances differ from the open version's; "asMade": those of that time are in use. */
+  clearances?: "changed" | "asMade";
+  /** Switches between the current clearances and those of that time; absent when they belong to another profile. */
+  onAsMade?: (on: boolean) => void;
   disabled: boolean;
   error?: string;
   /** Both answer whether it was saved; if not, the typed text stays. */
@@ -22,7 +31,7 @@ interface Props {
 }
 
 /** Shows which library part is open and saves new versions or new parts. */
-export function PartBar({ part, dirty, disabled, error, onSaveVersion, onSaveNew, onNew }: Props) {
+export function PartBar({ part, dirty, clearances, onAsMade, disabled, error, onSaveVersion, onSaveNew, onNew }: Props) {
   const { t } = useTranslation();
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
@@ -40,6 +49,17 @@ export function PartBar({ part, dirty, disabled, error, onSaveVersion, onSaveNew
           </span>
         )}
       </div>
+
+      {part && clearances && (
+        <p className="chat-note" data-testid="part-clearances">
+          {t(clearances === "changed" ? "part.clearancesChanged" : "part.clearancesAsMade", { n: part.n })}{" "}
+          {onAsMade && (
+            <button type="button" className="link" disabled={disabled} onClick={() => onAsMade(clearances === "changed")}>
+              {t(clearances === "changed" ? "part.useAsMade" : "part.useCurrent")}
+            </button>
+          )}
+        </p>
+      )}
 
       {part && !naming && dirty && (
         <form

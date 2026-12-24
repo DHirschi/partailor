@@ -32,6 +32,10 @@ export function useRender(source: RenderSource | undefined, profileScad: string)
   const [engineError, setEngineError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [rendered, setRendered] = useState<Rendered>();
+  /** The render under way takes long, so it can be stopped. */
+  const [slow, setSlow] = useState(false);
+  /** The source whose render was stopped; it is not rendered again until something changes. */
+  const [stopped, setStopped] = useState<RenderSource>();
   const rendererRef = useRef<ScadRenderer>(undefined);
 
   useEffect(() => {
@@ -40,6 +44,7 @@ export function useRender(source: RenderSource | undefined, profileScad: string)
       setEngine(s);
       setEngineError(msg);
     };
+    r.onSlow = setSlow;
     rendererRef.current = r;
     return () => r.dispose();
   }, []);
@@ -61,6 +66,7 @@ export function useRender(source: RenderSource | undefined, profileScad: string)
   useEffect(() => {
     const renderer = rendererRef.current;
     if (!renderer || !job) return;
+    setStopped(undefined);
     const handle = setTimeout(async () => {
       setBusy(true);
       const result = await renderer.render({
@@ -84,12 +90,12 @@ export function useRender(source: RenderSource | undefined, profileScad: string)
     return () => clearTimeout(handle);
   }, [job, profileScad]);
 
-  const latest = useRef({ rendered, source, profileScad });
+  const latest = useRef({ rendered, source, profileScad, stopped });
   const waiting = useRef<(() => void)[]>([]);
-  latest.current = { rendered, source, profileScad };
+  latest.current = { rendered, source, profileScad, stopped };
   useEffect(() => {
     for (const go of waiting.current.splice(0)) go();
-  }, [rendered, source, profileScad]);
+  }, [rendered, source, profileScad, stopped]);
   /**
    * The model of what is in the editor right now, once it is rendered; undefined when it changed again meanwhile.
    * An export right after an edit must not pair the old shape with the new code.
@@ -100,8 +106,15 @@ export function useRender(source: RenderSource | undefined, profileScad: string)
       const now = latest.current;
       if (!want.source || now.source !== want.source || now.profileScad !== want.profileScad) return undefined;
       if (now.rendered?.source === want.source && now.rendered.profileScad === want.profileScad) return now.rendered;
+      if (now.stopped === want.source) return undefined;
       await new Promise<void>((go) => waiting.current.push(go));
     }
+  }, []);
+
+  const stop = useCallback(() => {
+    rendererRef.current?.stop();
+    setBusy(false);
+    setStopped(latest.current.source);
   }, []);
 
   /** Renders other code once with the same library and profile, without replacing the shown model. */
@@ -119,5 +132,5 @@ export function useRender(source: RenderSource | undefined, profileScad: string)
   );
 
   const status: RenderStatus = engine === "error" ? "error" : busy ? "rendering" : engine;
-  return { rendered, busy, status, engineError, renderOnce, whenRendered };
+  return { rendered, busy, status, engineError, renderOnce, whenRendered, slow, stopped: !!stopped && stopped === source, stop, again: () => setRetry((n) => n + 1) };
 }

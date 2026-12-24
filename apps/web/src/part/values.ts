@@ -31,6 +31,17 @@ export function partFingerprint(code: string, values: Record<string, ScadValue>,
   return JSON.stringify([code, fingerprintValues(values), material]);
 }
 
+/**
+ * Whether an unsaved part holds anything to lose: changed sliders, code of its own (not one of the `known` starting
+ * codes) or a conversation.
+ */
+export function hasWork(part: { code: string; values: Record<string, ScadValue>; params: Param[]; talked: boolean }, known: readonly string[]): boolean {
+  if (part.talked) return true;
+  if (!part.code.trim()) return false;
+  if (!known.includes(part.code)) return true;
+  return part.params.some((p) => part.values[p.name] !== undefined && JSON.stringify(part.values[p.name]) !== JSON.stringify(p.default));
+}
+
 /** ASCII-only file name: some browsers and printer storage drop or mangle umlauts. */
 export function fileName(name: string): string {
   const ascii = name

@@ -3,7 +3,7 @@
  * belong together, so they are always written together: with one of them from another tab, an export would save the
  * wrong design. Each tab keeps its own draft (sessionStorage); a new tab starts from the last one used (localStorage).
  */
-import type { ScadValue } from "@partailor/core";
+import { normalizeProfile, type ScadValue } from "@partailor/core";
 import type { OpenPart } from "./components/PartBar";
 import { storageKey } from "./mode";
 import { local, readJson, readText, tabStorage, writeJson, writeText } from "./storage";
@@ -18,11 +18,22 @@ export interface Draft {
   openPart: OpenPart | null;
 }
 
+/** A profile that is not usable would stop every render: better without it. */
+function cleanPart(part: OpenPart | null): OpenPart | null {
+  if (!part?.madeWith) return part;
+  const { madeWith, asMade, ...rest } = part;
+  try {
+    return { ...rest, madeWith: normalizeProfile(madeWith), ...(asMade ? { asMade } : {}) };
+  } catch {
+    return rest;
+  }
+}
+
 export function loadDraft(stores = [tabStorage(), local()]): Draft | undefined {
   for (const store of stores) {
     if (!store) continue;
     const code = readText(CODE_KEY, store);
-    if (code !== null) return { code, values: readJson<Draft["values"] | null>(VALUES_KEY, null, store) ?? {}, openPart: readJson<OpenPart | null>(PART_KEY, null, store) };
+    if (code !== null) return { code, values: readJson<Draft["values"] | null>(VALUES_KEY, null, store) ?? {}, openPart: cleanPart(readJson<OpenPart | null>(PART_KEY, null, store)) };
   }
   return undefined;
 }

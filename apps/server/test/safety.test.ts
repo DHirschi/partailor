@@ -252,8 +252,8 @@ describe("back to the previous version", () => {
     expect((await app.inject({ method: "POST", url: "/api/system/rollback", payload: { restoreData: true } })).statusCode).toBe(409);
 
     writeSettings({ passwordHash: hashPassword("geheim123"), sessionSecret: "s" });
-    const { sessionToken } = await import("../src/auth.js");
-    const cookie = `p2f_session=${sessionToken("s")}`;
+    const { createSession } = await import("../src/sessions.js");
+    const cookie = `p2f_session=${createSession()}`;
     const r = await app.inject({ method: "POST", url: "/api/system/rollback", payload: { restoreData: true }, headers: { cookie } });
     expect(r.statusCode).toBe(202);
     expect(listBackups(backupDir(file))[0]?.kind).toBe("before-rollback");
@@ -272,9 +272,9 @@ describe("back to the previous version", () => {
     db.exec("PRAGMA user_version = 99");
     db.close();
     writeSettings({ passwordHash: hashPassword("geheim123"), sessionSecret: "s" });
-    const { sessionToken } = await import("../src/auth.js");
+    const { createSession } = await import("../src/sessions.js");
     const app = await buildApp({ logLevel: "silent", dbFile: file, updater: new Updater(docker(images, []), registry, "self") });
-    const headers = { cookie: `p2f_session=${sessionToken("s")}` };
+    const headers = { cookie: `p2f_session=${createSession()}` };
     expect(((await app.inject({ url: "/api/system", headers })).json() as { rollback: { migrated: boolean } }).rollback.migrated).toBe(true);
     const r = await app.inject({ method: "POST", url: "/api/system/rollback", payload: { restoreData: false }, headers });
     expect(r.json()).toMatchObject({ error: "data_must_go_back" });

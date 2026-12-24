@@ -1,5 +1,5 @@
 import { errorText } from "../errorText";
-import { DEFAULT_VOLUME, DEFAULT_WATTS, MAX_WATTS, MIN_WATTS, isListedPrinter, isUndescribed, MAX_PRINTER_NAME, MAX_SIZE, MIN_SIZE, PRINTER_SPEEDS, printerSpec, type PrinterSpec, type PrinterSpeed } from "@partailor/core";
+import { DEFAULT_VOLUME, DEFAULT_WATTS, MAX_WATTS, MIN_WATTS, isListedPrinter, isUndescribed, normalizePrinter, MAX_PRINTER_NAME, MAX_SIZE, MIN_SIZE, PRINTER_SPEEDS, printerSpec, type PrinterSpec, type PrinterSpeed } from "@partailor/core";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { deletePrinter, savePrinter, useCustomPrinters } from "../printers";
@@ -28,7 +28,7 @@ const ownSizes = (p: PrinterSpec) => {
   return p.speed !== listed.speed || p.volume.some((v, i) => v !== listed.volume[i]);
 };
 
-export function PrintersSection({ printer, onPrinter }: { printer: string; onPrinter: (name: string) => void }) {
+export function PrintersSection({ printer, onPrinter, onRename }: { printer: string; onPrinter: (name: string) => void; onRename: (from: string, to: string) => Promise<void> }) {
   const { t } = useTranslation();
   const custom = useCustomPrinters();
   const current = printerSpec(printer, custom);
@@ -44,7 +44,10 @@ export function PrintersSection({ printer, onPrinter }: { printer: string; onPri
   async function save() {
     if (!draft) return;
     try {
-      const saved = await savePrinter({ name: draft.name, volume: draft.volume, speed: draft.speed, ...(draft.watts !== undefined && { watts: draft.watts }) }, draft.previous);
+      const input = normalizePrinter({ name: draft.name, volume: draft.volume, speed: draft.speed, ...(draft.watts !== undefined && { watts: draft.watts }) });
+      // The profiles first: should the printer then not be saved, trying again finishes the rename.
+      if (draft.previous && draft.previous !== input.name) await onRename(draft.previous, input.name);
+      const saved = await savePrinter(input, draft.previous);
       // A new printer, or the current one under a new name, becomes the one in use.
       if (!draft.previous || draft.previous === printer) onPrinter(saved.name);
       setDraft(undefined);

@@ -23,8 +23,29 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }, []);
 
   if (!status) return null;
+  if (status.damaged && !status.loggedIn) return <DamagedScreen />;
   if (status.passwordSet && !status.loggedIn) return <LoginScreen onDone={setStatus} />;
   return <AuthContext.Provider value={{ status, setStatus }}>{children}</AuthContext.Provider>;
+}
+
+/** No password can be checked: only someone at the server can go on. */
+function DamagedScreen() {
+  const { t } = useTranslation();
+  return (
+    <div className="login">
+      <div className="login-card" role="alert" data-testid="settings-damaged">
+        <div className="brand">
+          <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width={32} height={32} />
+          <h1>
+            Partailor <span className="edition">{EDITION}</span>
+          </h1>
+        </div>
+        <p>{t("auth.damaged")}</p>
+        <p className="muted">{t("auth.damagedFix")}</p>
+        <button className="primary" onClick={() => window.location.reload()}>{t("auth.damagedRetry")}</button>
+      </div>
+    </div>
+  );
 }
 
 function LoginScreen({ onDone }: { onDone: (s: AuthStatus) => void }) {

@@ -220,8 +220,9 @@ Mac Safari → File → *Add to Dock*; Chrome/Edge: install icon in the address 
 - **Share a part** (Code tab): *Export* writes the code with the current slider values as `.scad`, or as
   `.zip` with `partailor.scad` and your fit profile when the part uses the library, so it also opens in
   OpenSCAD. *Import…* reads a `.scad` or such a `.zip` (also from Printables) as a new part.
-- **Password** (Partailor Server, optional, ⚙︎ in the header): with one set, every device logs in once (scrypt hash, signed cookie).
-  Forgotten: `docker exec partailor node dist/cli.js reset-password`.
+- **Password** (Partailor Server, optional, ⚙︎ in the header): with one set, every device logs in once (scrypt hash; a login ends after 90 days without use, with *Log out*, or for all devices with *Log out everywhere*).
+  If `settings.json` is damaged, Partailor stays locked instead of dropping the password.
+  Forgotten or damaged: `docker exec partailor node dist/cli.js reset-password`.
 - **Update button** (Partailor Server in Docker): the app compares its image with the registry and, on request, pulls the new
   image and replaces its own container with the same settings via a short-lived helper container, rolling back if the
   new version doesn't start. Needs `-v /var/run/docker.sock:/var/run/docker.sock` (and the folder with the host's docker login, e.g. `-v /root/.docker:/run/docker-config:ro`, on ZimaOS `/DATA/.docker`,

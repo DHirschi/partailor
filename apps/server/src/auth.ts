@@ -1,7 +1,7 @@
 /**
  * Optional password protection. With a password set, every /api route except
- * the few listed in PUBLIC needs a signed session cookie; the web app shows a
- * login screen until it has one. The password is stored as a scrypt hash.
+ * the few listed in PUBLIC needs a session cookie (see sessions.ts); the web app
+ * shows a login screen until it has one. The password is stored as a scrypt hash.
  */
 import crypto from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -9,10 +9,10 @@ import { viaIngress } from "./homeassistant.js";
 import { HOST_REFUSED_PAGE, isAllowedHost } from "./host.js";
 import { fromOutside } from "./network.js";
 import { viaHttps } from "./security.js";
-import { readSettings, writeSettings, type StoredSettings } from "./settings.js";
+import { createSession, endAllSessions, endSession, SESSION_DAYS, useSession } from "./sessions.js";
+import { readSettings, setDamagedAside, settingsDamaged, writeSettings, type StoredSettings } from "./settings.js";
 
 export const COOKIE = "p2f_session";
-const SESSION_DAYS = 365;
 export const MIN_PASSWORD = 6;
 const PUBLIC = new Set(["/api/health", "/api/selftest", "/api/auth/status", "/api/auth/login", "/api/auth/logout"]);
 /** What a visitor from outside the home network may still change without a password: setting one. */
@@ -21,7 +21,7 @@ const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /** Without a password, from outside the home network (see network.ts); never through Home Assistant's Ingress. */
 export function outsideWithoutPassword(req: FastifyRequest, s: StoredSettings = readSettings()): boolean {
-  return !s.passwordHash && !viaIngress(req.socket.remoteAddress) && fromOutside(req.socket.remoteAddress, req.headers["x-forwarded-for"]);
+  return !s.passwordHash && !settingsDamaged() && !viaIngress(req.socket.remoteAddress) && fromOutside(req.socket.remoteAddress, req.headers["x-forwarded-for"]);
 }
 
 export function hashPassword(password: string): string {
@@ -37,23 +37,6 @@ export function checkPassword(password: string, stored: string): boolean {
   return expected.length === actual.length && crypto.timingSafeEqual(actual, expected);
 }
 
-const sign = (secret: string, expires: number) => crypto.createHmac("sha256", secret).update(String(expires)).digest("base64url");
-
-export function sessionToken(secret: string, now = Date.now()): string {
-  const expires = now + SESSION_DAYS * 864e5;
-  return `${expires}.${sign(secret, expires)}`;
-}
-
-export function validSession(token: string | undefined, secret: string | undefined, now = Date.now()): boolean {
-  if (!token || !secret) return false;
-  const [exp, mac] = token.split(".");
-  const expires = Number(exp);
-  if (!mac || !Number.isFinite(expires) || expires < now) return false;
-  const expected = Buffer.from(sign(secret, expires));
-  const given = Buffer.from(mac);
-  return given.length === expected.length && crypto.timingSafeEqual(given, expected);
-}
-
 function cookieValue(req: FastifyRequest, name: string): string | undefined {
   for (const part of (req.headers.cookie ?? "").split(";")) {
     const [k, ...v] = part.trim().split("=");
@@ -67,8 +50,14 @@ function cookieValue(req: FastifyRequest, name: string): string | undefined {
   return undefined;
 }
 
-export function isLoggedIn(req: FastifyRequest, s: StoredSettings = readSettings()): boolean {
-  return !s.passwordHash || viaIngress(req.socket.remoteAddress) || validSession(cookieValue(req, COOKIE), s.sessionSecret);
+/** Whether this request may use the API. With `reply`, a login in use is extended in the browser too. */
+export function isLoggedIn(req: FastifyRequest, s: StoredSettings = readSettings(), reply?: FastifyReply): boolean {
+  if (viaIngress(req.socket.remoteAddress)) return true;
+  if (!s.passwordHash) return !settingsDamaged();
+  const token = cookieValue(req, COOKIE);
+  const { valid, renewed } = useSession(token);
+  if (renewed && reply) setSessionCookie(req, reply, token!);
+  return valid;
 }
 
 /** Cookie attributes; Secure when the browser came over HTTPS (on plain http in the home network it would be dropped). */
@@ -76,14 +65,16 @@ function cookieFlags(req: FastifyRequest): string {
   return `Path=/; HttpOnly; SameSite=Lax${viaHttps(req.headers, (req.raw.socket as { encrypted?: boolean }).encrypted === true) ? "; Secure" : ""}`;
 }
 
-function setSessionCookie(req: FastifyRequest, reply: FastifyReply, secret: string) {
-  reply.header("Set-Cookie", `${COOKIE}=${sessionToken(secret)}; ${cookieFlags(req)}; Max-Age=${SESSION_DAYS * 86400}`);
+function setSessionCookie(req: FastifyRequest, reply: FastifyReply, token: string) {
+  reply.header("Set-Cookie", `${COOKIE}=${token}; ${cookieFlags(req)}; Max-Age=${SESSION_DAYS * 86400}`);
 }
 
-/** Removes the password (for the reset command when it is forgotten). */
+/** Removes the password and ends all logins (also for the reset command when it is forgotten). */
 export function resetPassword(): void {
+  setDamagedAside();
   const { passwordHash: _p, sessionSecret: _s, ...rest } = readSettings();
   writeSettings(rest);
+  endAllSessions();
 }
 
 // Slows down guessing: after 5 wrong passwords from one address, each further try waits for a cool-down.
@@ -98,7 +89,7 @@ function forgetOldFailures(now = Date.now()) {
 export async function registerAuth(app: FastifyInstance) {
   app.addHook("onRequest", async (req, reply) => {
     // Without a password, foreign names are refused (DNS rebinding, see host.ts).
-    if (!isAllowedHost(req.headers.host) && !viaIngress(req.socket.remoteAddress) && !readSettings().passwordHash) {
+    if (!isAllowedHost(req.headers.host) && !viaIngress(req.socket.remoteAddress) && !readSettings().passwordHash && !settingsDamaged()) {
       if (req.url.startsWith("/api/")) return reply.code(403).send({ error: "host_not_allowed" });
       return reply.code(403).type("text/html; charset=utf-8").send(HOST_REFUSED_PAGE);
     }
@@ -109,16 +100,17 @@ export async function registerAuth(app: FastifyInstance) {
       return reply.code(403).send({ error: "outside_read_only" });
     }
     if (!route?.startsWith("/api/") || PUBLIC.has(route)) return;
-    if (!isLoggedIn(req)) return reply.code(401).send({ error: "auth_required" });
+    if (!isLoggedIn(req, undefined, reply)) return reply.code(401).send({ error: "auth_required" });
   });
 
-  app.get("/api/auth/status", async (req) => {
+  app.get("/api/auth/status", async (req, reply) => {
     const s = readSettings();
-    return { passwordSet: !!s.passwordHash, loggedIn: isLoggedIn(req, s), ...(outsideWithoutPassword(req, s) ? { outside: true } : {}) };
+    return { passwordSet: !!s.passwordHash, loggedIn: isLoggedIn(req, s, reply), ...(settingsDamaged() ? { damaged: true } : {}), ...(outsideWithoutPassword(req, s) ? { outside: true } : {}) };
   });
 
   app.post<{ Body: { password?: string } }>("/api/auth/login", async (req, reply) => {
     const s = readSettings();
+    if (settingsDamaged()) return reply.code(503).send({ error: "settings_damaged" });
     if (!s.passwordHash) return { passwordSet: false, loggedIn: true };
     forgetOldFailures();
     const f = failures.get(req.ip);
@@ -130,12 +122,20 @@ export async function registerAuth(app: FastifyInstance) {
       return reply.code(401).send({ error: "wrong_password" });
     }
     failures.delete(req.ip);
-    setSessionCookie(req, reply, s.sessionSecret!);
+    setSessionCookie(req, reply, createSession());
     return { passwordSet: true, loggedIn: true };
   });
 
+  const dropCookie = (req: FastifyRequest, reply: FastifyReply) => reply.header("Set-Cookie", `${COOKIE}=; ${cookieFlags(req)}; Max-Age=0`);
   app.post("/api/auth/logout", async (req, reply) => {
-    reply.header("Set-Cookie", `${COOKIE}=; ${cookieFlags(req)}; Max-Age=0`);
+    endSession(cookieValue(req, COOKIE));
+    dropCookie(req, reply);
+    return { ok: true };
+  });
+
+  app.post("/api/auth/logout-all", async (req, reply) => {
+    endAllSessions();
+    dropCookie(req, reply);
     return { ok: true };
   });
 
@@ -150,8 +150,10 @@ export async function registerAuth(app: FastifyInstance) {
       return reply.code(400).send({ error: "password_too_short", min: MIN_PASSWORD });
     }
     const sessionSecret = crypto.randomBytes(32).toString("hex");
+    setDamagedAside();
     writeSettings({ ...s, passwordHash: hashPassword(password), sessionSecret });
-    setSessionCookie(req, reply, sessionSecret);
+    endAllSessions();
+    setSessionCookie(req, reply, createSession());
     return { passwordSet: true, loggedIn: true };
   });
 

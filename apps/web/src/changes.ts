@@ -15,6 +15,23 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    id: "2026-12-24-2",
+    en: [
+      "Ratings always reach the right profile: when your clearances changed, a download is saved as a new version. An older version tells you so, and can be shown with its clearances from back then.",
+      "Rate printed threads on their own, such as the lid of the screw jar. The thread clearances learn from it.",
+      "Printers with similar names each keep their own calibration, and renaming a printer takes its calibration along.",
+      "Less gets lost: switching templates can be undone, long renders can be stopped, and the profile can take back its last change or start over (Details).",
+      "Partailor Server: Log out now ends the login on the server too, and there is Log out everywhere. Logins end after 90 days without use. If you use a password, please log in once more after this update.",
+    ],
+    de: [
+      "Bewertungen landen immer beim richtigen Profil: Haben sich deine Spielmaße geändert, wird ein Download als neue Version gespeichert. Eine ältere Version weist darauf hin und lässt sich mit den Spielmaßen von damals zeigen.",
+      "Gedruckte Gewinde kannst du eigens bewerten, etwa den Deckel der Schraubdose. Die Gewinde-Spielmaße lernen daraus.",
+      "Drucker mit ähnlichen Namen behalten jeweils ihre eigene Kalibrierung, und beim Umbenennen eines Druckers kommt sie mit.",
+      "Es geht weniger verloren: Ein Vorlagenwechsel lässt sich rückgängig machen, lange Berechnungen lassen sich stoppen, und das Profil kann die letzte Änderung zurücknehmen oder neu beginnen (Details).",
+      "Partailor Server: Abmelden beendet die Anmeldung jetzt auch auf dem Server, dazu gibt es Überall abmelden. Anmeldungen enden nach 90 Tagen ohne Nutzung. Mit Passwort meldest du dich nach diesem Update bitte einmal neu an.",
+    ],
+  },
+  {
     id: "2026-12-24",
     en: [
       "Many small fixes from a big test round: slider values survive a reload, every tab keeps its own draft, and nothing is lost when the storage is full or the server cannot save.",

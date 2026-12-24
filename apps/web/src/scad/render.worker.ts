@@ -62,6 +62,7 @@ async function render(req: RenderRequest): Promise<RenderResult> {
   fs.mkdir("/work");
   fs.writeFile("/work/input.scad", req.code);
 
+  post({ type: "started", id: req.id });
   let exitCode: number;
   try {
     exitCode = instance.callMain([

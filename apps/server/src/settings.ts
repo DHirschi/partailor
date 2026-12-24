@@ -29,7 +29,7 @@ export interface StoredSettings {
   designPreviews?: boolean;
   /** scrypt hash of the app password; no password when absent. */
   passwordHash?: string;
-  /** Signs session cookies; replaced whenever the password changes, which logs everyone out. */
+  /** Signed the logins of older versions; still written, so going back to one of them works. */
   sessionSecret?: string;
   /** Past this many US dollars of AI design per day, Partailor asks before each further request; none when absent. */
   dailyWarnUsd?: number;
@@ -56,24 +56,55 @@ export function dataDir(): string {
 
 const file = () => path.join(dataDir(), "settings.json");
 
-export function readSettings(): StoredSettings {
+/** The settings; undefined when there is a file that cannot be read. Only a missing file means "nothing set yet". */
+function load(): StoredSettings | undefined {
+  let text: string;
   try {
-    return JSON.parse(fs.readFileSync(file(), "utf8")) as StoredSettings;
+    text = fs.readFileSync(file(), "utf8");
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "ENOENT" ? {} : undefined;
+  }
+  try {
+    const s: unknown = JSON.parse(text);
+    return s && typeof s === "object" && !Array.isArray(s) ? (s as StoredSettings) : undefined;
   } catch {
-    return {};
+    return undefined;
+  }
+}
+
+/** True when settings.json is there but unreadable: it may have held a password, so Partailor stays locked. */
+export const settingsDamaged = (): boolean => load() === undefined;
+
+/** The stored settings; empty when the file is damaged, so check `settingsDamaged` before trusting a missing password. */
+export const readSettings = (): StoredSettings => load() ?? {};
+
+/** Saving over a damaged file would lift the password it may have held. */
+export class SettingsDamagedError extends Error {
+  constructor() {
+    super("settings.json is damaged");
   }
 }
 
 /**
- * Writes the whole file at once (temporary file, then rename): a crash midway must not leave a broken file,
- * which would read as "no password set".
+ * Writes the whole file at once (temporary file, then rename): a crash midway must not leave a broken file.
  */
-export function writeSettings(s: StoredSettings): void {
-  fs.mkdirSync(dataDir(), { recursive: true });
-  const tmp = `${file()}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(s, null, 2), { mode: 0o600 });
+export function writeFileWhole(target: string, text: string): void {
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  const tmp = `${target}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, text, { mode: 0o600, flush: true });
   fs.chmodSync(tmp, 0o600);
-  fs.renameSync(tmp, file());
+  fs.renameSync(tmp, target);
+}
+
+export function writeSettings(s: StoredSettings): void {
+  if (settingsDamaged()) throw new SettingsDamagedError();
+  writeFileWhole(file(), JSON.stringify(s, null, 2));
+}
+
+/** Puts a damaged settings file aside, so new settings can be saved. Only when the user resets or sets the password. */
+export function setDamagedAside(): void {
+  if (!settingsDamaged()) return;
+  fs.renameSync(file(), path.join(dataDir(), `settings.damaged-${new Date().toISOString().replace(/[:.]/g, "-")}.json`));
 }
 
 export type KeySource = "env" | "settings" | null;

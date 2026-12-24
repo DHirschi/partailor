@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
-import { checkPassword, hashPassword, sessionToken, validSession } from "../src/auth.js";
+import { checkPassword, hashPassword } from "../src/auth.js";
 import { registryAuthHeader, type ContainerInspect, type Docker, type ImageInspect } from "../src/system/docker.js";
 import { successorSpec } from "../src/system/recreate.js";
 import { credentialsFor, parseImageRef, remoteDigest } from "../src/system/registry.js";
@@ -47,14 +47,6 @@ describe("password", () => {
     expect(h).not.toContain("geheim123");
     expect(checkPassword("geheim123", h)).toBe(true);
     expect(checkPassword("geheim124", h)).toBe(false);
-  });
-
-  it("signs sessions that expire and depend on the secret", () => {
-    const t = sessionToken("s1", 0);
-    expect(validSession(t, "s1", 1000)).toBe(true);
-    expect(validSession(t, "s2", 1000)).toBe(false);
-    expect(validSession(t, "s1", 400 * 864e5)).toBe(false);
-    expect(validSession(t.replace(/.$/, "x"), "s1", 1000)).toBe(false);
   });
 });
 

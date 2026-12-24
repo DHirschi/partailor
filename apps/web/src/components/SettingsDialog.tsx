@@ -1,7 +1,7 @@
 import { errorText } from "../errorText";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ApiError, health, logout, removePassword, restoreServerBackup, serverBackups, setDailyBackups, setPassword, startRollback, startUpdate, systemInfo, type RollbackInfo, type ServerBackups, type SystemInfo } from "../system/api";
+import { ApiError, health, logout, logoutAll, removePassword, restoreServerBackup, serverBackups, setDailyBackups, setPassword, startRollback, startUpdate, systemInfo, type RollbackInfo, type ServerBackups, type SystemInfo } from "../system/api";
 import { SOURCE_URL, STATIC } from "../mode";
 import { useAuth } from "./AuthGate";
 import { library, type RestoreResult } from "../library/api";
@@ -22,7 +22,7 @@ type Phase = "idle" | "pulling" | "restarting" | "done" | "failed";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export function SettingsDialog({ info, onInfo, onClose, printer, onPrinter, focus }: { info?: SystemInfo; onInfo: (i: SystemInfo) => void; onClose: () => void; printer: string; onPrinter: (name: string) => void; focus?: "costs" | undefined }) {
+export function SettingsDialog({ info, onInfo, onClose, printer, onPrinter, onRenamePrinter, focus }: { info?: SystemInfo; onInfo: (i: SystemInfo) => void; onClose: () => void; printer: string; onPrinter: (name: string) => void; onRenamePrinter: (from: string, to: string) => Promise<void>; focus?: "costs" | undefined }) {
   const { t, i18n } = useTranslation();
   const ref = useRef<HTMLDialogElement>(null);
   const [phase, setPhase] = useState<Phase>("idle");
@@ -118,7 +118,7 @@ export function SettingsDialog({ info, onInfo, onClose, printer, onPrinter, focu
       </div>
 
       <AppearanceSection />
-      <PrintersSection printer={printer} onPrinter={onPrinter} />
+      <PrintersSection printer={printer} onPrinter={onPrinter} onRename={onRenamePrinter} />
       <CostsSection printer={spec} />
       {!STATIC && <AmsSection />}
       {!STATIC && <McpSection />}
@@ -514,7 +514,11 @@ function PasswordSection() {
   return (
     <section>
       <h3>{t("auth.title")}</h3>
-      <p className="muted">{t(status.passwordSet ? "auth.isSet" : "auth.notSet")}</p>
+      {status.damaged ? (
+        <p className="chat-note error" data-testid="settings-damaged">{t("auth.damagedHere")}</p>
+      ) : (
+        <p className="muted">{t(status.passwordSet ? "auth.isSet" : "auth.notSet")}</p>
+      )}
       <form className="password-form" onSubmit={save}>
         {status.passwordSet && (
           <label className="field">
@@ -535,10 +539,12 @@ function PasswordSection() {
           <button className="primary" disabled={next.length < 6 || !repeat || (status.passwordSet && !current)}>
             {t(status.passwordSet ? "auth.change" : "auth.setButton")}
           </button>
+          {status.damaged && <button type="button" onClick={() => void remove()}>{t("auth.startOpen")}</button>}
           {status.passwordSet && (
             <>
               <button type="button" disabled={!current} onClick={() => void remove()}>{t("auth.remove")}</button>
-              <button type="button" className="link" onClick={() => void logout().then(() => setStatus({ ...status, loggedIn: false }))}>{t("auth.logout")}</button>
+              <button type="button" className="link" onClick={() => void logout().then(() => setStatus({ ...status, loggedIn: false }), fail)}>{t("auth.logout")}</button>
+              <button type="button" className="link" onClick={() => window.confirm(t("auth.logoutAllConfirm")) && void logoutAll().then(() => setStatus({ ...status, loggedIn: false }), fail)} data-testid="logout-all">{t("auth.logoutAll")}</button>
             </>
           )}
         </div>

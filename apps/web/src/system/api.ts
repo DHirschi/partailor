@@ -5,6 +5,8 @@ export interface AuthStatus {
   loggedIn: boolean;
   /** Opened from outside the home network without a password: Partailor only shows, it changes nothing. */
   outside?: boolean;
+  /** The settings file cannot be read: it may have held a password, so Partailor stays locked. */
+  damaged?: boolean;
 }
 
 export interface UpdateStatus {
@@ -71,6 +73,8 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
 export const authStatus = () => call<AuthStatus>("GET", "api/auth/status");
 export const login = (password: string) => call<AuthStatus>("POST", "api/auth/login", { password });
 export const logout = () => call<{ ok: boolean }>("POST", "api/auth/logout");
+/** Ends every login, this one included. */
+export const logoutAll = () => call<{ ok: boolean }>("POST", "api/auth/logout-all");
 export const setPassword = (password: string, current?: string) =>
   call<AuthStatus>("PUT", "api/auth/password", { password, ...(current ? { current } : {}) });
 export const removePassword = (current: string) => call<AuthStatus>("DELETE", "api/auth/password", { current });

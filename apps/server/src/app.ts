@@ -15,7 +15,7 @@ import { registerRoutes, type RouteOptions } from "./routes.js";
 import { registerSafetyRoutes, rollbackInfo } from "./safety.js";
 import { renderScad, type NodeRenderResult } from "./scad.js";
 import { isCrossSiteWrite, PERMISSIONS_POLICY, serverCsp } from "./security.js";
-import { dataDir, readSettings } from "./settings.js";
+import { dataDir, readSettings, SettingsDamagedError } from "./settings.js";
 import { Updater, versionInfo } from "./system/update.js";
 
 export interface AppOptions extends RouteOptions {
@@ -32,6 +32,7 @@ export async function buildApp(opts: AppOptions = {}): Promise<FastifyInstance> 
   // Validation problems become 400s; everything else stays a 500 without details.
   app.setErrorHandler((err, req, reply) => {
     if (err instanceof InputError) return reply.code(400).send({ error: "invalid", message: err.message });
+    if (err instanceof SettingsDamagedError) return reply.code(503).send({ error: "settings_damaged" });
     const status = (err as { statusCode?: number }).statusCode;
     if (status && status < 500) return reply.code(status).send({ error: "bad_request", message: (err as Error).message });
     req.log.error(err);

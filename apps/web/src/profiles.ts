@@ -2,7 +2,7 @@ import i18n from "i18next";
 import { errorText } from "./errorText";
 import { storageKey } from "./mode";
 import { readJson, readTabText, writeJson, writeTabText, writeText } from "./storage";
-import { cleanPrinterName, detectDrift, MATERIALS, profileId, DEFAULT_PRINTER, ratedCounts, startingProfileInfo, suggestProfile, type FitProfile, type Material, type StartInfo } from "@partailor/core";
+import { cleanPrinterName, detectDrift, findProfile, MATERIALS, DEFAULT_PRINTER, ratedCounts, resetToStart, samePrinter, startingProfileInfo, suggestProfile, type FitProfile, type Material, type StartInfo } from "@partailor/core";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { library, LOCAL_FALLBACK, RETRY_MS, type ProfileFeedback } from "./library/api";
 
@@ -35,6 +35,12 @@ async function loadFromLibrary(): Promise<Record<string, FitProfile>> {
   }
   writeText(LEGACY_KEY, null);
   return byId;
+}
+
+/** The profiles of printer `from` under its new name `to`, without those `to` already has. */
+export function movedProfiles(all: readonly FitProfile[], from: string, to: string): FitProfile[] {
+  const moving = all.filter((p) => samePrinter(p.printer, from));
+  return moving.filter((p) => !all.some((o) => !moving.includes(o) && o.material === p.material && samePrinter(o.printer, to))).map((p) => ({ ...p, printer: cleanPrinterName(to) }));
 }
 
 export function useProfiles() {
@@ -88,7 +94,7 @@ export function useProfiles() {
     if (store === "local") writeJson(LEGACY_KEY, stored);
   }, [store, stored]);
 
-  const saved = stored[profileId(printer, material)];
+  const saved = findProfile(Object.values(stored), printer, material);
   // An unsaved profile starts from another material calibrated on this printer, the atlas, or generic values.
   const starting = useMemo(() => (saved ? undefined : startingProfileInfo(material, printer, Object.values(stored))), [saved, material, printer, stored]);
   const profile = saved ?? starting!.profile;
@@ -123,19 +129,40 @@ export function useProfiles() {
     },
     [store, profile],
   );
-  const resetProfile = useCallback(
-    (p: FitProfile) => {
-      setStored((s) => {
-        const next = { ...s };
-        delete next[p.id];
-        return next;
-      });
-      if (store === "library") library.deleteProfile(p.id).catch((e: unknown) => setError(errorText(e)));
+  /** Forgets what the current profile learned; it starts over with the values a new one would get. */
+  const resetProfile = useCallback(async () => {
+    if (store === "loading") throw new Error(i18n.t("error.offline"));
+    const all = store === "local" ? Object.values(stored) : await library.listProfiles();
+    const current = all.find((p) => p.id === profile.id);
+    if (!current) return;
+    const others = all.filter((p) => p.id !== current.id);
+    const fresh = resetToStart(current, others);
+    // Without a saved profile the panel also tells where the values come from. A renamed printer's profile keeps
+    // its entry instead: its id leads to its ratings.
+    if (startingProfileInfo(current.material, current.printer, others).profile.id === current.id) {
+      if (store === "library") await library.deleteProfile(current.id);
+      setStored((s) => Object.fromEntries(Object.entries(s).filter(([id]) => id !== current.id)));
+    } else {
+      if (store === "library") await library.putProfile(fresh);
+      setStored((s) => ({ ...s, [fresh.id]: fresh }));
+    }
+  }, [store, stored, profile.id]);
+  /**
+   * Takes the profiles of a renamed printer along. They keep their ids, so the ratings of its parts still count. A
+   * material the new name already has a profile for stays with the old name: nothing is overwritten.
+   */
+  const renamePrinter = useCallback(
+    async (from: string, to: string) => {
+      if (store === "loading") throw new Error(i18n.t("error.offline"));
+      const all = store === "local" ? Object.values(stored) : await library.listProfiles();
+      const next = movedProfiles(all, from, to);
+      for (const p of next) if (store === "library") await library.putProfile(p);
+      setStored((s) => ({ ...s, ...Object.fromEntries(next.map((p) => [p.id, p])) }));
     },
-    [store],
+    [store, stored],
   );
 
-  return { profile, start, printer, setPrinter, savedPrinters, material, setMaterial, saveProfile, resetProfile, store, error };
+  return { profile, start, printer, setPrinter, savedPrinters, material, setMaterial, saved: !!saved, profiles: stored, saveProfile, resetProfile, renamePrinter, store, error };
 }
 
 const DISMISSED_KEY = storageKey("dismissedSuggestions");
