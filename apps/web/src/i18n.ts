@@ -9,7 +9,7 @@ const en = {
   error: {
     storageFull: "The browser's storage is full, so nothing was saved. Download a backup (⚙︎) and free up space on the device.",
     offline: "The server cannot be reached. Try again in a moment.",
-    server: "That did not work: the server reported an error. Its log has the details.",
+    server: "The server reported an error. Its log has the details.",
     storageBlocked: "The browser does not let Partailor store anything here (e.g. a private window or blocked site data). Open Partailor in a normal window.",
     reload: "Partailor was updated in another tab. Please reload this page.",
     notBackup: "This is not a readable Partailor backup file.",
@@ -950,7 +950,7 @@ const de: typeof en = {
   error: {
     storageFull: "Der Speicher des Browsers ist voll, es wurde nichts gespeichert. Lade eine Sicherung herunter (⚙︎) und schaffe Platz auf dem Gerät.",
     offline: "Der Server ist nicht erreichbar. Versuch es gleich noch einmal.",
-    server: "Das hat nicht geklappt: Der Server meldet einen Fehler. Details stehen im Server-Log.",
+    server: "Der Server meldet einen Fehler. Details stehen im Server-Log.",
     storageBlocked: "Der Browser lässt Partailor hier nichts speichern (z. B. privates Fenster oder gesperrte Website-Daten). Öffne Partailor in einem normalen Fenster.",
     reload: "Partailor wurde in einem anderen Tab aktualisiert. Bitte lade diese Seite neu.",
     notBackup: "Das ist keine lesbare Sicherungsdatei von Partailor.",

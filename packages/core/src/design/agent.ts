@@ -306,7 +306,10 @@ export async function runDesignTurn(opts: TurnOptions): Promise<TurnResult> {
         continue;
       }
       renders++;
-      const r = await render(input.code);
+      const r = await render(input.code).catch((e: unknown) => {
+        // A stopped turn also stops its render.
+        throw signal?.aborted ? new DesignError("aborted", "Cancelled") : e;
+      });
       onEvent({
         type: "render",
         attempt: renders,
