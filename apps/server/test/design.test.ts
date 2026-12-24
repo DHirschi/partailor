@@ -63,6 +63,19 @@ describe("renderScad (Node)", () => {
     expect(order).toEqual([0, 1, 2, 3, 4, 5]);
   });
 
+  it("stops a render nobody waits for any more, running or waiting, and frees its place", async () => {
+    const heavy = "minkowski(){sphere(20,$fn=200);sphere(5,$fn=200);}";
+    const stop = new AbortController();
+    const started = performance.now();
+    const all = [1, 2, 3].map(() => renderScad(heavy, "", [], 60_000, stop.signal));
+    const next = render(GOOD);
+    setTimeout(() => stop.abort(), 300);
+    expect((await Promise.allSettled(all)).map((r) => r.status)).toEqual(["rejected", "rejected", "rejected"]);
+    expect((await next).ok).toBe(true);
+    expect(performance.now() - started).toBeLessThan(40_000);
+    await expect(renderScad(GOOD, "", [], undefined, stop.signal)).rejects.toThrow();
+  }, 60_000);
+
   it("renders with the library and reports size and parameters", async () => {
     const r = await render(GOOD);
     expect(r.ok).toBe(true);

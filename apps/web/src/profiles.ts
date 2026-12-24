@@ -1,10 +1,10 @@
 import i18n from "i18next";
 import { errorText } from "./errorText";
 import { storageKey } from "./mode";
-import { readJson, readText, writeJson, writeText } from "./storage";
+import { readJson, readTabText, writeJson, writeTabText, writeText } from "./storage";
 import { cleanPrinterName, detectDrift, MATERIALS, profileId, DEFAULT_PRINTER, ratedCounts, startingProfileInfo, suggestProfile, type FitProfile, type Material, type StartInfo } from "@partailor/core";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { library, type ProfileFeedback } from "./library/api";
+import { library, LOCAL_FALLBACK, RETRY_MS, type ProfileFeedback } from "./library/api";
 
 // Profiles live in the library (the server's SQLite database, or IndexedDB in a
 // browser-only build). Profiles from before M5 sit in localStorage; they are moved
@@ -15,8 +15,6 @@ import { library, type ProfileFeedback } from "./library/api";
 const LEGACY_KEY = storageKey("profiles");
 const ACTIVE_KEY = storageKey("material");
 const PRINTER_KEY = storageKey("printer");
-const RETRY_MS = 3000;
-const FALLBACK = library.kind === "browser" || import.meta.env.DEV;
 
 /** Changes a profile, given how it is stored now (another tab or device may have changed it since it was loaded). */
 export type ProfileUpdate = (current: FitProfile) => FitProfile;
@@ -41,7 +39,7 @@ async function loadFromLibrary(): Promise<Record<string, FitProfile>> {
 
 export function useProfiles() {
   const [stored, setStored] = useState<Record<string, FitProfile>>({});
-  const [printer, setPrinterState] = useState(() => cleanPrinterName(readText(PRINTER_KEY) ?? "") || DEFAULT_PRINTER);
+  const [printer, setPrinterState] = useState(() => cleanPrinterName(readTabText(PRINTER_KEY) ?? "") || DEFAULT_PRINTER);
   const setPrinter = useCallback((name: string) => {
     const clean = cleanPrinterName(name);
     if (clean) setPrinterState(clean);
@@ -49,7 +47,7 @@ export function useProfiles() {
   const [store, setStore] = useState<ProfileStore>("loading");
   const [error, setError] = useState<string>();
   const [material, setMaterial] = useState<Material>(() => {
-    const m = readText(ACTIVE_KEY);
+    const m = readTabText(ACTIVE_KEY);
     return (MATERIALS as readonly string[]).includes(m ?? "") ? (m as Material) : "PLA";
   });
 
@@ -66,7 +64,7 @@ export function useProfiles() {
         },
         (e: unknown) => {
           if (cancelled) return;
-          if (FALLBACK) {
+          if (LOCAL_FALLBACK) {
             setStored(loadLocal());
             setStore("local");
             return;
@@ -82,8 +80,8 @@ export function useProfiles() {
     };
   }, []);
 
-  useEffect(() => void writeText(ACTIVE_KEY, material), [material]);
-  useEffect(() => void writeText(PRINTER_KEY, printer), [printer]);
+  useEffect(() => void writeTabText(ACTIVE_KEY, material), [material]);
+  useEffect(() => void writeTabText(PRINTER_KEY, printer), [printer]);
   /** Printers with saved (e.g. calibrated) profiles, so typed-in names stay in the picker. */
   const savedPrinters = useMemo(() => [...new Set(Object.values(stored).map((p) => p.printer))], [stored]);
   useEffect(() => {
@@ -118,6 +116,8 @@ export function useProfiles() {
         return;
       }
       const current = (await library.listProfiles()).find((p) => p.id === profile.id) ?? profile;
+      // Shown even if the update then refuses because of it.
+      setStored((s) => (JSON.stringify(s[current.id]) === JSON.stringify(current) || current === profile ? s : { ...s, [current.id]: current }));
       const next = await library.putProfile(update(current));
       setStored((s) => ({ ...s, [next.id]: next }));
     },

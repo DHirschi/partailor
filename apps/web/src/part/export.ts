@@ -25,7 +25,8 @@ export interface ExportInput {
   /** Set for a calibration piece; it prints with the default settings. */
   calibration?: CalibrationSetup;
   /** Name and version number of the part the file belongs to. */
-  target?: { name: string; n: number };
+  /** Without `n` when it could not be saved. */
+  target?: { name: string; n?: number };
   profile: FitProfile;
   /** Print settings from the part's code. */
   settings: PrintSettings;
@@ -43,7 +44,7 @@ export function exportFileName({ calibration, target, suffix }: Pick<ExportInput
   if (calibration?.rows) return `partailor-calibration-${calibration.kind}-${calibration.rows.map((r) => `${r.type}-${r.size}`).join("_")}`;
   if (calibration) return `partailor-calibration-${calibration.kind}-${calibration.nominal}mm`;
   const extra = suffix ? `_${suffix}` : "";
-  return target ? `${fileName(target.name)}${extra}-v${target.n}` : `partailor-part${extra}`;
+  return target ? `${fileName(target.name)}${extra}${target.n === undefined ? "" : `-v${target.n}`}` : `partailor-part${extra}`;
 }
 
 /**
@@ -93,7 +94,7 @@ export function buildExport(input: ExportInput): { name: string; blob: Blob } {
     metadata: calibration
       ? { "Partailor:Calibration": JSON.stringify(calibration) }
       : {
-          ...(target ? { "Partailor:Part": `${target.name} v${target.n}` } : {}),
+          ...(target ? { "Partailor:Part": target.n === undefined ? target.name : `${target.name} v${target.n}` } : {}),
           "Partailor:Parameters": JSON.stringify(input.values),
           "Partailor:Print": printLine(settings),
           "Partailor:Profile": `${profileName(profile)} (${state === "full" ? "calibrated" : state === "partial" ? "partially calibrated" : "uncalibrated"})`,

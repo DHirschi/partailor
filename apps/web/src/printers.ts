@@ -5,7 +5,7 @@
  */
 import { normalizePrinter, printerSpec, type CustomPrinter, type PrinterSpec } from "@partailor/core";
 import { useSyncExternalStore } from "react";
-import { library } from "./library/api";
+import { library, LOCAL_FALLBACK, RETRY_MS } from "./library/api";
 import { storageKey } from "./mode";
 import { readJson, writeJson } from "./storage";
 
@@ -26,12 +26,14 @@ function set(next: CustomPrinter[]) {
 
 /** Loads the printers (again, e.g. after a backup was restored). */
 export function loadPrinters(): Promise<void> {
-  loading = library.listPrinters().then(
+  const load = (): Promise<void> => library.listPrinters().then(
     (list) => {
       local = false;
       set(list);
     },
     () => {
+      // A server that does not answer is asked again: what is entered meanwhile must not end up in this browser only.
+      if (!LOCAL_FALLBACK) return new Promise<void>((go) => setTimeout(go, RETRY_MS)).then(load);
       local = true;
       set(readJson<unknown[]>(LOCAL_KEY, []).flatMap((p) => {
         try {
@@ -42,7 +44,7 @@ export function loadPrinters(): Promise<void> {
       }));
     },
   );
-  return loading;
+  return (loading = load());
 }
 
 const subscribe = (l: () => void) => {

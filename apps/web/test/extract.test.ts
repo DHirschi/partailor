@@ -32,6 +32,13 @@ describe("extractScad", () => {
 
   const FULL = "// Partailor template: spacer, e.g. for a shelf\ninclude <partailor.scad>\nd = 10; // [3:40]\ncylinder(d = d, h = 5);";
 
+  it("accepts fences that do not stand on their own line", () => {
+    const code = FULL + "\n";
+    expect(extractScad(`Hier: \`\`\`openscad\n${FULL}\n\`\`\`\nFertig.`).code).toBe(code);
+    expect(extractScad(`\`\`\`openscad\n${FULL}\`\`\`\nFertig.`)).toEqual({ code, text: "Fertig." });
+    expect(extractScad(`\`\`\`openscad\n${FULL}\n\`\`\` Fertig.`).code).toBe(code);
+  });
+
   it("does not take a snippet for the whole part", () => {
     expect(extractScad(`Ganz:\n\`\`\`openscad\n${FULL}\n\`\`\`\nNur diese Zeile:\n\`\`\`openscad\nd = 30;\n\`\`\``).code).toBe(FULL + "\n");
   });

@@ -257,6 +257,8 @@ export const TOOLS = [
 export interface McpContext {
   store: Store;
   render?: typeof renderScad;
+  /** Aborted when the client hangs up: its render then makes way for others. */
+  signal?: AbortSignal;
   templates?: () => TemplateInfo[];
   amsMaterial?: () => Promise<Material | undefined>;
   /** Partailor's own address, for links back to the app. */
@@ -333,7 +335,7 @@ async function renderReport(ctx: McpContext, code: string, valuesIn: unknown, ch
   if (code.length > 4 * 1024 * 1024) throw new ToolError("code is too large");
   const params = parseCustomizer(code);
   const { values, notes } = cleanValues(params, valuesIn);
-  const result = await (ctx.render ?? renderScad)(code, toProfileScad(choice.profile), [...toDefineArgs(params, values), ...TRACE_DEFINES]);
+  const result = await (ctx.render ?? renderScad)(code, toProfileScad(choice.profile), [...toDefineArgs(params, values), ...TRACE_DEFINES], undefined, ctx.signal);
   const fits = parseFitEchoes(result.echoes).map((u) => ({
     ...u,
     clearance_mm: choice.profile[u.mate][u.fit],
@@ -422,7 +424,7 @@ export async function callTool(ctx: McpContext, name: string, args: Record<strin
         saved = { part_id: created.id, version: created.n };
       }
       // Saved either way (a draft may be worth keeping), but the assistant has to know when it does not render.
-      const r = await (ctx.render ?? renderScad)(code, toProfileScad(choice.profile), toDefineArgs(params, values));
+      const r = await (ctx.render ?? renderScad)(code, toProfileScad(choice.profile), toDefineArgs(params, values), undefined, ctx.signal);
       const report = { ...saved, profile: profileName(choice.profile), profile_source: choice.source, renders: r.ok, ...(r.ok ? {} : { errors: r.errors.slice(0, 10) }), ...(notes.length ? { warnings: notes } : {}), open_in: ctx.appUrl };
       return { content: [{ type: "text", text: JSON.stringify(report) }] };
     }
@@ -545,7 +547,11 @@ export async function registerMcpRoutes(app: FastifyInstance, store: Store, opts
 
   app.post(MCP_PATH, { bodyLimit: 8 * 1024 * 1024 }, async (req, reply) => {
     if (!guard(req, reply)) return reply;
-    const ctx: McpContext = { store, amsMaterial: amsMaterialFromHa, appUrl: `${viaHttps(req.headers, (req.raw.socket as { encrypted?: boolean }).encrypted === true) ? "https" : "http"}://${req.host}/`, ...opts };
+    const gone = new AbortController();
+    reply.raw.once("close", () => {
+      if (!reply.raw.writableFinished) gone.abort();
+    });
+    const ctx: McpContext = { store, signal: gone.signal, amsMaterial: amsMaterialFromHa, appUrl: `${viaHttps(req.headers, (req.raw.socket as { encrypted?: boolean }).encrypted === true) ? "https" : "http"}://${req.host}/`, ...opts };
     const body = req.body;
     if (Array.isArray(body)) {
       const answers = (await Promise.all(body.map((m) => handleRpc(ctx, m as RpcRequest)))).filter(Boolean);

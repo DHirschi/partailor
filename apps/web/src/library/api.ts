@@ -150,3 +150,8 @@ function browserLibrary(): AppLibrary {
 }
 
 export const library: AppLibrary = STATIC || import.meta.env.VITE_LIBRARY === "browser" ? browserLibrary() : serverLibrary;
+
+/** Without a library (plain `vite` dev, a browser that blocks IndexedDB) localStorage is used instead. */
+export const LOCAL_FALLBACK = library.kind === "browser" || import.meta.env.DEV;
+/** How long until a server that did not answer is asked again. */
+export const RETRY_MS = 3000;

@@ -29,7 +29,10 @@ export function NumField({ value, onChange, min, max, integer, onFocus, onBlur, 
   const typed = useRef<number>(undefined);
   if (value !== seen) {
     setSeen(value);
-    if (draft !== undefined && value !== typed.current) setDraft(plain(value));
+    if (draft !== undefined && value !== typed.current) {
+      setDraft(plain(value));
+      typed.current = undefined; // back at the typed number later on is a change from outside too
+    }
   }
   // While focused the typed text is shown; otherwise the value, so slider moves and resets show up at once.
 

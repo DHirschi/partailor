@@ -1,5 +1,5 @@
 import { storageKey } from "../mode";
-import { readJson, writeJson } from "../storage";
+import { local, readJson, tabStorage, writeJson, writeText } from "../storage";
 import type { DesignEvent } from "./api";
 /** Design conversation state, shown by DesignChat and saved with part versions. */
 
@@ -49,10 +49,10 @@ export interface ManualState {
  * Splits a reply pasted from the AI chat into the OpenSCAD code and the text around it. Takes the last
  * openscad/scad block that is more than a snippet, else the last block that looks like OpenSCAD (unlabelled, or
  * mislabelled as c, cpp, text … by some chats); a paste that is only code counts as code too. Fences may be ``` or
- * ~~~, and the last one may be missing when the answer was copied incompletely.
+ * ~~~, need not stand on lines of their own (copying drops line breaks), and the last one may be missing when the answer was copied incompletely.
  */
 export function extractScad(reply: string): { code?: string; text: string } {
-  const blocks = [...reply.matchAll(/^[ \t]*(```+|~~~+)[ \t]*([\w+-]*)[^\n`]*\r?\n([\s\S]*?)(?:^[ \t]*\1[ \t]*\r?$|(?![\s\S]))/gm)].map((m) => ({
+  const blocks = [...reply.matchAll(/(```+|~~~+)[ \t]*([\w+-]*)[^\n`]*\r?\n([\s\S]*?)(?:\1|(?![\s\S]))/g)].map((m) => ({
     all: m[0],
     scad: /^(open)?scad$/i.test(m[2]!),
     label: m[2]!,
@@ -83,8 +83,9 @@ export function looksLikeScad(s: string): boolean {
 const CHAT_KEY = storageKey("chat");
 export const EMPTY_CHAT: ChatState = { history: [], entries: [], totalCostUsd: 0 };
 
-export function loadChat(store?: Storage): ChatState {
-  const s = readJson<ChatState | null>(CHAT_KEY, null, store);
+export function loadChat(stores = [tabStorage(), local()]): ChatState {
+  // Like the draft: this tab's own conversation first, else the last one used.
+  const s = stores.reduce<ChatState | null>((found, store) => found ?? (store ? readJson<ChatState | null>(CHAT_KEY, null, store) : null), null);
   // A running turn is resumed from the server; without one, a pending entry can't finish anymore.
   return s ? (s.job ? s : settledChat(s)) : EMPTY_CHAT;
 }
@@ -94,10 +95,13 @@ export function loadChat(store?: Storage): ChatState {
  * quota is hit they are left out of the saved copy (Claude then sees a note instead), and if even that
  * does not fit the chat is only kept in memory.
  */
-export function saveChat(chat: ChatState, store?: Storage): void {
-  if (writeJson(CHAT_KEY, chat, store)) return;
-  const entries = chat.entries.map((e) => (e.role === "user" && e.photos ? { ...e, photos: undefined } : e));
-  writeJson(CHAT_KEY, { ...chat, history: withoutImages(chat.history), entries }, store);
+export function saveChat(chat: ChatState, stores = [tabStorage(), local()]): void {
+  for (const store of stores) {
+    if (!store || writeJson(CHAT_KEY, chat, store)) continue;
+    const entries = chat.entries.map((e) => (e.role === "user" && e.photos ? { ...e, photos: undefined } : e));
+    // Rather no copy than an older conversation next to a newer part.
+    if (!writeJson(CHAT_KEY, { ...chat, history: withoutImages(chat.history), entries }, store)) writeText(CHAT_KEY, null, store);
+  }
 }
 
 /** Replaces image blocks of a Claude message history (also inside tool results) with a short note. */

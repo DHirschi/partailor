@@ -55,18 +55,28 @@ describe("saving the chat", () => {
 
   it("keeps everything when it fits", () => {
     const { store } = memory();
-    saveChat(chat, store);
-    expect(loadChat(store)).toEqual(chat);
+    saveChat(chat, [store]);
+    expect(loadChat([store])).toEqual(chat);
   });
 
   it("leaves out photos and previews when the quota is hit, and never throws", () => {
     const { store } = memory(3000);
-    expect(() => saveChat(chat, store)).not.toThrow();
-    const saved = loadChat(store);
+    expect(() => saveChat(chat, [store])).not.toThrow();
+    const saved = loadChat([store]);
     expect(JSON.stringify(saved)).not.toContain(photo);
     expect(saved.entries[0]).toEqual({ role: "user", text: "a hook" });
     expect(JSON.stringify(saved.history)).toContain("a hook");
-    expect(() => saveChat(chat, memory(10).store)).not.toThrow();
+    expect(() => saveChat(chat, [memory(10).store])).not.toThrow();
+  });
+
+  it("keeps each tab's own conversation, and a new tab starts from the last one", () => {
+    const shared = memory().store;
+    const [a, b] = [memory().store, memory().store];
+    const other: ChatState = { ...chat, totalCostUsd: 1 };
+    saveChat(chat, [a, shared]);
+    saveChat(other, [b, shared]);
+    expect(loadChat([a, shared])).toEqual(chat);
+    expect(loadChat([memory().store, shared])).toEqual(other);
   });
 
   it("strips nested image blocks only", () => {

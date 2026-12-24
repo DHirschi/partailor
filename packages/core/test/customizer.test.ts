@@ -126,3 +126,11 @@ describe("parseCustomizer and braces", () => {
     expect(parseCustomizer(code).map((p) => p.name)).toEqual(["a", "label", "b"]);
   });
 });
+
+describe("string escapes", () => {
+  it("survive reading and writing", () => {
+    for (const raw of ['"one\\ntwo"', '"a\\tb"', '"say \\"hi\\""', '"back\\\\slash n"']) expect(toScadLiteral(parseLiteral(raw)!)).toBe(raw);
+    expect(parseLiteral('"one\\ntwo"')).toBe("one\ntwo");
+    expect(parseLiteral('"\\u00e4\\x41\\U01f600"')).toBe("äA😀");
+  });
+});

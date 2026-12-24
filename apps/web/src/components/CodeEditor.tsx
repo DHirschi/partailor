@@ -37,6 +37,7 @@ export function CodeEditor({ value, onChange }: { value: string; onChange: (code
 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === "Escape") release.current = true;
+    else if (e.key !== "Tab" && e.key !== "Shift") release.current = false; // typing on
     if (e.key !== "Tab" || release.current) return;
     e.preventDefault();
     const el = e.currentTarget;

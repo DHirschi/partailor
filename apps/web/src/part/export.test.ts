@@ -27,6 +27,7 @@ async function files(blob: Blob) {
 describe("export", () => {
   it("names files for the part version or the calibration piece, in ASCII", () => {
     expect(exportFileName({ target: { name: "Haken für Rohr", n: 3 } })).toBe("Haken-fuer-Rohr-v3");
+    expect(exportFileName({ target: { name: "Haken für Rohr" } })).toBe("Haken-fuer-Rohr");
     expect(exportFileName({})).toBe("partailor-part");
     expect(exportFileName({ calibration: { kind: "screw", nominal: 0, rows: [{ type: "tap", size: "M2.5" }, { type: "through", size: "wood3.5" }] } }))
       .toBe("partailor-calibration-screw-tap-M2.5_through-wood3.5");

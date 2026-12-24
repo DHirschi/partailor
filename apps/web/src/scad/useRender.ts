@@ -14,12 +14,20 @@ export interface Rendered {
   bbox?: BoundingBox;
   /** The code this result belongs to. */
   code?: string;
+  /** What was rendered: with other code or values in the editor by now, this model is out of date. */
+  source?: RenderSource;
+  profileScad?: string;
+}
+
+export interface RenderSource {
+  code: string;
+  defines: string[];
 }
 
 export type RenderStatus = "loading" | "ready" | "error" | "rendering";
 
 /** `source` must be memoized; undefined renders nothing (e.g. a half-typed calibration size). */
-export function useRender(source: { code: string; defines: string[] } | undefined, profileScad: string) {
+export function useRender(source: RenderSource | undefined, profileScad: string) {
   const [engine, setEngine] = useState<"loading" | "ready" | "error">("loading");
   const [engineError, setEngineError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -49,7 +57,7 @@ export function useRender(source: { code: string; defines: string[] } | undefine
     };
   }, [lastFailed]);
 
-  const job = useMemo(() => source && { ...source, retry }, [source, retry]);
+  const job = useMemo(() => source && { ...source, source, retry }, [source, retry]);
   useEffect(() => {
     const renderer = rendererRef.current;
     if (!renderer || !job) return;
@@ -67,14 +75,34 @@ export function useRender(source: { code: string; defines: string[] } | undefine
         setEngine("ready");
         setEngineError(undefined);
         const { positions } = parseStl(result.stl);
-        setRendered({ result, positions, bbox: boundingBox(positions), code: job.code });
+        setRendered({ result, positions, bbox: boundingBox(positions), code: job.code, source: job.source, profileScad });
       } else {
         // Keep showing the last good model, but surface the errors.
-        setRendered((prev) => ({ ...prev, result, code: job.code }));
+        setRendered((prev) => ({ ...prev, result, code: job.code, source: job.source, profileScad }));
       }
     }, 120);
     return () => clearTimeout(handle);
   }, [job, profileScad]);
+
+  const latest = useRef({ rendered, source, profileScad });
+  const waiting = useRef<(() => void)[]>([]);
+  latest.current = { rendered, source, profileScad };
+  useEffect(() => {
+    for (const go of waiting.current.splice(0)) go();
+  }, [rendered, source, profileScad]);
+  /**
+   * The model of what is in the editor right now, once it is rendered; undefined when it changed again meanwhile.
+   * An export right after an edit must not pair the old shape with the new code.
+   */
+  const whenRendered = useCallback(async (): Promise<Rendered | undefined> => {
+    const want = latest.current;
+    for (;;) {
+      const now = latest.current;
+      if (!want.source || now.source !== want.source || now.profileScad !== want.profileScad) return undefined;
+      if (now.rendered?.source === want.source && now.rendered.profileScad === want.profileScad) return now.rendered;
+      await new Promise<void>((go) => waiting.current.push(go));
+    }
+  }, []);
 
   /** Renders other code once with the same library and profile, without replacing the shown model. */
   const renderOnce = useCallback(
@@ -91,5 +119,5 @@ export function useRender(source: { code: string; defines: string[] } | undefine
   );
 
   const status: RenderStatus = engine === "error" ? "error" : busy ? "rendering" : engine;
-  return { rendered, busy, status, engineError, renderOnce };
+  return { rendered, busy, status, engineError, renderOnce, whenRendered };
 }

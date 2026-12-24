@@ -83,9 +83,21 @@ let running = 0;
 const waiting: (() => void)[] = [];
 
 /** Runs a task as soon as one of the MAX_RENDERS places is free, in order of arrival. */
-export async function withRenderSlot<T>(task: () => Promise<T>): Promise<T> {
-  if (running >= MAX_RENDERS) await new Promise<void>((go) => waiting.push(go));
-  else running++;
+export async function withRenderSlot<T>(task: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (running >= MAX_RENDERS) {
+    await new Promise<void>((go, giveUp) => {
+      const leave = () => {
+        waiting.splice(waiting.indexOf(start), 1);
+        giveUp(signal!.reason);
+      };
+      const start = () => {
+        signal?.removeEventListener("abort", leave);
+        go();
+      };
+      waiting.push(start);
+      signal?.addEventListener("abort", leave, { once: true });
+    });
+  } else running++;
   try {
     return await task();
   } finally {
@@ -96,11 +108,13 @@ export async function withRenderSlot<T>(task: () => Promise<T>): Promise<T> {
   }
 }
 
-export function renderScad(code: string, profileScad: string, defines: string[] = [], timeoutMs = renderTimeoutMs()): Promise<NodeRenderResult> {
-  return withRenderSlot(() => renderInWorker(code, profileScad, defines, timeoutMs));
+/** With a signal, a render nobody waits for any more is stopped (or never started) and rejects: it would block others. */
+export async function renderScad(code: string, profileScad: string, defines: string[] = [], timeoutMs = renderTimeoutMs(), signal?: AbortSignal): Promise<NodeRenderResult> {
+  signal?.throwIfAborted();
+  return withRenderSlot(() => renderInWorker(code, profileScad, defines, timeoutMs, signal), signal);
 }
 
-function renderInWorker(code: string, profileScad: string, defines: string[], timeoutMs: number): Promise<NodeRenderResult> {
+function renderInWorker(code: string, profileScad: string, defines: string[], timeoutMs: number, signal?: AbortSignal): Promise<NodeRenderResult> {
   const started = performance.now();
   const failed = (error: string): NodeRenderResult => ({
     ok: false,
@@ -111,15 +125,23 @@ function renderInWorker(code: string, profileScad: string, defines: string[], ti
     triangles: 0,
     ms: Math.round(performance.now() - started),
   });
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const { url, execArgv } = workerFile();
     const job: RenderJob = { code, profileScad, defines };
     const worker = new Worker(url, { workerData: job, execArgv });
     let done = false;
+    const cancel = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      void worker.terminate();
+      reject(signal!.reason);
+    };
     const finish = (r: NodeRenderResult) => {
       if (done) return;
       done = true;
       clearTimeout(timer);
+      signal?.removeEventListener("abort", cancel);
       void worker.terminate();
       resolve(r);
     };
@@ -127,6 +149,7 @@ function renderInWorker(code: string, profileScad: string, defines: string[], ti
       () => finish(failed(`ERROR: Rendering took longer than ${Math.round(timeoutMs / 1000)} s and was stopped. Simplify the model (fewer segments, smaller $fn, fewer minkowski/hull calls).`)),
       timeoutMs,
     );
+    signal?.addEventListener("abort", cancel, { once: true });
     worker.once("message", (r: NodeRenderResult) => finish(r));
     worker.once("error", (e) => finish(failed(`ERROR: OpenSCAD crashed: ${e.message}`)));
     worker.once("exit", (rc) => finish(failed(`ERROR: OpenSCAD stopped unexpectedly (exit code ${rc})`)));

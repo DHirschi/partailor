@@ -5,7 +5,7 @@
  */
 import { emptyCosts, normalizeCosts, printerSpec, type CostSettings, type Material } from "@partailor/core";
 import { useSyncExternalStore } from "react";
-import { library } from "./library/api";
+import { library, LOCAL_FALLBACK, RETRY_MS } from "./library/api";
 import { storageKey } from "./mode";
 import { currentPrinters, loadPrinters, savePrinter } from "./printers";
 import { readJson, readText, writeJson, writeText } from "./storage";
@@ -62,12 +62,13 @@ async function fromLibrary(): Promise<CostSettings> {
 
 /** Loads the cost settings (again, e.g. after a backup was restored). */
 export function loadCosts(): Promise<void> {
-  loading = fromLibrary().then(
+  const load = (): Promise<void> => fromLibrary().then(
     (c) => {
       local = false;
       set(c);
     },
     () => {
+      if (!LOCAL_FALLBACK) return new Promise<void>((go) => setTimeout(go, RETRY_MS)).then(load); // as in printers.ts
       local = true;
       try {
         set(normalizeCosts(readJson<unknown>(LOCAL_KEY, null) ?? legacyCosts()?.costs ?? {}));
@@ -76,7 +77,7 @@ export function loadCosts(): Promise<void> {
       }
     },
   );
-  return loading;
+  return (loading = load());
 }
 
 const subscribe = (l: () => void) => {

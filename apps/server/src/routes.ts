@@ -230,7 +230,7 @@ export async function registerRoutes(app: FastifyInstance, opts: RouteOptions = 
         const result = await runDesignTurn({
           stream,
           render: async (code) => {
-            const r = await renderScad(joinMesh(code, mesh), profileScad);
+            const r = await renderScad(joinMesh(code, mesh), profileScad, [], undefined, signal);
             return previews && r.ok && r.positions && r.bbox ? { ...r, preview: renderPreview(r.positions, r.bbox) } : r;
           },
           system: systemPrompt(librarySource()),

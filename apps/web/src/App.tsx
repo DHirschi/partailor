@@ -494,7 +494,7 @@ export function App() {
       return undefined; // e.g. a half-typed diameter
     }
   }, [calibration, code, defines]);
-  const { rendered, busy, status, engineError, renderOnce } = useRender(source, profileScad);
+  const { rendered, busy, status, engineError, renderOnce, whenRendered } = useRender(source, profileScad);
   // While the plate bar is open, the 3D view shows the plate as it goes into the 3MF.
   const plate = usePlate();
   const plateView = usePlateView();
@@ -553,14 +553,29 @@ export function App() {
     return t("part.autoName", { date: new Date().toLocaleDateString(i18n.language) });
   }
 
-  async function download(kind: "stl" | "3mf") {
-    const stl = rendered?.result.ok ? rendered.result.stl : undefined;
-    const positions = rendered?.positions;
-    if (!stl || !positions) return;
+  /** The current model for an export: waits for a render still under way. One export at a time. */
+  const exporting = useRef(false);
+  async function withModel(use: (stl: Parameters<typeof buildExport>[0]["stl"], positions: Float32Array) => Promise<void>) {
+    if (exporting.current) return;
+    exporting.current = true;
+    try {
+      const fresh = rendered && rendered.source === source && rendered.profileScad === profileScad;
+      const model = fresh ? rendered : await whenRendered();
+      // The library's preview is a picture of the 3D view: let it draw the new model first.
+      if (!fresh) await new Promise((go) => setTimeout(go, 100));
+      if (model?.result.ok && model.result.stl && model.positions) await use(model.result.stl, model.positions);
+    } finally {
+      exporting.current = false;
+    }
+  }
+
+  const download = (kind: "stl" | "3mf") => withModel((stl, positions) => exportModel(kind, stl, positions));
+
+  async function exportModel(kind: "stl" | "3mf", stl: Parameters<typeof buildExport>[0]["stl"], positions: Float32Array) {
     // Every exported part lands in the library, so feedback can be given after printing.
     // Save before the download starts: on iOS the download sheet cancels requests still running ("Load failed").
     const saveOnExport = !calibration && (!openPart || dirty) && !saving;
-    let target = calibration ? undefined : openPart ? { name: openPart.name, n: openPart.n } : { name: autoName(), n: 1 };
+    let target: { name: string; n?: number } | undefined = calibration ? undefined : openPart ? { name: openPart.name, n: openPart.n } : { name: autoName(), n: 1 };
     if (saveOnExport && target) {
       const note = t("part.exportNote", { kind: kind.toUpperCase() });
       const savedFingerprint = fingerprint;
@@ -570,6 +585,9 @@ export function App() {
         target = { name: saved.name, n: saved.n };
         setExportSaved({ name: saved.name, n: saved.n, fingerprint: savedFingerprint });
         reminders.remember(saved.id, saved.n, saved.name);
+      } else {
+        // Not in the library: a version number would name another design.
+        target = { name: target.name };
       }
     } else if (!calibration && openPart) {
       reminders.remember(openPart.id, openPart.n, openPart.name);
@@ -649,10 +667,10 @@ export function App() {
   const floating = rendered?.result.floating ?? 0;
   const exportActions = (
     <div className="export-actions">
-      <button disabled={!canExport || busy || saving} onClick={() => void download("3mf")} className="primary"><span className="label-long">{t("export.threemf")}</span><span className="label-short">3MF</span></button>
-      <button disabled={!canExport || busy || saving} onClick={() => void download("stl")}><span className="label-long">{t("export.stl")}</span><span className="label-short">STL</span></button>
+      <button disabled={!canExport || saving} onClick={() => void download("3mf")} className="primary"><span className="label-long">{t("export.threemf")}</span><span className="label-short">3MF</span></button>
+      <button disabled={!canExport || saving} onClick={() => void download("stl")}><span className="label-long">{t("export.stl")}</span><span className="label-short">STL</span></button>
       {!calibration && (
-        <button disabled={!canExport || busy || !rendered?.positions} onClick={() => rendered?.positions && void putOnPlate(openPart?.name ?? autoName(), rendered.positions)} data-testid="plate-add">
+        <button disabled={!canExport || !rendered?.positions} onClick={() => void withModel((_stl, positions) => putOnPlate(openPart?.name ?? autoName(), positions))} data-testid="plate-add">
           {t("plate.add")}
         </button>
       )}
@@ -833,7 +851,7 @@ export function App() {
         {!busy && rendered && (errors > 0 ? t("log.errors", { count: errors }) : size ? `${t("viewer.size")}: ${size.map((n) => fixed(n, 1)).join(" × ")} mm` : "")}
       </div>
       <main className={`stage${fullscreen ? " stage-fullscreen" : ""}`}>
-        <Viewer positions={platePreview?.positions ?? rendered?.positions} bbox={platePreview?.bbox ?? rendered?.bbox} viewKey={platePreview ? "plate" : viewKey} {...(platePreview ? { bed: [bed[0], bed[1]] as [number, number] } : calibration ? {} : { plate: [bed[0], bed[1]] as [number, number] })} {...(calibration ? {} : { print: print.settings })} onCanvas={(c) => (canvasRef.current = c)} {...(featureTools && !calibration && !platePreview ? { features: featureTools } : {})} />
+        <Viewer positions={platePreview?.positions ?? rendered?.positions} bbox={platePreview?.bbox ?? rendered?.bbox} viewKey={platePreview ? "plate" : calibration ? `calibration-${calibration.kind}` : viewKey} {...(platePreview ? { bed: [bed[0], bed[1]] as [number, number] } : calibration ? {} : { plate: [bed[0], bed[1]] as [number, number] })} {...(calibration ? {} : { print: print.settings })} onCanvas={(c) => (canvasRef.current = c)} {...(featureTools && !calibration && !platePreview ? { features: featureTools } : {})} />
         <div className="overlay">
           {platePreview ? (
             <span data-testid="plate-preview">{t("plate.preview", { n: platePreview.shown + 1, plates: platePreview.plates, printer: printerSpec.name })}</span>

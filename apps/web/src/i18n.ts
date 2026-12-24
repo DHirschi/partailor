@@ -99,7 +99,7 @@ const en = {
   profile: {
     title: "Profile",
     loadError: "Your calibrated profiles could not be loaded, so the values here are only starting values. Trying again … ({{error}})",
-    changedElsewhere: "The profile was changed in another tab or on another device. Reload the page to see the new values.",
+    changedElsewhere: "The profile was changed in another tab or on another device. The new values are shown now; please check the suggestion again.",
     state: { none: "uncalibrated", partial: "partly calibrated", full: "calibrated" },
     hint: {
       none: "Starting values for printers with a 0.4 mm nozzle. Print the calibration pieces to make fits exact for your printer.",
@@ -1039,7 +1039,7 @@ const de: typeof en = {
   profile: {
     title: "Profil",
     loadError: "Deine kalibrierten Profile konnten nicht geladen werden, hier stehen nur Startwerte. Neuer Versuch läuft … ({{error}})",
-    changedElsewhere: "Das Profil wurde in einem anderen Tab oder auf einem anderen Gerät geändert. Lade die Seite neu, um die neuen Werte zu sehen.",
+    changedElsewhere: "Das Profil wurde in einem anderen Tab oder auf einem anderen Gerät geändert. Die neuen Werte stehen jetzt da; prüfe den Vorschlag bitte noch einmal.",
     state: { none: "unkalibriert", partial: "teilweise kalibriert", full: "kalibriert" },
     hint: {
       none: "Startwerte für Drucker mit 0,4-mm-Düse. Drucke die Kalibrierstücke, damit die Passungen für deinen Drucker exakt werden.",

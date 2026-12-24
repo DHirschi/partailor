@@ -10,6 +10,25 @@ export function local(): Storage | undefined {
   }
 }
 
+/** Storage of this tab alone; it survives a reload. */
+export function tabStorage(): Storage | undefined {
+  try {
+    return typeof sessionStorage === "undefined" ? undefined : sessionStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * What belongs to the design in the editor (draft, chat, printer, material) is kept per tab, or a reload would mix the
+ * designs of two tabs. A new tab starts from the last one used (localStorage).
+ */
+export const readTabText = (key: string): string | null => readText(key, tabStorage()) ?? readText(key);
+export function writeTabText(key: string, value: string): void {
+  writeText(key, value, tabStorage());
+  writeText(key, value);
+}
+
 export function readText(key: string, store = local()): string | null {
   try {
     return store?.getItem(key) ?? null;

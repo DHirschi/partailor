@@ -226,6 +226,17 @@ function isNumeric(s: string): boolean {
   return /^-?(\d+\.?\d*|\.\d+)(e-?\d+)?$/i.test(s.trim());
 }
 
+const ESCAPES: Record<string, string> = { n: "\n", t: "\t", r: "\r" };
+
+/** OpenSCAD's string escapes: \\n, \\t, \\r, \\x41, \\u00e4, \\U01f600; any other escaped character stands for itself. */
+function unescapeScad(s: string): string {
+  return s.replace(/\\(?:x([0-7][0-9a-fA-F])|u([0-9a-fA-F]{4})|U([0-9a-fA-F]{6})|(.))/g, (all, x, u, U, c: string | undefined) => {
+    if (c !== undefined) return ESCAPES[c] ?? c;
+    const code = parseInt(x ?? u ?? U, 16);
+    return code <= 0x10ffff ? String.fromCodePoint(code) : all;
+  });
+}
+
 /** Parses a literal number, string, boolean or flat number vector; undefined for expressions. */
 export function parseLiteral(raw: string): ScadValue | undefined {
   const s = raw.trim();
@@ -233,7 +244,7 @@ export function parseLiteral(raw: string): ScadValue | undefined {
   if (s === "false") return false;
   if (isNumeric(s)) return Number(s);
   const str = /^"((?:[^"\\]|\\.)*)"$/.exec(s);
-  if (str) return str[1]!.replace(/\\(.)/g, "$1");
+  if (str) return unescapeScad(str[1]!);
   const vec = /^\[(.*)\]$/.exec(s);
   if (vec) {
     const parts = vec[1]!.split(",").map((p) => p.trim());
@@ -247,7 +258,7 @@ export function toScadLiteral(value: ScadValue): string {
   if (typeof value === "boolean") return value ? "true" : "false";
   if (typeof value === "number") return formatNumber(value);
   if (Array.isArray(value)) return `[${value.map(formatNumber).join(", ")}]`;
-  return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+  return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n").replace(/\t/g, "\\t").replace(/\r/g, "\\r")}"`;
 }
 
 function formatNumber(n: number): string {

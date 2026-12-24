@@ -6,7 +6,7 @@
 import type { ScadValue } from "@partailor/core";
 import type { OpenPart } from "./components/PartBar";
 import { storageKey } from "./mode";
-import { local, readJson, readText, writeJson, writeText } from "./storage";
+import { local, readJson, readText, tabStorage, writeJson, writeText } from "./storage";
 
 const CODE_KEY = storageKey("code.v2");
 const VALUES_KEY = storageKey("values");
@@ -16,14 +16,6 @@ export interface Draft {
   code: string;
   values: Record<string, ScadValue>;
   openPart: OpenPart | null;
-}
-
-function tabStorage(): Storage | undefined {
-  try {
-    return typeof sessionStorage === "undefined" ? undefined : sessionStorage;
-  } catch {
-    return undefined;
-  }
 }
 
 export function loadDraft(stores = [tabStorage(), local()]): Draft | undefined {
