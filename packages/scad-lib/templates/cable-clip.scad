@@ -16,7 +16,7 @@ cable_fit = "slide"; // [loose:Loose, slide:Slides, press:Press fit]
 opening = 70; // [40:5:90]
 
 /* [Clip] */
-// Clip width along the cables (mm)
+// Clip width along the cables (mm; grows if the screw needs more room)
 width = 10; // [5:1:40]
 // Wall around each cable (mm)
 wall = 1.8; // [1.2:0.2:4]
@@ -83,7 +83,7 @@ mirror([0, 1, 0]) difference() {
 //   Number of cables side by side => Anzahl Kabel nebeneinander
 //   How the cable sits in the clip => Wie das Kabel im Clip sitzt
 //   Front opening as a share of the diameter (%) => Öffnung vorne als Anteil des Durchmessers (%)
-//   Clip width along the cables (mm) => Breite des Clips entlang der Kabel (mm)
+//   Clip width along the cables (mm; grows if the screw needs more room) => Breite des Clips entlang der Kabel (mm; wächst, wenn die Schraube mehr Platz braucht)
 //   Wall around each cable (mm) => Wand um jedes Kabel (mm)
 //   Base thickness (mm) => Stärke des Bodens (mm)
 //   Mounting => Befestigung

@@ -10,7 +10,7 @@ include <partailor.scad>
 reach = 25; // [8:1:80]
 // Height of the upturned tip (mm)
 tip = 15; // [0:1:50]
-// Hook width (mm)
+// Hook width (mm; grows if the screw needs more room)
 width = 15; // [8:1:50]
 // Material thickness (mm)
 thickness = 5; // [3:0.5:12]
@@ -68,7 +68,7 @@ difference() {
 //   screw => Schraube
 //   Free space between wall plate and tip, for what hangs on it (mm) => Freiraum zwischen Wandplatte und Spitze für das, was daran hängt (mm)
 //   Height of the upturned tip (mm) => Höhe der hochgebogenen Spitze (mm)
-//   Hook width (mm) => Breite des Hakens (mm)
+//   Hook width (mm; grows if the screw needs more room) => Breite des Hakens (mm; wächst, wenn die Schraube mehr Platz braucht)
 //   Material thickness (mm) => Materialstärke (mm)
 //   Height of the wall plate (mm; grows if the screws need more room) => Höhe der Wandplatte (mm; wächst, wenn die Schrauben mehr Platz brauchen)
 //   Number of screws => Anzahl Schrauben

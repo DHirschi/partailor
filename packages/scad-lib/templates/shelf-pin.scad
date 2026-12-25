@@ -17,7 +17,7 @@ pin_len = 8; // [4:0.5:16]
 fit = "slide"; // [press:Press fit, slide:Slides]
 
 /* [Support] */
-// Width of the support (mm)
+// Width of the support (mm; grows with a thick pin)
 width = 12; // [6:1:40]
 // How far the shelf rests on the support (mm)
 depth = 14; // [6:1:40]
@@ -73,7 +73,7 @@ rotate(-90) {
 //   Diameter of the hole in the cabinet (mm) => Durchmesser der Bohrung im Schrank (mm)
 //   Pin length (mm) => Länge des Stifts (mm)
 //   How the pin sits in the hole => Wie der Stift in der Bohrung sitzt
-//   Width of the support (mm) => Breite des Trägers (mm)
+//   Width of the support (mm; grows with a thick pin) => Breite des Trägers (mm; wächst bei einem dicken Stift mit)
 //   How far the shelf rests on the support (mm) => Wie tief der Regalboden aufliegt (mm)
 //   Thickness of the ledge the shelf rests on (mm) => Stärke der Auflage für den Boden (mm)
 //   Thickness of the plate against the wall (mm) => Stärke der Platte an der Schrankwand (mm)

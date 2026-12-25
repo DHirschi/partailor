@@ -14,13 +14,13 @@ rod_fit = "slide"; // [loose:Loose, slide:Slides, press:Press fit]
 opening = 70; // [40:5:90]
 
 /* [Holder] */
-// Holder height along the rod (mm)
+// Holder height along the rod (mm; grows if the screw needs more room)
 thickness = 18; // [8:1:40]
 // Wall around the rod (mm)
 wall = 4; // [2:0.2:8]
 // Back plate thickness (mm)
 plate = 5; // [3:0.5:10]
-// Width of the back plate beside the ring (mm, each side)
+// Width of the back plate beside the ring (mm, each side; grows if the screw needs more room)
 ear = 15; // [10:1:40]
 // Screw for the wall
 screw = "wood4"; // [wood3.5:Wood screw 3.5 mm, wood4:Wood screw 4 mm, wood5:Wood screw 5 mm]
@@ -71,10 +71,10 @@ mirror([0, 1, 0]) difference() {
 //   Measured rod diameter (mm) => Gemessener Durchmesser der Stange (mm)
 //   How the rod sits in the clamp => Wie die Stange in der Klemme sitzt
 //   Front opening as a share of the diameter (%) => Öffnung vorne als Anteil des Durchmessers (%)
-//   Holder height along the rod (mm) => Höhe des Halters entlang der Stange (mm)
+//   Holder height along the rod (mm; grows if the screw needs more room) => Höhe des Halters entlang der Stange (mm; wächst, wenn die Schraube mehr Platz braucht)
 //   Wall around the rod (mm) => Wand um die Stange (mm)
 //   Back plate thickness (mm) => Stärke der Rückplatte (mm)
-//   Width of the back plate beside the ring (mm, each side) => Breite der Rückplatte neben dem Ring (mm, je Seite)
+//   Width of the back plate beside the ring (mm, each side; grows if the screw needs more room) => Breite der Rückplatte neben dem Ring (mm, je Seite; wächst, wenn die Schraube mehr Platz braucht)
 //   Screw for the wall => Schraube für die Wand
 //   Loose => Locker
 //   Slides => Gleitend

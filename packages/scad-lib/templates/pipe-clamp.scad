@@ -15,11 +15,11 @@ pipe_fit = "slide"; // [loose:Loose, slide:Slides, press:Press fit]
 opening = 75; // [0:5:95]
 
 /* [Clamp] */
-// Clamp width along the pipe (mm)
+// Clamp width along the pipe (mm; grows if the screw needs more room)
 width = 15; // [6:1:60]
 // Ring wall thickness (mm)
 wall = 3; // [1.6:0.2:8]
-// Foot length beside the ring (mm)
+// Foot length beside the ring (mm; grows if the screw needs more room)
 foot = 12; // [8:1:30]
 // Foot / back plate thickness (mm)
 plate = 4; // [2.4:0.2:10]
@@ -75,9 +75,9 @@ mirror([0, 1, 0]) difference() {
 //   Measured pipe or rod diameter (mm) => Gemessener Durchmesser von Rohr oder Stange (mm)
 //   How the pipe sits in the ring => Wie das Rohr im Ring sitzt
 //   Opening at the front as a share of the diameter (%; 0 = closed ring, slide the pipe in) => Öffnung vorne als Anteil des Durchmessers (%; 0 = geschlossener Ring, Rohr durchschieben)
-//   Clamp width along the pipe (mm) => Breite der Schelle entlang des Rohrs (mm)
+//   Clamp width along the pipe (mm; grows if the screw needs more room) => Breite der Schelle entlang des Rohrs (mm; wächst, wenn die Schraube mehr Platz braucht)
 //   Ring wall thickness (mm) => Wandstärke des Rings (mm)
-//   Foot length beside the ring (mm) => Länge der Füße neben dem Ring (mm)
+//   Foot length beside the ring (mm; grows if the screw needs more room) => Länge der Füße neben dem Ring (mm; wächst, wenn die Schraube mehr Platz braucht)
 //   Foot / back plate thickness (mm) => Stärke von Fuß und Rückplatte (mm)
 //   Screw for the wall => Schraube für die Wand
 //   Loose => Locker

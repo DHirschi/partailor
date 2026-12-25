@@ -9,7 +9,7 @@ include <partailor.scad>
 // @measure Measure the depth of the shelf; the arm should reach about two thirds of it or more.
 // Length of the arm under the shelf (mm)
 arm = 100; // [40:1:200]
-// Height along the wall (mm)
+// Height along the wall (mm; a low bracket has room for one wall screw only)
 height = 80; // [40:1:200]
 // Bracket width (mm)
 width = 20; // [10:1:50]
@@ -68,7 +68,7 @@ difference() {
 //   screw => Wandschraube
 //   shelf_screw => Brettschraube
 //   Length of the arm under the shelf (mm) => Länge des Arms unter dem Brett (mm)
-//   Height along the wall (mm) => Höhe an der Wand (mm)
+//   Height along the wall (mm; a low bracket has room for one wall screw only) => Höhe an der Wand (mm; ein niedriger Winkel hat nur Platz für eine Wandschraube)
 //   Bracket width (mm) => Breite des Winkels (mm)
 //   Material thickness (mm) => Materialstärke (mm)
 //   Screw into the shelf board => Schraube ins Regalbrett

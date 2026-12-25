@@ -32,7 +32,8 @@ export function classifyError(e: unknown): ClassifiedError {
   if (e instanceof Anthropic.APIError) {
     const body = e.error as { error?: { type?: string; message?: string } } | undefined;
     const type = body?.error?.type ?? "";
-    const detail = body?.error?.message ?? e.message;
+    // The HTML error page of a proxy in between says nothing useful.
+    const detail = body?.error?.message ?? (/<(!doctype|html|head|body)\b/i.test(e.message) ? `HTTP ${e.status}` : e.message);
     if (/credit balance|billing|purchase credits/i.test(detail) || type === "billing_error") return { code: "credit", detail };
     if (isModelGone(e)) return { code: "model_gone", detail };
     if (e.status === 401) return { code: "auth", detail };

@@ -1,7 +1,7 @@
 import { faceDown, featureGroup, overhangs, quarterTurn, STL_FEATURE_KINDS, thinWalls, type Mat3, type BoundingBox, type StlFeature, type StlFeatureKind, type PrintSettings } from "@partailor/core";
 import { Bounds, Grid, Html, Line, OrbitControls, useBounds } from "@react-three/drei";
 import { Canvas, useThree, type ThreeEvent } from "@react-three/fiber";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import * as THREE from "three";
 import { sectionCut, type Axis } from "../section";
@@ -9,7 +9,9 @@ import { rangeFill } from "./rangeFill";
 import { SectionCap } from "../viewer/SectionCap";
 import { sectionRegions } from "../viewer/sectionCap";
 import { useTheme, type Theme } from "../theme";
+import { turnView } from "../viewer/keys";
 import { snapToCorner } from "../viewer/snap";
+import { fixed } from "../num";
 import { Icon } from "./Icon";
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1); // OpenSCAD and slicers are Z-up
@@ -191,10 +193,20 @@ export function Viewer({ positions, bbox, onCanvas, viewKey = 0, features, print
   const distance = delta ? Math.hypot(...delta) : undefined;
 
   const scene = SCENE[useTheme()];
+  const keys = useRef<((key: string) => boolean) | undefined>(undefined);
 
   return (
     <>
     <Canvas
+      // A part of the page one can walk to and use by keyboard; the canvas itself says nothing to a screen reader.
+      role="application"
+      aria-label={bbox ? t("viewer.name", { size: bbox.size.map((n) => fixed(n, 1)).join(" × ") }) : t("viewer.nameEmpty")}
+      aria-description={t("viewer.keys")}
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (keys.current?.(e.key)) e.preventDefault();
+      }}
       camera={{ position: DEFAULT_VIEW, fov: 40, near: 0.5, far: 5000 }} dpr={[1, 2]}
       gl={{ preserveDrawingBuffer: true }}
       onCreated={({ gl }) => {
@@ -256,7 +268,9 @@ export function Viewer({ positions, bbox, onCanvas, viewKey = 0, features, print
         </>
       )}
       <OrbitControls makeDefault />
+      <ViewKeys handler={keys} />
     </Canvas>
+    <p className="view-keys" aria-hidden="true">{t("viewer.keys")}</p>
     {geometry && (
       <div className="viewer-tools">
         {/* Phone: one button opens the list of tools, so more of the model stays visible. */}
@@ -501,6 +515,33 @@ function Dimensions({ bbox, label, color }: { bbox: BoundingBox; label: (n: numb
       })}
     </group>
   );
+}
+
+type Controls = { target: THREE.Vector3; update: () => void; dispatchEvent: (e: { type: "start" | "end" }) => void };
+
+/** Gives the view's key handler to the element around the canvas: arrows, + and −, and 0 for the starting angle. */
+function ViewKeys({ handler }: { handler: RefObject<((key: string) => boolean) | undefined> }) {
+  const camera = useThree((s) => s.camera);
+  const controls = useThree((s) => s.controls) as unknown as Controls | null;
+  useEffect(() => {
+    handler.current = (key) => {
+      if (!controls) return false;
+      const from = camera.position.clone().sub(controls.target);
+      const start = new THREE.Vector3(...DEFAULT_VIEW).setLength(from.length());
+      const to = key === "0" ? start.toArray() : turnView(from.toArray(), key);
+      if (!to) return false;
+      // Like a drag, so the view keeps its place when its shape changes.
+      controls.dispatchEvent({ type: "start" });
+      camera.position.copy(controls.target).add(new THREE.Vector3(...to));
+      controls.update();
+      controls.dispatchEvent({ type: "end" });
+      return true;
+    };
+    return () => {
+      handler.current = undefined;
+    };
+  }, [camera, controls, handler]);
+  return null;
 }
 
 /** Re-frames the camera on first render and when the part size changes a lot, not on every slider tick. */

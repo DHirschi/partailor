@@ -24,7 +24,7 @@ fit = "press"; // [press:Press fit, slide:Slides]
 set_screw = "M3"; // [M2, M2.5, M3, M4]
 
 /* [Knob] */
-// Knob diameter (mm)
+// Knob diameter (mm; grows if the shaft needs more room)
 knob_d = 20; // [10:1:60]
 // Knob height (mm)
 knob_h = 16; // [6:1:40]
@@ -92,7 +92,7 @@ difference() {
 //   Depth of the bore (mm) => Tiefe der Bohrung (mm)
 //   How the knob sits on the shaft => Wie der Knopf auf der Achse sitzt
 //   Set screw for a round shaft => Madenschraube für eine runde Achse
-//   Knob diameter (mm) => Durchmesser des Knopfs (mm)
+//   Knob diameter (mm; grows if the shaft needs more room) => Durchmesser des Knopfs (mm; wächst, wenn die Achse mehr Platz braucht)
 //   Knob height (mm) => Höhe des Knopfs (mm)
 //   Grooves around the knob for grip (0 = smooth) => Griffrillen rundherum (0 = glatt)
 //   Mark on the top that shows the position => Markierung oben, die die Stellung zeigt

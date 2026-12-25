@@ -20,6 +20,9 @@ const en = {
   code: { title: "OpenSCAD code", keys: "Press Escape, then Tab, to leave the editor.", show: "Show code", hide: "Hide code", open: "Code and console" },
   log: { title: "Console", missing: "The code uses something that is missing – show", show: "{{count}} error – show", show_other: "{{count}} errors – show", errors: "{{count}} error", errors_other: "{{count}} errors", warnings: "{{count}} warning", warnings_other: "{{count}} warnings" },
   viewer: {
+    name: "3D view of the part, {{size}} mm",
+    nameEmpty: "3D view",
+    keys: "Arrow keys turn the view, plus and minus zoom, 0 returns to the starting angle.",
     fullscreen: "Full screen",
     fullscreenExit: "Leave full screen",
     size: "Size",
@@ -1003,6 +1006,9 @@ const de: typeof en = {
   code: { title: "OpenSCAD-Code", keys: "Mit Escape und dann Tab verlässt du den Editor.", show: "Code zeigen", hide: "Code ausblenden", open: "Code und Konsole" },
   log: { missing: "Dem Code fehlt etwas – anzeigen", title: "Konsole", show: "{{count}} Fehler – anzeigen", show_other: "{{count}} Fehler – anzeigen", errors: "{{count}} Fehler", errors_other: "{{count}} Fehler", warnings: "{{count}} Warnung", warnings_other: "{{count}} Warnungen" },
   viewer: {
+    name: "3D-Ansicht des Teils, {{size}} mm",
+    nameEmpty: "3D-Ansicht",
+    keys: "Pfeiltasten drehen die Ansicht, Plus und Minus zoomen, 0 stellt den Startwinkel wieder her.",
     fullscreen: "Vollbild",
     fullscreenExit: "Vollbild verlassen",
     size: "Größe",
@@ -1144,7 +1150,7 @@ const de: typeof en = {
     slicerStart: "(Startwert, bis du um echte Teile kalibrierst.)",
     slicerHint: "Bei Teilen aus Partailor auf 0 lassen: In ihren Löchern ist der Wert schon enthalten.",
   },
-  fit: { loose: "Lose", slide: "Gleiten", press: "Pressen" },
+  fit: { loose: "Locker", slide: "Gleiten", press: "Pressen" },
   rating: {
     none: { label: "✕", hint: "Geht nicht rein oder nur mit Werkzeug" },
     press: { label: "Presst", hint: "Geht mit Kraft rein und hält" },
@@ -1199,7 +1205,7 @@ const de: typeof en = {
       "no-slide": "Nichts gleitet, daher wird die Gleitpassung zwischen Pressen und Wackeln geschätzt.",
       "no-estimate": "Nichts gleitet, und zum Schätzen braucht es Löcher mit „Presst“ und mit „Wackelt“. Prüfe Stift und Bewertungen.",
       "estimated-press": "Nichts war eine Presspassung; der Wert wird geschätzt.",
-      "estimated-loose": "Nichts wackelte; der Wert für Lose wird geschätzt.",
+      "estimated-loose": "Nichts wackelte; der Wert für Locker wird geschätzt.",
       "all-fit": "Dein Teil passte schon ins kleinste Loch; die Lochkorrektur ist evtl. zu niedrig.",
       "none-fit": "Nichts passt. Hast du die richtige Platte gedruckt, und stimmt der Durchmesser?",
       incompleteRows: "Wähle in jeder Reihe ein Loch oder markiere sie als nicht probiert.",
@@ -1339,7 +1345,7 @@ const de: typeof en = {
     liability: "Partailor ist freie Software ohne jede Gewähr. Prüfe gedruckte Teile selbst, bevor du dich auf sie verlässt, vor allem Teile, die Lasten tragen oder für die Sicherheit wichtig sind (Wandhalterungen, Halter, alles über Personen).",
     what: {
       title: "Was ist Partailor?",
-      text: "Partailor führt das Passungsprofil deines Druckers: wie viel Spiel eine Press-, Gleit- oder lose Passung auf deinem Drucker und Material wirklich braucht, einmal kalibriert und verfeinert durch das, wie deine Drucke tatsächlich gepasst haben. Jedes Teil, das du hier, in OpenSCAD mit partailor.scad oder mit einem KI-Assistenten entwirfst, nutzt es und passt so beim ersten Druck. Für Modelle von anderswo zeigt das Profil die Lochkompensation für deinen Slicer, und sein Passungs-Code bringt dein Spiel in Partailor-Modelle auf MakerWorld.",
+      text: "Partailor führt das Passungsprofil deines Druckers: wie viel Spiel eine Press-, Gleit- oder lockere Passung auf deinem Drucker und Material wirklich braucht, einmal kalibriert und verfeinert durch das, wie deine Drucke tatsächlich gepasst haben. Jedes Teil, das du hier, in OpenSCAD mit partailor.scad oder mit einem KI-Assistenten entwirfst, nutzt es und passt so beim ersten Druck. Für Modelle von anderswo zeigt das Profil die Lochkompensation für deinen Slicer, und sein Passungs-Code bringt dein Spiel in Partailor-Modelle auf MakerWorld.",
     },
     start: {
       title: "Erste Schritte",
@@ -1356,7 +1362,7 @@ const de: typeof en = {
       items: [
         "Pressen: geht mit Kraft rein und hält (Magnete, Lager, Stifte, die nicht herausfallen sollen).",
         "Gleiten: bewegt sich leicht, kaum Spiel (Deckel, Schubladen, Steckteile).",
-        "Lose: deutliches Spiel (Achsen, die sich drehen, Teile, die oft rein und raus sollen).",
+        "Locker: deutliches Spiel (Achsen, die sich drehen, Teile, die oft rein und raus sollen).",
         "Ohne Kalibrierung nutzt Partailor vorsichtige Standardwerte; das Abzeichen neben dem Profil zeigt den Stand.",
       ],
     },

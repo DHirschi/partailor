@@ -11,7 +11,7 @@ length = 10; // [1:0.5:100]
 screw = "M3"; // [M2:M2, M2.5:M2.5, M3:M3, M4:M4, M5:M5, M6:M6]
 // Hole: screw passes freely, or a heat-set insert goes in
 hole = "through"; // [through:Screw passes through, insert:Heat-set insert, tap:Screw cuts its thread]
-// Outer diameter (mm)
+// Outer diameter (mm; grows if the hole needs more wall)
 outer_d = 7; // [3:0.5:30]
 // Outer shape
 shape = "round"; // [round:Round, hex:Hexagon (easy to hold with a spanner)]
@@ -50,7 +50,7 @@ for (i = [0 : count - 1]) translate([i * pitch, 0, 0])
 //   Screw passes through => Schraube läuft durch
 //   Heat-set insert => Einschmelzmutter
 //   Screw cuts its thread => Schraube schneidet ihr Gewinde
-//   Outer diameter (mm) => Außendurchmesser (mm)
+//   Outer diameter (mm; grows if the hole needs more wall) => Außendurchmesser (mm; wächst, wenn das Loch mehr Wand braucht)
 //   Outer shape => Außenform
 //   Round => Rund
 //   Hexagon (easy to hold with a spanner) => Sechskant (mit Schlüssel greifbar)

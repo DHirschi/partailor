@@ -192,6 +192,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
     .stage .viewer-tools { top: 54px; max-width: calc(100% - 24px); }
   }
 }
+/* The 3D view by keyboard: a frame inside its edges, and the keys while it has the focus. */
+.stage [role="application"]:focus-visible { outline-offset: -3px; }
+.view-keys { display: none; position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 10; margin: 0; max-width: calc(100% - 24px); padding: 6px 10px; font-size: 12px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); pointer-events: none; }
+[role="application"]:focus-visible + .view-keys { display: block; }
 .viewer-tools { position: absolute; left: 12px; top: 12px; display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; max-width: calc(100% - 24px - 230px); }
 .viewer-tools button { padding: 6px 12px; font-size: 13px; background: var(--panel); }
 .viewer-tools button:has(> .icon) { display: inline-flex; align-items: center; gap: 4px; }

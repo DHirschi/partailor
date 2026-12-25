@@ -12,7 +12,7 @@ tool_d = 8; // [2:0.5:40]
 tool_fit = "loose"; // [loose:Loose, slide:Slides]
 // Number of holes
 count = 6; // [1:1:20]
-// Distance between hole centres (mm)
+// Distance between hole centres (mm; grows if the tools need more room)
 pitch = 20; // [5:1:80]
 
 /* [Rack] */
@@ -82,7 +82,7 @@ mirror([0, 1, 0]) difference() {
 //   Measured shaft diameter of the thickest tool (mm) => Gemessener Schaftdurchmesser des dicksten Werkzeugs (mm)
 //   How the shaft sits in its hole => Wie der Schaft im Loch sitzt
 //   Number of holes => Anzahl Löcher
-//   Distance between hole centres (mm) => Abstand von Lochmitte zu Lochmitte (mm)
+//   Distance between hole centres (mm; grows if the tools need more room) => Abstand von Lochmitte zu Lochmitte (mm; wächst, wenn die Werkzeuge mehr Platz brauchen)
 //   Shelf thickness (mm) => Stärke des Bodens (mm)
 //   Material in front of and behind each hole (mm) => Material vor und hinter jedem Loch (mm)
 //   Height of the back plate (mm) => Höhe der Rückwand (mm)

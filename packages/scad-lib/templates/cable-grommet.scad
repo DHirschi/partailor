@@ -24,7 +24,7 @@ collar_h = 2.4; // [1.2:0.2:6]
 wall = 2; // [1.2:0.2:5]
 
 /* [Cap] */
-// Width of the cable slot (mm)
+// Width of the cable slot (mm; no wider than the cap can take)
 slot_w = 14; // [4:1:40]
 // How the cap sits in the sleeve
 cap_fit = "slide"; // [loose:Loose, slide:Slides, press:Press fit]
@@ -100,7 +100,7 @@ translate([top_d + 10, 0, 0]) cap();
 //   Collar width around the hole (mm) => Breite des Kragens um das Loch (mm)
 //   Collar thickness (mm) => Stärke des Kragens (mm)
 //   Sleeve wall thickness (mm) => Wandstärke der Hülse (mm)
-//   Width of the cable slot (mm) => Breite des Kabelschlitzes (mm)
+//   Width of the cable slot (mm; no wider than the cap can take) => Breite des Kabelschlitzes (mm; höchstens so breit, wie der Deckel es zulässt)
 //   How the cap sits in the sleeve => Wie der Deckel in der Hülse sitzt
 //   Depth the cap plugs into the sleeve (mm) => Wie tief der Deckel in die Hülse greift (mm)
 //   Loose => Locker
