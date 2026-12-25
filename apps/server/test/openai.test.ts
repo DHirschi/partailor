@@ -126,6 +126,21 @@ describe("openaiStreamFactory", () => {
     expect((await ask(sse([call({ name: "render_part", arguments: json.slice(0, 9) }), call({ name: "render_part", arguments: json.slice(9) })]))).content).toMatchObject([{ name: "render_part", input: { code: CODE } }]);
   });
 
+  it("keeps two tool calls apart that a server numbers the same", async () => {
+    const delta = (tc: object) => ({ choices: [{ delta: { tool_calls: [tc] } }] });
+    const [a, b] = ["cube(1);", "cube(2);"].map((code) => JSON.stringify({ code })) as [string, string];
+    const both = [{ name: "render_part", input: { code: "cube(1);" } }, { name: "render_part", input: { code: "cube(2);" } }];
+    // The same index: each call whole, or the second one in pieces.
+    const whole = (id: string | undefined, args: string) => delta({ index: 0, ...(id ? { id } : {}), function: { name: "render_part", arguments: args } });
+    expect((await ask(sse([whole("a", a), whole("b", b)]))).content).toMatchObject(both);
+    expect((await ask(sse([whole(undefined, a), whole(undefined, b)]))).content).toMatchObject(both);
+    expect((await ask(sse([whole("a", a), whole("b", ""), delta({ index: 0, function: { arguments: b.slice(0, 5) } }), delta({ index: 0, function: { arguments: b.slice(5) } })]))).content).toMatchObject(both);
+    // The same id: the results could not be told apart.
+    const ids = (await ask(sse([whole("a", a), delta({ index: 1, id: "a", function: { name: "render_part", arguments: b } })]))).content.map((c) => (c as { id: string }).id);
+    expect(ids[0]).toBe("a");
+    expect(new Set(ids).size).toBe(2);
+  });
+
   it("says that the answer was cut off in the middle of a tool call", async () => {
     const msg = await ask(sse([{ choices: [{ delta: { tool_calls: [{ index: 0, id: "c", function: { name: "render_part", arguments: '{"code": "cu' } }] }, finish_reason: "length" }] }]));
     expect(msg).toMatchObject({ stop_reason: "max_tokens", content: [] });

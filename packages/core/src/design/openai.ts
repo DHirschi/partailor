@@ -118,6 +118,17 @@ interface Chunk {
   error?: unknown;
 }
 
+type ToolCall = { id?: string; name: string; args: string };
+
+function isJson(s: string): boolean {
+  try {
+    JSON.parse(s);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Tool call ids must suit both APIs (Anthropic allows letters, digits, _ and -). */
 const safeId = (id: string | undefined) => (id ? id.replace(/[^A-Za-z0-9_-]/g, "_") : "") || `call_${randomId().replace(/-/g, "")}`;
 
@@ -134,7 +145,9 @@ export class Accumulator {
   model: string;
   finish: string | null = null;
   usage = { input: 0, output: 0 };
-  private calls: { id?: string; name: string; args: string }[] = [];
+  private calls: ToolCall[] = [];
+  /** The call each index of the stream belongs to. */
+  private slots = new Map<number, ToolCall>();
 
   constructor(model: string) {
     this.model = model;
@@ -148,13 +161,21 @@ export class Accumulator {
     if (!choice) return "";
     if (choice.finish_reason) this.finish = choice.finish_reason;
     for (const tc of choice.delta?.tool_calls ?? []) {
+      const args = tc.function?.arguments;
+      const argText = !args ? "" : typeof args === "string" ? args : JSON.stringify(args);
       const i = tc.index ?? this.calls.length;
-      const call = (this.calls[i] ??= { name: "", args: "" });
+      let call = this.slots.get(i);
+      // Some servers give every call the same index: after complete arguments, more can only be the next call.
+      const another = argText.trim() !== "" || (!!tc.function?.name && !!tc.id && tc.id !== call?.id);
+      if (!call || (another && isJson(call.args))) {
+        call = { name: "", args: "" };
+        this.slots.set(i, call);
+        this.calls.push(call);
+      }
       if (tc.id) call.id = tc.id;
       // Usually the name comes once (or in pieces); some servers repeat it in every chunk.
       if (tc.function?.name && tc.function.name !== call.name) call.name += tc.function.name;
-      const args = tc.function?.arguments;
-      if (args) call.args += typeof args === "string" ? args : JSON.stringify(args);
+      call.args += argText;
     }
     const delta = textOf(choice.delta?.content);
     this.text += delta;
@@ -165,14 +186,19 @@ export class Accumulator {
   message(): Message {
     // Cut off at the length limit: a tool call is incomplete then, and asking again would end the same way.
     const cutOff = this.finish === "length";
-    const toolUses = (cutOff ? [] : this.calls.filter(Boolean)).map((c) => {
+    const ids = new Set<string>();
+    const toolUses = (cutOff ? [] : this.calls).map((c) => {
       let input: unknown;
       try {
         input = c.args.trim() ? JSON.parse(c.args) : {};
       } catch {
         throw new Error(`Tool call arguments are not valid JSON: ${c.args.slice(0, 200)}`);
       }
-      return { type: "tool_use" as const, id: safeId(c.id), name: c.name, input };
+      // Two calls with one id: their results could not be told apart.
+      let id = safeId(c.id);
+      if (ids.has(id)) id = safeId(undefined);
+      ids.add(id);
+      return { type: "tool_use" as const, id, name: c.name, input };
     });
     const stop = toolUses.length ? "tool_use" : cutOff ? "max_tokens" : this.finish === "content_filter" ? "refusal" : "end_turn";
     return {
