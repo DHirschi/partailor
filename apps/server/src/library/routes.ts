@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { exportBackup, restoreBackup } from "./backup.js";
-import { checkName, checkTags } from "@partailor/core";
+import { checkName, checkTags, type ProbeRatingInput } from "@partailor/core";
 import type { FeedbackInput, Store, VersionInput } from "./store.js";
 
 interface PartParams {
@@ -17,6 +17,13 @@ export async function registerLibraryRoutes(app: FastifyInstance, store: Store) 
 
   app.get("/api/profiles", async () => store.listProfiles());
   app.get<{ Params: PartParams }>("/api/profiles/:id/feedback", async (req) => store.profileFeedback(req.params.id));
+  app.get<{ Params: PartParams }>("/api/profiles/:id/probe-ratings", async (req) => store.probeRatings(req.params.id));
+  app.post<{ Params: PartParams; Body: ProbeRatingInput }>("/api/profiles/:id/probe-ratings", async (req, reply) =>
+    reply.code(201).send(store.addProbeRating(req.params.id, req.body)),
+  );
+  app.delete<{ Params: PartParams }>("/api/probe-ratings/:id", async (req, reply) =>
+    store.deleteProbeRating(req.params.id) ? reply.code(204).send() : notFound(reply),
+  );
   app.put<{ Params: PartParams; Body: unknown }>("/api/profiles/:id", async (req, reply) => {
     const body = req.body as { id?: string } | undefined;
     if (body?.id !== req.params.id) return reply.code(400).send({ error: "id_mismatch" });

@@ -3,7 +3,7 @@ import type { Feedback } from "../library/api";
 import { RATING_ICON } from "./RateVersion";
 
 /** "Too tight (clearly) · Slides, real parts": one rating in words. */
-export function RatingText({ f }: { f: Feedback }) {
+export function RatingText({ f }: { f: Pick<Feedback, "rating" | "severity" | "fit" | "mate"> }) {
   const { t } = useTranslation();
   return (
     <>

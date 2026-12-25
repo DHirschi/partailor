@@ -4,7 +4,7 @@
  * same `LibraryStore` interface from @partailor/core. The browser-only build always uses IndexedDB.
  */
 import { STATIC } from "../mode";
-import type { Backup, CostSettings, CustomPrinter, Feedback, FitProfile, LibraryStore, OwnMaterial, Part, PartSummary, ProfileFeedback, RestoreResult, ScadLib, ScadLibSummary, Version, VersionInput } from "@partailor/core";
+import type { Backup, CostSettings, CustomPrinter, Feedback, FitProfile, LibraryStore, OwnMaterial, Part, PartSummary, ProbeRating, ProfileFeedback, RestoreResult, ScadLib, ScadLibSummary, Version, VersionInput } from "@partailor/core";
 
 export { PRINT_RATINGS as RATINGS } from "@partailor/core";
 export type {
@@ -12,6 +12,7 @@ export type {
   FeedbackRating as Rating,
   Part,
   PartSummary,
+  ProbeRating,
   ProfileFeedback,
   RestoreResult,
   Version,
@@ -102,6 +103,9 @@ export const serverLibrary: AppLibrary = {
   addFeedback: (id, n, input) => orMissing(call<Feedback>(`${part(id)}/versions/${n}/feedback`, { method: "POST", body: input }), undefined),
   deleteFeedback: (id, fid) => orMissing(call<void>(`${part(id)}/feedback/${fid}`, { method: "DELETE" }).then(() => true), false),
   profileFeedback: (profileId) => call<ProfileFeedback[]>(`api/profiles/${enc(profileId)}/feedback`),
+  addProbeRating: (profileId, input) => call<ProbeRating>(`api/profiles/${enc(profileId)}/probe-ratings`, { method: "POST", body: input }),
+  deleteProbeRating: (id) => orMissing(call<void>(`api/probe-ratings/${enc(id)}`, { method: "DELETE" }).then(() => true), false),
+  probeRatings: (profileId) => call<ProbeRating[]>(`api/profiles/${enc(profileId)}/probe-ratings`),
 
   exportBackup: () => call<Backup>("api/backup"),
   restoreBackup: (b) => call<RestoreResult>("api/backup", { method: "POST", body: b }),
@@ -162,6 +166,9 @@ function browserLibrary(): AppLibrary {
     addFeedback: use("addFeedback"),
     deleteFeedback: use("deleteFeedback"),
     profileFeedback: use("profileFeedback"),
+    addProbeRating: use("addProbeRating"),
+    deleteProbeRating: use("deleteProbeRating"),
+    probeRatings: use("probeRatings"),
     exportBackup: use("exportBackup"),
     restoreBackup: use("restoreBackup"),
   };

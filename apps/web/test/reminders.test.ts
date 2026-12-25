@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addReminder, addReminders, dueReminder, EXPIRE, pruneReminders, REMIND_AFTER, removeReminder, SNOOZE, snoozeReminder } from "../src/part/reminders";
+import { addReminder, addReminders, probePrint, printedProbe, dueReminder, EXPIRE, pruneReminders, REMIND_AFTER, removeReminder, SNOOZE, snoozeReminder } from "../src/part/reminders";
 
 const r = (partId: string, at: number, n = 1) => ({ partId, n, name: partId, at });
 
@@ -39,5 +39,26 @@ describe("print reminders", () => {
 
   it("has room for a full plate", () => {
     expect(addReminders([], Array.from({ length: 25 }, (_, i) => r(`p${i}`, 0)))).toHaveLength(25);
+  });
+
+  describe("test pieces", () => {
+    const ring = { kind: "round", size: [22], fit: "press", mate: "external" } as const;
+    const piece = (clearance: number, profileId = "pla") => probePrint(profileId, { ...ring, size: [22] }, clearance);
+
+    it("are asked for next to parts, each fit, profile and clearance once", () => {
+      const at = (p: ReturnType<typeof piece>, t: number) => ({ ...p, at: t });
+      let list = addReminders([r("a", 0)], [at(piece(0.05), 0)]);
+      list = addReminders(list, [at(piece(0.05), 5), at(piece(0.05, "petg"), 5), at(piece(0.1), 9)]);
+      expect(list.map((x) => [x.probe?.profileId, x.probe?.clearance, x.at])).toEqual([[undefined, undefined, 0], ["pla", 0.05, 5], ["petg", 0.05, 5], ["pla", 0.1, 9]]);
+      expect(dueReminder(list.slice(1), REMIND_AFTER + 5)?.probe).toMatchObject({ profileId: "pla", clearance: 0.05, use: ring });
+      expect(removeReminder(list, piece(0.05).partId, piece(0.05).n)).toHaveLength(3);
+    });
+
+    it("can be rated in the list right after the download, the latest one of a fit", () => {
+      const list = addReminders([r("a", 0)], [{ ...piece(0.05), at: 1 }, { ...piece(0.1), at: 2 }]);
+      expect(printedProbe(list, "pla", { ...ring, size: [22] })?.probe?.clearance).toBe(0.1);
+      expect(printedProbe(list, "petg", { ...ring, size: [22] })).toBeUndefined();
+      expect(printedProbe(list, "pla", { ...ring, size: [23] })).toBeUndefined();
+    });
   });
 });

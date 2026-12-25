@@ -6,9 +6,11 @@ import type { Mate } from "./feedback.js";
 
 export type FitName = "loose" | "slide" | "press";
 
+/** How many sizes each kind of fit has. gap: only the clearance, in the part's own geometry (a lid's edge, a thread). */
+export const FIT_SIZES = { round: 1, pocket: 2, peg: 1, gap: 0 } as const;
+
 export interface FitUse {
-  /** gap: only the clearance, in the part's own geometry (a lid's edge, a thread). */
-  kind: "round" | "pocket" | "peg" | "gap";
+  kind: keyof typeof FIT_SIZES;
   /** Diameter (round, peg) or [x, y] (pocket) of the nominal object, mm; empty for a gap. */
   size: number[];
   fit: FitName;

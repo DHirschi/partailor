@@ -2,14 +2,26 @@
  * "Did you print it?": every export remembers the saved version, and a while later the app asks how it fitted.
  * The answers feed the profile suggestions, so this is what makes the profile learn from real prints.
  */
+import { fitKey, type FitUse } from "@partailor/core";
 import { useCallback, useEffect, useState } from "react";
 import { storageKey } from "../mode";
 import { readJson, writeJson } from "../storage";
 
+/** A printed test piece: the fit it has and what it was made with. */
+export interface ProbePrint {
+  profileId: string;
+  use: FitUse;
+  /** The fit's clearance (mm) at that time. */
+  clearance: number;
+}
+
 export interface PrintReminder {
+  /** The part, or a key of its own for a test piece. */
   partId: string;
   n: number;
   name: string;
+  /** Set when it is a test piece, which is no part of the library. */
+  probe?: ProbePrint;
   /** When it was exported (ms). */
   at: number;
   /** "Not yet": ask again after this time (ms). */
@@ -55,10 +67,19 @@ export function dueReminder(list: PrintReminder[], now: number): PrintReminder |
   return list.find((x) => now - x.at < EXPIRE && now >= (x.snoozedUntil ?? x.at + REMIND_AFTER));
 }
 
+/** What to remember when a test piece is exported. A new clearance makes it another print. */
+export const probePrint = (profileId: string, use: FitUse, clearance: number) => ({ partId: `probe:${profileId}|${fitKey(use)}|${clearance}`, n: 1, name: "", probe: { profileId, use, clearance } });
+
+/** The latest test piece of a fit that was exported with this profile and not answered yet. */
+export function printedProbe(list: readonly PrintReminder[], profileId: string, use: FitUse): PrintReminder | undefined {
+  return list.filter((x) => x.probe?.profileId === profileId && fitKey(x.probe.use) === fitKey(use)).sort((a, b) => b.at - a.at)[0];
+}
+
 const KEY = storageKey("printReminders");
 
 function valid(x: unknown): x is PrintReminder {
   const r = x as PrintReminder;
+  if (r?.probe !== undefined && !(typeof r.probe?.profileId === "string" && Array.isArray(r.probe.use?.size) && Number.isFinite(r.probe.clearance))) return false;
   return !!r && typeof r.partId === "string" && Number.isInteger(r.n) && typeof r.name === "string" && Number.isFinite(r.at);
 }
 
@@ -80,11 +101,11 @@ export function usePrintReminders() {
     };
   }, []);
 
-  const remember = useCallback((prints: Pick<PrintReminder, "partId" | "n" | "name">[]) => {
+  const remember = useCallback((prints: Pick<PrintReminder, "partId" | "n" | "name" | "probe">[]) => {
     const at = Date.now();
-    setList((l) => addReminders(l, prints.map(({ partId, n, name }) => ({ partId, n, name, at }))));
+    setList((l) => addReminders(l, prints.map(({ partId, n, name, probe }) => ({ partId, n, name, ...(probe ? { probe } : {}), at }))));
   }, []);
   const forget = useCallback((partId: string, n?: number) => setList((l) => removeReminder(l, partId, n)), []);
   const snooze = useCallback((partId: string, n?: number) => setList((l) => snoozeReminder(l, partId, Date.now(), n)), []);
-  return { due: dueReminder(list, now), remember, forget, snooze };
+  return { list, due: dueReminder(list, now), remember, forget, snooze };
 }

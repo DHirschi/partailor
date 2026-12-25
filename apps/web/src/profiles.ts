@@ -2,10 +2,10 @@ import i18n from "i18next";
 import { errorText } from "./errorText";
 import { storageKey } from "./mode";
 import { readJson, readTabText, writeJson, writeTabText, writeText } from "./storage";
-import { isNozzle, nozzleOf, usualNozzle, type Nozzle, cleanPrinterName, detectDrift, currentMaterial, findOwnMaterial, findProfile, materialName, sameMaterialName, MATERIALS, DEFAULT_PRINTER, ratedCounts, resetToStart, samePrinter, startingProfileInfo, suggestProfile, type FitProfile, type Material, type MaterialChoice, type OwnMaterial, type StartInfo } from "@partailor/core";
+import { byTime, isNozzle, nozzleOf, usualNozzle, type Nozzle, cleanPrinterName, detectDrift, currentMaterial, findOwnMaterial, findProfile, materialName, sameMaterialName, MATERIALS, DEFAULT_PRINTER, ratedCounts, resetToStart, samePrinter, startingProfileInfo, suggestProfile, type FitProfile, type Material, type MaterialChoice, type OwnMaterial, type StartInfo } from "@partailor/core";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useOwnMaterials } from "./materials";
-import { library, LOCAL_FALLBACK, RETRY_MS, type ProfileFeedback } from "./library/api";
+import { library, LOCAL_FALLBACK, RETRY_MS, type ProbeRating, type ProfileFeedback } from "./library/api";
 
 // Profiles live in the library (the server's SQLite database, or IndexedDB in a
 // browser-only build). Profiles from before M5 sit in localStorage; they are moved
@@ -246,18 +246,18 @@ export function useProfiles() {
 const DISMISSED_KEY = storageKey("dismissedSuggestions");
 
 /**
- * New clearances suggested by print feedback on parts made with this profile, until applied or dismissed.
+ * New clearances suggested by the ratings of parts and test pieces made with this profile, until applied or dismissed.
  * `revision` reloads the feedback after the library changed.
  */
 export function useFitSuggestion(profile: FitProfile, store: ProfileStore, revision: number) {
-  const [feedback, setFeedback] = useState<ProfileFeedback[]>([]);
+  const [{ feedback, probes }, setRatings] = useState<{ feedback: (ProfileFeedback | ProbeRating)[]; probes: ProbeRating[] }>({ feedback: [], probes: [] });
   const [dismissed, setDismissed] = useState<string[]>(() => readJson<string[]>(DISMISSED_KEY, []));
   useEffect(() => {
     if (store !== "library") return;
     let cancelled = false;
-    library.profileFeedback(profile.id).then(
-      (f) => !cancelled && setFeedback(f),
-      () => !cancelled && setFeedback([]),
+    Promise.all([library.profileFeedback(profile.id), library.probeRatings(profile.id)]).then(
+      ([parts, probes]) => !cancelled && setRatings({ feedback: byTime<ProfileFeedback | ProbeRating>(parts, probes), probes }),
+      () => !cancelled && setRatings({ feedback: [], probes: [] }),
     );
     return () => {
       cancelled = true;
@@ -275,5 +275,5 @@ export function useFitSuggestion(profile: FitProfile, store: ProfileStore, revis
   const counts = useMemo(() => ratedCounts(feedback), [feedback]);
   const dismiss = (key: string) => setDismissed((d) => [...d.slice(-49), key]);
   /** How many prints with this profile were rated for a fit: what the profile learns from. */
-  return { suggestion, dismiss, rated: feedback.length, counts };
+  return { suggestion, dismiss, rated: feedback.length, counts, probes };
 }

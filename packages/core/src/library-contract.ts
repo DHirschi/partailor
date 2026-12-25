@@ -187,6 +187,39 @@ export function libraryContract(name: string, make: () => Promise<LibraryStore>)
       expect((await store.profileFeedback(PLA.id)).map((f) => f.clearance)).toEqual([PLA.printed.slide, 0.55]);
     });
 
+    const RING = { kind: "round", size: [22], fit: "press", mate: "external", clearance: 0.05 };
+
+    it("keeps ratings of test pieces with the profile, without a part", async () => {
+      const a = await store.addProbeRating(PLA.id, { ...RING, rating: "tight", severity: 2 });
+      expect(a).toMatchObject({ ...RING, profileId: PLA.id, rating: "tight", severity: 2 });
+      expect(Number.isNaN(Date.parse(a.createdAt))).toBe(false);
+      await tick();
+      const b = await store.addProbeRating(PLA.id, { kind: "gap", size: [], fit: "slide", mate: "thread", clearance: 0.4, rating: "fits" });
+      await store.addProbeRating(PETG.id, { ...RING, rating: "loose" });
+      expect(await store.probeRatings(PLA.id)).toEqual([a, b]);
+      expect(await store.probeRatings("nope")).toEqual([]);
+      expect(await store.listParts()).toEqual([]);
+
+      expect(await store.deleteProbeRating(a.id)).toBe(true);
+      expect(await store.deleteProbeRating(a.id)).toBe(false);
+      expect(await store.probeRatings(PLA.id)).toEqual([b]);
+      expect(await store.probeRatings(PETG.id)).toHaveLength(1);
+    });
+
+    it("refuses ratings of test pieces that say nothing about a fit", async () => {
+      const add = (extra: object, id = PLA.id) => store.addProbeRating(id, { ...RING, rating: "fits", ...extra });
+      await expect(add({ rating: "great" })).rejects.toThrow(/rating/);
+      await expect(add({ fit: undefined, mate: undefined })).rejects.toThrow(/fit/);
+      await expect(add({ kind: "cube" })).rejects.toThrow(/kind/);
+      await expect(add({ size: [] })).rejects.toThrow(/size/);
+      await expect(add({ size: [22, 5] })).rejects.toThrow(/size/);
+      await expect(add({ kind: "pocket", size: [22, -5] })).rejects.toThrow(/size/);
+      await expect(add({ clearance: "0.05" })).rejects.toThrow(/clearance/);
+      await expect(add({ clearance: 9 })).rejects.toThrow(/clearance/);
+      await expect(add({}, " ")).rejects.toThrow(/profile/);
+      expect(await store.probeRatings(PLA.id)).toEqual([]);
+    });
+
     it("keeps what a profile was before its last change", async () => {
       const calibrated = withHistory({ ...PLA, holeComp: 0.2, calibratedAt: { external: "2026-12-01T00:00:00.000Z" } }, PLA, "calibration");
       expect(await store.putProfile(calibrated)).toEqual(calibrated);
@@ -314,6 +347,7 @@ export function libraryContract(name: string, make: () => Promise<LibraryStore>)
         await s.putMaterial({ name: "PETG-CF", base: "PETG", pricePerKg: 35 });
         await s.putScadLib({ name: "Nop", ai: true, files: { "core.scad": "x = 1;" } });
         await s.putCosts({ currency: "€", perKg: { PLA: 20 }, perKwh: 0.35 });
+        await s.addProbeRating(PLA.id, { ...RING, rating: "tight" });
         return p.id;
       }
 
@@ -324,7 +358,7 @@ export function libraryContract(name: string, make: () => Promise<LibraryStore>)
         expect(file.parts.map((p: { name: string }) => p.name)).toEqual(["Rohrschelle", "Haken"]);
 
         const other = await make();
-        expect(await other.restoreBackup(file)).toEqual({ profilesAdded: 1, profilesKept: 0, partsAdded: 2, partsKept: 0, printersAdded: 1, printersKept: 0, materialsAdded: 1, materialsKept: 0, scadLibsAdded: 1, scadLibsKept: 0, costsAdded: true });
+        expect(await other.restoreBackup(file)).toEqual({ profilesAdded: 1, profilesKept: 0, partsAdded: 2, partsKept: 0, printersAdded: 1, printersKept: 0, materialsAdded: 1, materialsKept: 0, scadLibsAdded: 1, scadLibsKept: 0, probeRatingsAdded: 1, probeRatingsKept: 0, costsAdded: true });
         expect(await other.getCosts()).toEqual(await store.getCosts());
         expect(await other.listProfiles()).toEqual(await store.listProfiles());
         expect(await other.listPrinters()).toEqual(await store.listPrinters());
@@ -336,6 +370,8 @@ export function libraryContract(name: string, make: () => Promise<LibraryStore>)
         expect(await other.thumbnail(id, 1)).toBe(TINY_PNG);
         expect((await other.getPart(id))!.tags).toEqual(["Garten", "Rohr"]);
         expect(await other.profileFeedback(PLA.id)).toEqual(await store.profileFeedback(PLA.id));
+        expect(await other.probeRatings(PLA.id)).toEqual(await store.probeRatings(PLA.id));
+        expect(await other.probeRatings(PLA.id)).toHaveLength(1);
         // Versions continue after the restored ones.
         expect(await other.addVersion(id, v())).toBe(3);
         expect(JSON.parse(JSON.stringify(await other.exportBackup())).parts).toHaveLength(2);
@@ -353,6 +389,16 @@ export function libraryContract(name: string, make: () => Promise<LibraryStore>)
         expect((await other.listParts())[0]!.lastRating).toBe("loose");
       });
 
+      it("reads files from before test pieces could be rated, and refuses broken ratings", async () => {
+        await fill(store);
+        const { probeRatings, ...older } = JSON.parse(JSON.stringify(await store.exportBackup()));
+        const other = await make();
+        expect(await other.restoreBackup(older)).toMatchObject({ partsAdded: 2, probeRatingsAdded: 0 });
+        const third = await make();
+        await expect(third.restoreBackup({ ...older, probeRatings: [{ ...probeRatings[0], size: ["x"] }] })).rejects.toThrow(/test piece 1/);
+        expect(await third.listParts()).toEqual([]);
+      });
+
       it("never overwrites: existing parts and profiles stay as they are", async () => {
         const id = await fill(store);
         const file = await store.exportBackup();
@@ -362,7 +408,7 @@ export function libraryContract(name: string, make: () => Promise<LibraryStore>)
         await store.putMaterial({ name: "Petg-CF", base: "PETG", pricePerKg: 40 });
         await store.putScadLib({ name: "Nop", files: { "core.scad": "x = 2;" } });
         await store.putCosts({ currency: "€", perKg: { PLA: 25 } });
-        expect(await store.restoreBackup(file)).toEqual({ profilesAdded: 0, profilesKept: 1, partsAdded: 0, partsKept: 2, printersAdded: 0, printersKept: 1, materialsAdded: 0, materialsKept: 1, scadLibsAdded: 0, scadLibsKept: 1, costsAdded: false });
+        expect(await store.restoreBackup(file)).toEqual({ profilesAdded: 0, profilesKept: 1, partsAdded: 0, partsKept: 2, printersAdded: 0, printersKept: 1, materialsAdded: 0, materialsKept: 1, scadLibsAdded: 0, scadLibsKept: 1, probeRatingsAdded: 0, probeRatingsKept: 1, costsAdded: false });
         expect((await store.getCosts()).perKg.PLA).toBe(25);
         expect((await store.listPrinters())[0]!.volume[0]).toBe(235);
         expect((await store.listMaterials()).map((m) => [m.name, m.pricePerKg])).toEqual([["Petg-CF", 40]]);

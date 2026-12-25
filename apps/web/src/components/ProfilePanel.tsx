@@ -1,10 +1,12 @@
 import { useCustomPrinters } from "../printers";
-import { DEFAULT_NOZZLE, NOZZLES, nozzleOf, type Nozzle, HOLE_TYPES, atlasEntryFromProfile, atlasIsWide, type Drift, type Mate, type StartInfo, atlasIssueUrl, calibrationState, encodeFitCode, FITS, type ProfileChange, MATERIALS, MAX_PRINTER_NAME, PRINTER_GROUPS, PRINTERS, type Fit, type FitChange, type FitProfile, type Material, materialName, type OwnMaterial, sameMaterialName, threadFits } from "@partailor/core";
+import { DEFAULT_NOZZLE, NOZZLES, nozzleOf, type Nozzle, HOLE_TYPES, atlasEntryFromProfile, atlasIsWide, type Drift, type Mate, type StartInfo, atlasIssueUrl, calibrationState, encodeFitCode, FITS, type ProfileChange, MATERIALS, MAX_PRINTER_NAME, PRINTER_GROUPS, PRINTERS, type Fit, type FitChange, type FitProfile, type Material, materialName, type OwnMaterial, type ProbeRating, sameMaterialName, threadFits } from "@partailor/core";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SOURCE_URL } from "../mode";
 import { useClearanceLabel, useHoleLabel } from "./holeLabel";
+import { useFitSize } from "./fitLabel";
 import { Icon } from "./Icon";
+import { RatingText } from "./RatingText";
 import { fixed, signedMm } from "../num";
 
 interface Props {
@@ -26,6 +28,9 @@ interface Props {
   rated?: number;
   /** Rated prints per mate and fit, shown next to each clearance. */
   counts?: Record<Mate, Record<Fit, number>>;
+  /** Rated test pieces made with this profile, oldest first. */
+  probes?: readonly ProbeRating[];
+  onRemoveProbe?: (id: string) => void;
   /** Takes back the last change; offered while the profile knows what was before. */
   onUndo?: () => void;
   /** Forgets everything learned; absent while nothing is saved. */
@@ -40,7 +45,7 @@ interface Props {
 const OWN = "own:";
 const ADD_OWN = "+own";
 
-export function ProfilePanel({ profile, material, onMaterial, ownMaterials, onOwnMaterial, onPrinter, onNozzle, savedPrinters = [], rated, counts, start, onUndo, onReset, onCalibrate, suggestion }: Props) {
+export function ProfilePanel({ profile, material, onMaterial, ownMaterials, onOwnMaterial, onPrinter, onNozzle, savedPrinters = [], rated, counts, start, onUndo, onReset, onCalibrate, suggestion, probes = [], onRemoveProbe }: Props) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const mm = signedMm;
@@ -174,6 +179,7 @@ export function ProfilePanel({ profile, material, onMaterial, ownMaterials, onOw
       )}
       {open && <FitCode profile={profile} calibrated={state !== "none"} />}
       {open && profile.history && profile.history.length > 0 && <History history={profile.history} />}
+      {open && onRemoveProbe && probes.length > 0 && <Probes probes={probes} onRemove={onRemoveProbe} />}
       {open && ((onUndo && profile.before) || onReset) && (
         <div className="profile-back">
           {onUndo && profile.before && <button className="link" onClick={onUndo} data-testid="profile-undo">{t("profile.undo")}</button>}
@@ -366,6 +372,27 @@ function Learned({ rated, improved }: { rated: number | undefined; improved: num
       {t("profile.learned", { count: rated })}
       {improved > 0 && <> · {t("profile.improved", { count: improved })}</>}
     </p>
+  );
+}
+
+/** Rated test pieces, newest first; a wrong rating can be taken out. */
+function Probes({ probes, onRemove }: { probes: readonly ProbeRating[]; onRemove: (id: string) => void }) {
+  const { t, i18n } = useTranslation();
+  const size = useFitSize();
+  return (
+    <div className="profile-history" data-testid="profile-probes">
+      <strong className="small">{t("profile.probes", { count: probes.length })}</strong>
+      <ul className="feedback profile-probes">
+        {[...probes].reverse().map((p) => (
+          <li key={p.id} className={`rating rating-${p.rating}`}>
+            <span>
+              <span className="muted">{new Date(p.createdAt).toLocaleDateString(i18n.language)}</span> {size(p)} · {fixed(p.clearance, 2)} mm: <RatingText f={p} />
+            </span>
+            <button className="link" aria-label={t("library.removeFeedback")} onClick={() => onRemove(p.id)}><Icon name="x" /></button>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

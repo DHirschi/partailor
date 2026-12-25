@@ -1,11 +1,12 @@
 /**
  * Local library in SQLite (node:sqlite, no native dependency): fit profiles,
- * parts with numbered versions, and print feedback per version.
+ * parts with numbered versions, print feedback per version, and ratings of test pieces per profile.
  */
 import {
   calibrationLabel,
   checkFeedback,
   checkName,
+  checkProbeRating,
   checkTags,
   checkVersion,
   emptyCosts,
@@ -36,6 +37,8 @@ import {
   type OwnMaterial,
   type Part,
   type PartSummary,
+  type ProbeRating,
+  type ProbeRatingInput,
   type ProfileFeedback,
   type FeedbackRating as Rating,
   type Fit,
@@ -137,6 +140,14 @@ const SCHEMA = [
      data TEXT NOT NULL,
      updated_at TEXT NOT NULL
    );`,
+  // v9: ratings of test pieces, which belong to a profile instead of a part
+  `CREATE TABLE probe_ratings (
+     id TEXT PRIMARY KEY,
+     profile_id TEXT NOT NULL,
+     data TEXT NOT NULL,
+     created_at TEXT NOT NULL
+   );
+   CREATE INDEX probe_ratings_profile ON probe_ratings (profile_id);`,
 ];
 
 const toPng = (dataUrl: string | null) => (dataUrl ? Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64") : null);
@@ -475,6 +486,27 @@ export class Store {
     return this.db.prepare("DELETE FROM feedback WHERE part_id = ? AND id = ?").run(partId, id).changes > 0;
   }
 
+  addProbeRating(profileId: string, input: ProbeRatingInput): ProbeRating {
+    const r = checkProbeRating(profileId, { ...input, id: undefined, createdAt: undefined });
+    this.insertProbeRating(r);
+    return r;
+  }
+
+  /** False when a rating with this id exists; that one stays. */
+  insertProbeRating(r: ProbeRating): boolean {
+    return this.db.prepare("INSERT INTO probe_ratings (id, profile_id, data, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO NOTHING").run(r.id, r.profileId, JSON.stringify(r), r.createdAt).changes > 0;
+  }
+
+  deleteProbeRating(id: string): boolean {
+    return this.db.prepare("DELETE FROM probe_ratings WHERE id = ?").run(id).changes > 0;
+  }
+
+  /** Ratings of test pieces, oldest first: those made with one profile (by id), or all. */
+  probeRatings(profileId?: string): ProbeRating[] {
+    const rows = this.db.prepare("SELECT data FROM probe_ratings WHERE ?1 IS NULL OR profile_id = ?1 ORDER BY created_at, rowid").all(profileId ?? null) as { data: string }[];
+    return rows.map((r) => JSON.parse(r.data) as ProbeRating);
+  }
+
   private feedbackFor(partId: string): Feedback[] {
     const rows = this.db
       .prepare("SELECT id, version, rating, mate, fit, severity, note, created_at FROM feedback WHERE part_id = ? ORDER BY id")
@@ -546,6 +578,9 @@ export function asLibraryStore(store: Store): LibraryStore {
     addFeedback: later((id: string, n: number, input: FeedbackInput) => store.addFeedback(id, n, input)),
     deleteFeedback: later((id: string, fid: number) => store.deleteFeedback(id, fid)),
     profileFeedback: later((profileId: string) => store.profileFeedback(profileId)),
+    addProbeRating: later((profileId: string, input: ProbeRatingInput) => store.addProbeRating(profileId, input)),
+    deleteProbeRating: later((id: string) => store.deleteProbeRating(id)),
+    probeRatings: later((profileId: string) => store.probeRatings(profileId)),
     exportBackup: later(() => exportBackup(store)),
     restoreBackup: later((b: unknown) => restoreBackup(store, b)),
   };

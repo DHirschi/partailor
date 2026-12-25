@@ -90,7 +90,7 @@ describe("Store", () => {
     // roll back to the v1 schema of the feedback table
     s1.db.exec(`CREATE TABLE fb1 AS SELECT id, part_id, version, rating, note, created_at FROM feedback;
       DROP TABLE feedback; ALTER TABLE fb1 RENAME TO feedback;
-      ALTER TABLE parts DROP COLUMN tags; DROP TABLE printers; DROP TABLE settings; DROP TABLE materials; DROP TABLE scad_libs; PRAGMA user_version = 1;`);
+      ALTER TABLE parts DROP COLUMN tags; DROP TABLE printers; DROP TABLE settings; DROP TABLE materials; DROP TABLE scad_libs; DROP TABLE probe_ratings; PRAGMA user_version = 1;`);
     s1.close();
     const s2 = new Store(file);
     expect(s2.getPart(id)!.history[0]!.feedback).toMatchObject([{ rating: "fits", mate: null, fit: null, severity: 1 }]);
@@ -119,7 +119,7 @@ describe("Store", () => {
         mate TEXT CHECK (mate IN ('external', 'printed')), fit TEXT CHECK (fit IN ('loose', 'slide', 'press')),
         severity INTEGER NOT NULL DEFAULT 1 CHECK (severity IN (1, 2)),
         FOREIGN KEY (part_id, version) REFERENCES versions(part_id, n) ON DELETE CASCADE);
-      DROP TABLE materials; DROP TABLE scad_libs; PRAGMA user_version = 5;`);
+      DROP TABLE materials; DROP TABLE scad_libs; DROP TABLE probe_ratings; PRAGMA user_version = 5;`);
     s1.addFeedback(id, 1, { rating: "fits", note: "gut" });
     s1.addFeedback(id, 1, { rating: "tight", mate: "printed", fit: "slide", severity: 2 });
     const before = s1.getPart(id)!.history[0]!.feedback;
@@ -249,6 +249,20 @@ describe("library routes", () => {
     expect((await app.inject({ method: "PUT", url: "/api/profiles/other", payload: PLA })).statusCode).toBe(400);
     expect((await app.inject("/api/profiles")).json()).toEqual([PLA]);
     expect((await app.inject({ method: "DELETE", url: `/api/profiles/${encodeURIComponent(PLA.id)}` })).statusCode).toBe(204);
+  });
+
+  it("stores ratings of test pieces with the profile", async () => {
+    const url = `/api/profiles/${encodeURIComponent(PLA.id)}/probe-ratings`;
+    const ring = { kind: "round", size: [22], fit: "press", mate: "external", clearance: 0.05, rating: "tight" };
+    const res = await app.inject({ method: "POST", url, payload: ring });
+    expect(res.statusCode).toBe(201);
+    expect((await app.inject({ url })).json()).toEqual([res.json()]);
+    expect((await app.inject({ method: "POST", url, payload: { ...ring, size: "22" } })).statusCode).toBe(400);
+    expect((await app.inject({ method: "POST", url })).statusCode).toBe(400);
+    const one = `/api/probe-ratings/${res.json().id}`;
+    expect((await app.inject({ method: "DELETE", url: one })).statusCode).toBe(204);
+    expect((await app.inject({ method: "DELETE", url: one })).statusCode).toBe(404);
+    expect((await app.inject({ url })).json()).toEqual([]);
   });
 
   it("stores print costs", async () => {

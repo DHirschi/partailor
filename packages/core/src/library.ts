@@ -7,6 +7,8 @@
 import { MATES, type FeedbackRating, type Mate, type Severity } from "./feedback.js";
 import { DEFAULT_NOZZLE, FITS, isNozzle, HOLE_TYPES, MATERIALS, MAX_HISTORY, MAX_PRINTER_NAME, SCREW_HOLES, validateProfile, type ProfileChange, type Fit, type FitProfile, type HoleType, type Material } from "./profile.js";
 import { normalizePrinter, type CustomPrinter } from "./printers.js";
+import { FIT_SIZES, type FitUse } from "./probe.js";
+import { randomId } from "./random.js";
 import { checkMaterialName, normalizeOwnMaterial, type OwnMaterial } from "./materials.js";
 import { normalizeScadLib, type ScadLib, type ScadLibSummary } from "./scadlibs.js";
 import { normalizeCosts, type CostSettings } from "./costs.js";
@@ -82,6 +84,28 @@ export interface ProfileFeedback {
   createdAt: string;
 }
 
+/** What is rated about a printed test piece: the fit it has and the clearance it was printed with. */
+export interface ProbeRatingInput {
+  kind: string;
+  size: readonly number[];
+  fit?: string;
+  mate?: string;
+  /** Clearance (diameter, mm) of the fit when the piece was made. */
+  clearance: number;
+  rating: string;
+  severity?: number;
+}
+
+/** The rating of a test piece. It belongs to a profile (by id), not to a part. */
+export interface ProbeRating extends FitUse {
+  id: string;
+  profileId: string;
+  clearance: number;
+  rating: Rating;
+  severity: Severity;
+  createdAt: string;
+}
+
 export interface PartSummary {
   id: string;
   name: string;
@@ -150,6 +174,8 @@ export interface Backup {
   materials?: OwnMaterial[];
   /** The user's own OpenSCAD libraries; older files have none. */
   scadLibs?: ScadLib[];
+  /** Ratings of test pieces; older files have none. */
+  probeRatings?: ProbeRating[];
   /** Print cost settings; added after format version 1 was released, older files have none. */
   costs?: CostSettings;
 }
@@ -165,6 +191,8 @@ export interface RestoreResult {
   materialsKept: number;
   scadLibsAdded: number;
   scadLibsKept: number;
+  probeRatingsAdded: number;
+  probeRatingsKept: number;
   /** The backup's cost settings were taken because none had been saved here. */
   costsAdded: boolean;
 }
@@ -225,6 +253,12 @@ export interface LibraryStore {
   deleteFeedback(partId: string, id: number): Promise<boolean>;
   /** Fit feedback on parts printed with a profile (by id), oldest first. */
   profileFeedback(profileId: string): Promise<ProfileFeedback[]>;
+
+  /** Rates a test piece made with a profile (by id; it need not be saved yet). */
+  addProbeRating(profileId: string, input: ProbeRatingInput): Promise<ProbeRating>;
+  deleteProbeRating(id: string): Promise<boolean>;
+  /** Ratings of test pieces made with a profile, oldest first. */
+  probeRatings(profileId: string): Promise<ProbeRating[]>;
 
   exportBackup(): Promise<Backup>;
   /**
@@ -422,11 +456,25 @@ export function checkFeedback(input: FeedbackInput): Omit<BackupFeedback, "creat
   return { rating: rating as Rating, mate: mate as Mate | null, fit: fit as Fit | null, severity, note: optionalText(input.note, "note")?.slice(0, 1000) ?? null };
 }
 
+/** A new rating of a test piece, checked; with `id` and `createdAt` one from a backup. */
+export function checkProbeRating(profileId: unknown, input: ProbeRatingInput & { id?: unknown; createdAt?: unknown }): ProbeRating {
+  if (!isText(profileId, 300) || !profileId.trim()) throw new InputError("profile id missing");
+  const { rating, mate, fit, severity } = checkFeedback(input);
+  if (mate === null || fit === null) throw new InputError("mate and fit required");
+  const { kind, size, clearance, id, createdAt } = input;
+  if (typeof kind !== "string" || !Object.hasOwn(FIT_SIZES, kind)) throw new InputError(`kind must be one of ${Object.keys(FIT_SIZES).join(", ")}`);
+  const sizes = FIT_SIZES[kind as FitUse["kind"]];
+  if (!Array.isArray(size) || size.length !== sizes || !size.every((n) => Number.isFinite(n) && n > 0 && n <= 10_000)) throw new InputError(`size must be a list of ${sizes} positive numbers`);
+  if (!Number.isFinite(clearance) || clearance < -1 || clearance > 2) throw new InputError("clearance must be between -1 and 2 mm");
+  if (id !== undefined && (!isText(id, 100) || !id)) throw new InputError("id missing");
+  return { id: (id as string | undefined) ?? randomId(), profileId, kind: kind as FitUse["kind"], size: [...size], fit, mate, clearance, rating, severity, createdAt: iso(createdAt) };
+}
+
 const isText = (v: unknown, max = 1000): v is string => typeof v === "string" && v.length <= max;
 const iso = (v: unknown) => (typeof v === "string" && !Number.isNaN(Date.parse(v)) ? v : new Date().toISOString());
 
 /** Checks a whole backup file before anything is restored. */
-export function parseBackup(input: unknown): { profiles: FitProfile[]; parts: BackupPart[]; printers: CustomPrinter[]; materials: OwnMaterial[]; scadLibs: ScadLib[]; costs?: CostSettings } {
+export function parseBackup(input: unknown): { profiles: FitProfile[]; parts: BackupPart[]; printers: CustomPrinter[]; materials: OwnMaterial[]; scadLibs: ScadLib[]; probeRatings: ProbeRating[]; costs?: CostSettings } {
   const b = input as Partial<Backup> | null;
   if (!b || typeof b !== "object" || (b.format !== BACKUP_FORMAT && b.format !== LEGACY_BACKUP_FORMAT)) throw new InputError("not a Partailor backup file");
   if (typeof b.version !== "number" || b.version > BACKUP_VERSION) throw new InputError("backup is from a newer Partailor: update first");
@@ -437,8 +485,10 @@ export function parseBackup(input: unknown): { profiles: FitProfile[]; parts: Ba
   const materials = (b.materials ?? []).map((m, i) => within(`backup material ${i + 1}`, () => normalizeOwnMaterial(m)));
   if (b.scadLibs !== undefined && !Array.isArray(b.scadLibs)) throw new InputError("backup: scadLibs must be a list");
   const scadLibs = (b.scadLibs ?? []).map((l, i) => within(`backup library ${i + 1}`, () => normalizeScadLib(l)));
+  if (b.probeRatings !== undefined && !Array.isArray(b.probeRatings)) throw new InputError("backup: probeRatings must be a list");
+  const probeRatings = (b.probeRatings ?? []).map((r, i) => within(`backup test piece ${i + 1}`, () => checkProbeRating(r?.profileId, r)));
   const costs = b.costs === undefined || b.costs === null ? undefined : within("backup costs", () => normalizeCosts(b.costs));
-  return { profiles: b.profiles.map((p) => normalizeProfile(p)), parts: b.parts.map((p, i) => checkBackupPart(p, i)), printers, materials, scadLibs, ...(costs && { costs }) };
+  return { profiles: b.profiles.map((p) => normalizeProfile(p)), parts: b.parts.map((p, i) => checkBackupPart(p, i)), printers, materials, scadLibs, probeRatings, ...(costs && { costs }) };
 }
 
 /** Runs a check and names where in the backup it failed. */

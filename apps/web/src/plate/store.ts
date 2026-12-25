@@ -5,6 +5,7 @@
 import type { Material, Nozzle, PrintSettings } from "@partailor/core";
 import { useSyncExternalStore } from "react";
 import { storageKey } from "../mode";
+import type { ProbePrint } from "../part/reminders";
 
 export interface PlateItem {
   id: string;
@@ -19,7 +20,7 @@ export interface PlateItem {
   nozzle?: Nozzle;
   /** Filament for one piece (g). */
   grams: number;
-  /** The library version it is, so its rating can be asked for; missing for test pieces and what could not be saved. */
+  /** The library version or test piece it is, so its rating can be asked for; missing for what could not be saved. */
   source?: PlatePrint;
 }
 
@@ -27,9 +28,11 @@ export interface PlatePrint {
   partId: string;
   n: number;
   name: string;
+  /** Set for a test piece. */
+  probe?: ProbePrint;
 }
 
-/** The library versions on the plate, each one once. */
+/** The library versions and test pieces on the plate, each one once. */
 export function platePrints(list: readonly PlateItem[]): PlatePrint[] {
   return [...new Map(list.flatMap((i) => (i.source ? [[`${i.source.partId} ${i.source.n}`, i.source] as const] : []))).values()];
 }

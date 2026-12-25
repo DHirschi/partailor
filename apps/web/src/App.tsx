@@ -62,7 +62,7 @@ import { TEMPLATES } from "./templates";
 import { PlateBar } from "./components/PlateBar";
 import { addToPlate, plateItems, setPlateView, usePlate, usePlateView, type PlatePrint } from "./plate/store";
 import { plateCount, plateLayout, platePositions } from "./plate/export";
-import { oversize, SPEED_FACTOR } from "@partailor/core";
+import { mateFits, oversize, SPEED_FACTOR } from "@partailor/core";
 import { usePrinterSpec } from "./printers";
 import { adoptLegacyWatts, useCosts } from "./costs";
 import { compareScadLibs, saveScadLib, usedScadLibs, useScadLibsRevision } from "./scadLibs";
@@ -106,7 +106,7 @@ import { requestPersistence } from "./system/device";
 import { library, type Part } from "./library/api";
 import { captureThumbnail } from "./library/thumbnail";
 import { currentProfile, madeForOther, useFitSuggestion, useProfiles } from "./profiles";
-import { usePrintReminders } from "./part/reminders";
+import { printedProbe, probePrint, usePrintReminders } from "./part/reminders";
 import { PrintReminderCard } from "./components/PrintReminderCard";
 import { RateVersion } from "./components/RateVersion";
 import { buildExport, fileNameSuffix } from "./part/export";
@@ -226,7 +226,7 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const { suggestion, dismiss: dismissSuggestion, rated: ratedPrints, counts: ratedCounts } = useFitSuggestion(ownProfile, profileStore, libraryRevision);
+  const { suggestion, dismiss: dismissSuggestion, rated: ratedPrints, counts: ratedCounts, probes: ratedProbes } = useFitSuggestion(ownProfile, profileStore, libraryRevision);
   const reminders = usePrintReminders();
   /** Parts being made from the library, and what did not work the last time. */
   const [batch, setBatch] = useState<BatchState>();
@@ -280,6 +280,12 @@ export function App() {
     setThanks(true);
     toast(t("toast.rated"));
   };
+
+  const removeProbe = (id: string) =>
+    void library.deleteProbeRating(id).then(
+      () => setLibraryRevision((r) => r + 1),
+      (e: unknown) => toast(errorText(e)),
+    );
 
   const fingerprint = useMemo(() => partFingerprint(code, values, ownMaterial ?? material), [code, values, material, ownMaterial]);
   const dirty = !!openPart && openPart.saved !== fingerprint;
@@ -734,6 +740,10 @@ export function App() {
     return { code: probe, stl: result.stl, positions: parseStl(result.stl).positions };
   }
 
+  /** What a test piece made now is, for its rating. Without a library there is nowhere to keep one. */
+  const printOf = (u: FitUse) => probePrint(profile.id, u, mateFits(profile, u.mate)[u.fit]);
+  const canRate = profileStore === "library";
+
   async function downloadProbe(u: FitUse) {
     const probe = await renderProbe(u);
     if (!probe) return;
@@ -748,6 +758,7 @@ export function App() {
       code: probe.code,
       bodyLabel: (n) => t("export.body", { n }),
     });
+    if (canRate) reminders.remember([printOf(u)]);
     downloadBlob(file.blob, file.name);
     toast(t("probe.started"));
   }
@@ -841,7 +852,7 @@ export function App() {
 
   async function probeOnPlate(u: FitUse) {
     const probe = await renderProbe(u);
-    if (probe) await putOnPlate(`${openPart?.name ?? autoName()} – ${t("probe.file")} ${probeTag(u, t(`fit.${u.fit}`))}`, probe.positions);
+    if (probe) await putOnPlate(`${openPart?.name ?? autoName()} – ${t("probe.file")} ${probeTag(u, t(`fit.${u.fit}`))}`, probe.positions, canRate ? printOf(u) : undefined);
   }
 
   const floating = rendered?.result.floating ?? 0;
@@ -884,7 +895,7 @@ export function App() {
   // Probe pieces, the plate and the "saved" note: under the buttons on the desktop, scrolling with the page on phones.
   const exportExtras = (
     <div className="export-extras">
-      {!calibration && <ProbeList fits={fits} profile={profile} counts={ratedCounts} onDownload={downloadProbe} onPlate={probeOnPlate} disabled={!canExport} />}
+      {!calibration && <ProbeList fits={fits} profile={profile} counts={ratedCounts} printed={(u) => printedProbe(reminders.list, profile.id, u)} onRated={(p) => onRated(p.partId, p.n)} onError={(e) => toast(errorText(e))} onDownload={downloadProbe} onPlate={probeOnPlate} disabled={!canExport} />}
       <PlateBar printer={printerSpec} onDownloaded={reminders.remember} />
       {exportSaved && exportSaved.fingerprint === fingerprint && !calibration && (
         <p className="muted export-saved" data-testid="export-saved">{t("export.saved", { name: exportSaved.name, n: exportSaved.n })}</p>
@@ -951,6 +962,7 @@ export function App() {
             onRated={() => onRated(reminders.due!.partId, reminders.due!.n)}
             onSnooze={() => reminders.snooze(reminders.due!.partId, reminders.due!.n)}
             onForget={() => reminders.forget(reminders.due!.partId, reminders.due!.n)}
+            onError={(e) => toast(errorText(e))}
           />
         )}
         {thanks && <p className="chat-note rated-thanks" data-testid="rated-thanks">{t("remind.thanks")}</p>}
@@ -960,7 +972,7 @@ export function App() {
           onMaterial={setMaterial}
           ownMaterials={ownMaterials}
           {...(calibration ? {} : { onOwnMaterial: () => setSettingsOpen("materials") })}
-          {...(calibration ? {} : { onPrinter: setPrinter, onNozzle: setNozzle, savedPrinters, rated: ratedPrints, counts: ratedCounts, start: profileStart, onUndo: undoProfile, ...(profileSaved ? { onReset: startOver } : {}) })}
+          {...(calibration ? {} : { onPrinter: setPrinter, onNozzle: setNozzle, savedPrinters, rated: ratedPrints, counts: ratedCounts, probes: ratedProbes, onRemoveProbe: removeProbe, start: profileStart, onUndo: undoProfile, ...(profileSaved ? { onReset: startOver } : {}) })}
           onCalibrate={calibration ? undefined : () => setCalibration({ kind: "printed", nominal: 8 })}
           {...(suggestion && !calibration
             ? {

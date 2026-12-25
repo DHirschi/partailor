@@ -85,14 +85,7 @@ export function RateVersion({ partId, n, label, extra, onSaved, onError }: Props
             </label>
           )}
           {draft.rating !== "fits" && (
-            <div className="small severity" role="radiogroup" aria-label={t("feedback.howMuch")}>
-              {([1, 2] as const).map((s) => (
-                <label key={s}>
-                  <input type="radio" name={`severity-${partId}-${n}`} checked={draft.severity === s} onChange={() => setDraft({ ...draft, severity: s })} />
-                  {t(s === 1 ? "feedback.slightly" : "feedback.clearly")}
-                </label>
-              ))}
-            </div>
+            <SeverityChoice name={`${partId}-${n}`} value={draft.severity} onChange={(severity) => setDraft({ ...draft, severity })} />
           )}
           <input className="small" placeholder={t("library.feedbackNote")} value={draft.note} onChange={(e) => setDraft({ ...draft, note: e.target.value })} maxLength={200} />
           <div className="rate-buttons">
@@ -114,6 +107,21 @@ export function RateVersion({ partId, n, label, extra, onSaved, onError }: Props
         </div>
       )}
     </>
+  );
+}
+
+/** Too tight or too loose: slightly or clearly. */
+export function SeverityChoice({ name, value, onChange }: { name: string; value: Severity; onChange: (s: Severity) => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className="small severity" role="radiogroup" aria-label={t("feedback.howMuch")}>
+      {([1, 2] as const).map((s) => (
+        <label key={s}>
+          <input type="radio" name={`severity-${name}`} checked={value === s} onChange={() => onChange(s)} />
+          {t(s === 1 ? "feedback.slightly" : "feedback.clearly")}
+        </label>
+      ))}
+    </div>
   );
 }
 

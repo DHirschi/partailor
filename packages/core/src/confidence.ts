@@ -25,6 +25,11 @@ export function ratedCounts(feedback: readonly Pick<FitFeedback, "mate" | "fit">
   return out;
 }
 
+/** Ratings of parts and of test pieces in the order they were given. */
+export function byTime<T extends { createdAt: string }>(...lists: readonly (readonly T[])[]): T[] {
+  return lists.flat().sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+}
+
 /**
  * Fits whose latest DRIFT_RUN or more ratings with the current clearance all went one way ("too tight" or "too
  * loose"), right after a "fits" with the same clearance. Feedback must be in the order it was given.

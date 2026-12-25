@@ -47,6 +47,8 @@ describe("BrowserLibrary", () => {
     expect((await lib.listPrinters()).map((p) => p.name)).toEqual(["Ender 5"]);
     await lib.putMaterial({ name: "PETG-CF", base: "PETG" });
     expect((await lib.listMaterials()).map((m) => m.name)).toEqual(["PETG-CF"]);
+    await lib.addProbeRating("p", { kind: "round", size: [8], fit: "slide", mate: "external", clearance: 0.3, rating: "fits" });
+    expect(await lib.probeRatings("p")).toHaveLength(1);
     lib.close();
   });
 });

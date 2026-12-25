@@ -4,7 +4,7 @@
  *
  * Object stores: `profiles` (by id), `printers` (the user's own, by name), `materials` (own ones, by `materialKey`), `scadLibs` (OpenSCAD libraries, by `scadLibKey`), `parts` (by id; `seq` orders parts changed in the same
  * millisecond), `versions` (by [partId, n]; the preview is kept as a PNG data URL) and `feedback`
- * (auto-increment id, indexed by part), `settings` (app-wide settings by key, e.g. "costs").
+ * (auto-increment id, indexed by part), `probeRatings` (of test pieces, by id, indexed by profile), `settings` (app-wide settings by key, e.g. "costs").
  */
 import {
   BACKUP_FORMAT,
@@ -15,7 +15,9 @@ import {
   normalizeCosts,
   type CostSettings,
   checkFeedback,
+  byTime,
   checkName,
+  checkProbeRating,
   checkTags,
   checkVersion,
   materialKey,
@@ -43,6 +45,8 @@ import {
   type Material,
   type Part,
   type PartSummary,
+  type ProbeRating,
+  type ProbeRatingInput,
   type ProfileFeedback,
   type RestoreResult,
   type Version,
@@ -50,8 +54,8 @@ import {
 } from "@partailor/core";
 
 export const DB_NAME = "partailor-library";
-const DB_VERSION = 5;
-const ALL = ["profiles", "parts", "versions", "feedback", "printers", "materials", "scadLibs", "settings"] as const;
+const DB_VERSION = 6;
+const ALL = ["profiles", "parts", "versions", "feedback", "printers", "materials", "scadLibs", "probeRatings", "settings"] as const;
 type StoreName = (typeof ALL)[number];
 
 interface PartRow {
@@ -108,6 +112,8 @@ export function openLibraryDb(name = DB_NAME, factory: IDBFactory = indexedDB): 
     if (event.oldVersion < 4) db.createObjectStore("materials");
     // Version 5: the user's own OpenSCAD libraries.
     if (event.oldVersion < 5) db.createObjectStore("scadLibs");
+    // Version 6: ratings of test pieces.
+    if (event.oldVersion < 6) db.createObjectStore("probeRatings", { keyPath: "id" }).createIndex("profileId", "profileId");
   };
   // Let a newer tab upgrade, or "delete all data" remove, the database instead of being blocked by this one.
   return req(open).then((db) => {
@@ -420,6 +426,25 @@ export class BrowserLibrary implements LibraryStore {
     });
   }
 
+  async addProbeRating(profileId: string, input: ProbeRatingInput): Promise<ProbeRating> {
+    const r = checkProbeRating(profileId, { ...input, id: undefined, createdAt: undefined });
+    await this.run(["probeRatings"], "readwrite", (tx) => req(tx.objectStore("probeRatings").add(r)));
+    return r;
+  }
+
+  async deleteProbeRating(id: string): Promise<boolean> {
+    return this.run(["probeRatings"], "readwrite", async (tx) => {
+      const s = tx.objectStore("probeRatings");
+      if ((await req(s.getKey(id))) === undefined) return false;
+      await req(s.delete(id));
+      return true;
+    });
+  }
+
+  async probeRatings(profileId: string): Promise<ProbeRating[]> {
+    return byTime(await this.run(["probeRatings"], "readonly", (tx) => req(tx.objectStore("probeRatings").index("profileId").getAll(profileId) as IDBRequest<ProbeRating[]>)));
+  }
+
   private async feedbackFor(tx: IDBTransaction, partId: string): Promise<Feedback[]> {
     const rows = (await req(tx.objectStore("feedback").index("partId").getAll(IDBKeyRange.only(partId)))) as FeedbackRow[];
     return rows.map(({ partId: _, ...f }) => f as Feedback);
@@ -494,9 +519,10 @@ export class BrowserLibrary implements LibraryStore {
       const printers = (await req(tx.objectStore("printers").getAll())) as CustomPrinter[];
       const materials = (await req(tx.objectStore("materials").getAll())) as OwnMaterial[];
       const scadLibs = await this.scadLibs(tx);
+      const probeRatings = byTime((await req(tx.objectStore("probeRatings").getAll())) as ProbeRating[]);
       const parts = ((await req(tx.objectStore("parts").getAll())) as PartRow[]).sort((a, b) => (a.createdAt === b.createdAt ? a.seq - b.seq : a.createdAt < b.createdAt ? -1 : 1));
       const costs = ((await req(tx.objectStore("settings").get("costs"))) as { data: CostSettings } | undefined)?.data;
-      const out: Backup = { format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: new Date().toISOString(), profiles, printers, materials, scadLibs, ...(costs && { costs }), parts: [] };
+      const out: Backup = { format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: new Date().toISOString(), profiles, printers, materials, scadLibs, probeRatings, ...(costs && { costs }), parts: [] };
       for (const p of parts) {
         const versions = (await req(tx.objectStore("versions").getAll(versionRange(p.id)))) as VersionRow[];
         const feedback = await this.feedbackFor(tx, p.id);
@@ -526,8 +552,8 @@ export class BrowserLibrary implements LibraryStore {
   }
 
   async restoreBackup(input: unknown): Promise<RestoreResult> {
-    const { profiles, parts, printers, materials, scadLibs, costs } = parseBackup(input);
-    const result: RestoreResult = { profilesAdded: 0, profilesKept: 0, partsAdded: 0, partsKept: 0, printersAdded: 0, printersKept: 0, materialsAdded: 0, materialsKept: 0, scadLibsAdded: 0, scadLibsKept: 0, costsAdded: false };
+    const { profiles, parts, printers, materials, scadLibs, probeRatings, costs } = parseBackup(input);
+    const result: RestoreResult = { profilesAdded: 0, profilesKept: 0, partsAdded: 0, partsKept: 0, printersAdded: 0, printersKept: 0, materialsAdded: 0, materialsKept: 0, scadLibsAdded: 0, scadLibsKept: 0, probeRatingsAdded: 0, probeRatingsKept: 0, costsAdded: false };
     const ratings: FeedbackRow[] = [];
     await this.run(ALL, "readwrite", async (tx) => {
       if (costs && !(await req(tx.objectStore("settings").getKey("costs")))) {
@@ -557,6 +583,14 @@ export class BrowserLibrary implements LibraryStore {
         }
         await req(tx.objectStore("scadLibs").add(l, scadLibKey(l.name)));
         result.scadLibsAdded++;
+      }
+      for (const r of probeRatings) {
+        if ((await req(tx.objectStore("probeRatings").getKey(r.id))) !== undefined) {
+          result.probeRatingsKept++;
+          continue;
+        }
+        await req(tx.objectStore("probeRatings").add(r));
+        result.probeRatingsAdded++;
       }
       for (const p of profiles) {
         if (await req(tx.objectStore("profiles").getKey(p.id))) {
