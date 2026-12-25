@@ -223,6 +223,11 @@ export function libraryContract(name: string, make: () => Promise<LibraryStore>)
       expect((await store.listPrinters()).map((p) => p.name)).toEqual(["Ender 5"]);
     });
 
+    it("keeps what the printer costs", async () => {
+      await store.putPrinter({ name: "Ender 5", volume: [220, 220, 300], speed: "slow", price: 300, lifeHours: 4000, upkeepPerHour: 0.05 });
+      expect((await store.listPrinters())[0]).toMatchObject({ price: 300, lifeHours: 4000, upkeepPerHour: 0.05 });
+    });
+
     it("keeps the printer's power", async () => {
       expect(await store.putPrinter({ name: "Ender 5", volume: [220, 220, 300], speed: "slow", watts: 180.4 })).toMatchObject({ watts: 180 });
       expect((await store.listPrinters())[0]!.watts).toBe(180);

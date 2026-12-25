@@ -126,6 +126,6 @@ it("weighs and costs by the own values, else the base material's", () => {
   const plain = estimateFilament(positions, settings, "PETG");
   expect(estimateFilament(positions, settings, "PETG", undefined, 2.54).grams).toBeCloseTo(plain.grams * 2);
   const costs = { currency: "€", perKg: { PETG: 22 } };
-  expect(costRates(costs, "PETG", 100, 35).perKg).toBe(35);
-  expect(costRates(costs, "PETG", 100, undefined).perKg).toBe(22);
+  expect(costRates(costs, "PETG", { watts: 100 }, 35).perKg).toBe(35);
+  expect(costRates(costs, "PETG", { watts: 100 }, undefined).perKg).toBe(22);
 });

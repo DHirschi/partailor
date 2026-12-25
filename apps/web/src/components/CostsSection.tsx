@@ -6,8 +6,8 @@ import { toast } from "../toast";
 import { RateField } from "./RateField";
 
 /**
- * Settings → Print costs: spool prices for every material, electricity and wear. The printer's power is set with the
- * printer. Every field saves on its own.
+ * Settings → Print costs: spool prices for every material, electricity and wear. A printer's power and its own wear
+ * values are set with the printer. Every field saves on its own.
  */
 export function CostsSection({ printer }: { printer: PrinterSpec }) {
   const { t, i18n } = useTranslation();
@@ -22,7 +22,8 @@ export function CostsSection({ printer }: { printer: PrinterSpec }) {
       return next;
     });
   };
-  const wear = wearPerHour(costs);
+  const wear = wearPerHour(costs, printer);
+  const own = printer.price !== undefined || printer.lifeHours !== undefined || printer.upkeepPerHour !== undefined;
 
   return (
     <section id="settings-costs" data-testid="costs">
@@ -78,6 +79,7 @@ export function CostsSection({ printer }: { printer: PrinterSpec }) {
       <p className="muted small" data-testid="cost-watts-note">{t("costs.wattsNote", { printer: printer.name, watts: printer.watts ?? DEFAULT_WATTS })}</p>
 
       <h4>{t("costs.wear")}</h4>
+      <p className="muted small">{t("costs.wearHint")}</p>
       <div className="cost-grid">
         <label className="field">
           {t("costs.printerPrice")}
@@ -93,7 +95,8 @@ export function CostsSection({ printer }: { printer: PrinterSpec }) {
         </label>
       </div>
       <p className="muted small" data-testid="cost-wear">
-        {wear === undefined ? t("costs.wearHint") : t("costs.wearResult", { amount: money(wear) })}
+        {wear !== undefined && `${t(own ? "costs.wearOwn" : "costs.wearPrinter", { printer: printer.name, amount: money(wear) })} `}
+        <button type="button" className="link" onClick={() => document.getElementById("settings-printers")?.scrollIntoView({ block: "start" })} data-testid="cost-to-printers">{t("costs.toPrinters")}</button>
       </p>
     </section>
   );

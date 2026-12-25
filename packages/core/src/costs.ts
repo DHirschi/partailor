@@ -1,9 +1,11 @@
 /**
  * What printing costs the user: spool prices per material, electricity and wear. Kept in the library (server or
- * browser) and in backups; the printer's power belongs to the printer (`PrinterSpec.watts`).
+ * browser) and in backups. A printer can have its own power, price, life and upkeep (`PrinterRates`); the wear values
+ * here are for every printer without.
  */
 import { DEFAULT_WATTS, type CostRates } from "./filament.js";
 import { InputError } from "./library.js";
+import { MAX_LIFE_HOURS, MAX_PRINTER_PRICE, MAX_UPKEEP, type PrinterRates } from "./printers.js";
 import { MATERIALS, type Material } from "./profile.js";
 
 export interface CostSettings {
@@ -27,7 +29,7 @@ export const DEFAULT_CURRENCY = "€";
 export const DEFAULT_LIFE_HOURS = 5000;
 export const MAX_CURRENCY = 4;
 
-const LIMITS = { perKg: 1000, perKwh: 10, printerPrice: 100_000, lifeHours: 100_000, upkeepPerHour: 100 } as const;
+const LIMITS = { perKg: 1000, perKwh: 10, printerPrice: MAX_PRINTER_PRICE, lifeHours: MAX_LIFE_HOURS, upkeepPerHour: MAX_UPKEEP } as const;
 const OPTIONAL = ["perKwh", "printerPrice", "lifeHours", "upkeepPerHour"] as const;
 
 export const emptyCosts = (): CostSettings => ({ currency: DEFAULT_CURRENCY, perKg: {} });
@@ -57,22 +59,25 @@ export function normalizeCosts(input: unknown): CostSettings {
   return out;
 }
 
-/** Wear per print hour: the printer's price over its life plus upkeep; undefined when neither is set. */
-export function wearPerHour(c: CostSettings): number | undefined {
-  if (c.printerPrice === undefined && c.upkeepPerHour === undefined) return undefined;
-  return (c.printerPrice ?? 0) / (c.lifeHours ?? DEFAULT_LIFE_HOURS) + (c.upkeepPerHour ?? 0);
+/** Wear per print hour: the printer's price over its life plus upkeep; undefined when neither is set. Its own values come first. */
+export function wearPerHour(c: CostSettings, printer: PrinterRates = {}): number | undefined {
+  const price = printer.price ?? c.printerPrice;
+  const upkeep = printer.upkeepPerHour ?? c.upkeepPerHour;
+  if (price === undefined && upkeep === undefined) return undefined;
+  return (price ?? 0) / (printer.lifeHours ?? c.lifeHours ?? DEFAULT_LIFE_HOURS) + (upkeep ?? 0);
 }
 
-/** The rates for a print in `material` on a printer drawing `watts`, for `printCost`; an own material may have its own price. */
-export function costRates(c: CostSettings, material: Material, watts = DEFAULT_WATTS, ownPrice?: number): CostRates {
-  const rates: CostRates = { watts };
+/** The rates for a print in `material` on this printer, for `printCost`; an own material may have its own price. */
+export function costRates(c: CostSettings, material: Material, printer: PrinterRates = {}, ownPrice?: number): CostRates {
+  const rates: CostRates = { watts: printer.watts ?? DEFAULT_WATTS };
   const perKg = ownPrice ?? c.perKg[material];
   if (perKg !== undefined) rates.perKg = perKg;
   if (c.perKwh !== undefined) rates.perKwh = c.perKwh;
-  const wear = wearPerHour(c);
+  const wear = wearPerHour(c, printer);
   if (wear !== undefined) rates.perHour = wear;
   return rates;
 }
 
 /** True while nothing that costs money is entered, so the app offers to set costs up. */
-export const hasNoCosts = (c: CostSettings) => Object.keys(c.perKg).length === 0 && OPTIONAL.every((k) => k === "lifeHours" || c[k] === undefined);
+export const hasNoCosts = (c: CostSettings, printer: PrinterRates = {}) =>
+  printer.price === undefined && printer.upkeepPerHour === undefined && Object.keys(c.perKg).length === 0 && OPTIONAL.every((k) => k === "lifeHours" || c[k] === undefined);

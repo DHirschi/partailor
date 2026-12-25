@@ -982,7 +982,7 @@ dialog.share-dialog { width: min(420px, calc(100vw - 24px)); }
 .printer-form { display: grid; gap: 8px; margin: 8px 0; }
 .printer-sizes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .printer-sizes input { width: 100%; box-sizing: border-box; }
-#settings-costs, #settings-materials { scroll-margin-top: 72px; }
+#settings-costs, #settings-materials, #settings-printers { scroll-margin-top: 72px; }
 .cost-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; }
 .cost-grid input { width: 100%; box-sizing: border-box; }
 .print-costs { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 6px 0; }

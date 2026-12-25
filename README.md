@@ -157,7 +157,8 @@ Mac Safari → File → *Add to Dock*; Chrome/Edge: install icon in the address 
 - **Filament and time estimate** under *Print settings*: grams, metres, cost and a rough print time (by the
   printer's speed class) of the rendered part from its shape and the
   print settings (walls, top and bottom solid, the rest at the infill density; brim and supports left out, so the
-  slicer may differ by 10–20 %). The spool price per material and the currency are kept in the browser.
+  slicer may differ by 10–20 %). Spool prices, electricity and wear are entered under ⚙︎ → *Print costs*; each printer
+  can have its own power, price, life and upkeep under *Printers*. They are kept with the library and in the backup.
 - English and German UI, with a short help (**?** in the header) and a welcome card on the first start
 - **Fit library [`partailor.scad`](packages/scad-lib/README.md)**: `fit_hole`, `fit_peg`, `fit_pocket`, `screw_hole`
   (through / heat-set insert / tap, socket or countersunk heads), `nut_trap`, driven by a tolerance profile

@@ -1024,7 +1024,7 @@ export function App() {
               undo={{ canUndo: history.current.past.length > 0, canRedo: history.current.future.length > 0, onUndo: () => step(undo), onRedo: () => step(redo) }}
               tr={paramTr}
             />
-            <PrintPanel settings={print.settings} fromCode={print.found} onChange={(next) => setCode((c) => setPrintSettings(c, next))} estimate={filament} {...(printTime !== undefined ? { time: printTime } : {})} material={profile.material} {...(profile.ownMaterial === undefined ? {} : { ownMaterial: profile.ownMaterial })} nozzle={nozzle} printer={printerSpec.name} {...(printerSpec.watts !== undefined && { watts: printerSpec.watts })} onCosts={() => setSettingsOpen("costs")} />
+            <PrintPanel settings={print.settings} fromCode={print.found} onChange={(next) => setCode((c) => setPrintSettings(c, next))} estimate={filament} {...(printTime !== undefined ? { time: printTime } : {})} material={profile.material} {...(profile.ownMaterial === undefined ? {} : { ownMaterial: profile.ownMaterial })} nozzle={nozzle} printer={printerSpec} onCosts={() => setSettingsOpen("costs")} />
             <div className="export" ref={exportRef}>{exportButtons}</div>
             <button className="link phone-only open-code" onClick={() => setPane("code")} data-testid="open-code">{t("code.open")}</button>
           </>

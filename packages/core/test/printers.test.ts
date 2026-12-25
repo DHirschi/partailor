@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrange, estimatePrintTime, InputError, isUndescribed, normalizePrinter, oversize, plateOrigin, PRINTERS, PRINTER_SPECS, printerSpec, SPEED_FACTOR } from "../src/index.js";
+import { arrange, estimatePrintTime, InputError, isUndescribed, listedSizes, normalizePrinter, oversize, plateOrigin, PRINTERS, PRINTER_SPECS, printerSpec, SPEED_FACTOR } from "../src/index.js";
 
 describe("printers", () => {
   it("knows the build volume of every printer in the picker", () => {
@@ -28,6 +28,20 @@ describe("printers", () => {
     expect(() => normalizePrinter({ name: "X", volume: [200, 200] })).toThrow(InputError);
     expect(() => normalizePrinter({ name: "X", volume: [20, 200, 200] })).toThrow(InputError);
     expect(() => normalizePrinter({ name: "X", volume: [200, 200, "a"] })).toThrow(InputError);
+  });
+
+  it("keeps what a printer costs and checks it", () => {
+    const own = normalizePrinter({ name: "Bambu Lab P2S", volume: [256, 256, 256], price: 549.999, lifeHours: 6000.4, upkeepPerHour: 0.125 });
+    expect(own).toMatchObject({ price: 550, lifeHours: 6000, upkeepPerHour: 0.125 });
+    expect(printerSpec("Bambu Lab P2S", [own])).toMatchObject({ price: 550, lifeHours: 6000, upkeepPerHour: 0.125 });
+    expect(normalizePrinter({ name: "X", volume: [200, 200, 200], price: null, lifeHours: undefined })).not.toHaveProperty("price");
+    for (const bad of [{ price: -1 }, { price: "5" }, { lifeHours: 0 }, { upkeepPerHour: 101 }]) expect(() => normalizePrinter({ name: "X", volume: [200, 200, 200], ...bad })).toThrow(InputError);
+  });
+
+  it("goes back to the listed sizes without losing power and price", () => {
+    const own = { name: "Voron 2.4", volume: [250, 250, 250] as [number, number, number], speed: "slow" as const };
+    expect(listedSizes(own)).toBeUndefined();
+    expect(listedSizes({ ...own, watts: 300, price: 900 })).toEqual({ ...printerSpec("Voron 2.4"), watts: 300, price: 900 });
   });
 
   it("names what does not fit", () => {

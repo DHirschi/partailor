@@ -10,13 +10,23 @@ import { InputError } from "./library.js";
 export const PRINTER_SPEEDS = ["fast", "normal", "slow"] as const;
 export type PrinterSpeed = (typeof PRINTER_SPEEDS)[number];
 
-export interface PrinterSpec {
+/** What running a printer costs; missing values fall back to the general ones in the cost settings. */
+export interface PrinterRates {
+  /** Average power while printing (W), for the electricity cost; DEFAULT_WATTS when not given. */
+  watts?: number;
+  /** What the printer cost; spread over its life as wear. */
+  price?: number;
+  /** How many print hours it lasts. */
+  lifeHours?: number;
+  /** Nozzles, build plates, belts … per print hour. */
+  upkeepPerHour?: number;
+}
+
+export interface PrinterSpec extends PrinterRates {
   name: string;
   /** Build volume: width (x), depth (y), height (z) in mm. */
   volume: [number, number, number];
   speed: PrinterSpeed;
-  /** Average power while printing (W), for the electricity cost; DEFAULT_WATTS when not given. */
-  watts?: number;
 }
 
 /** Printers the user added (or gave their own sizes); stored in the library and in backups. */
@@ -30,6 +40,20 @@ export const MIN_SIZE = 50;
 export const MAX_SIZE = 1000;
 export const MIN_WATTS = 5;
 export const MAX_WATTS = 3000;
+export const MAX_PRINTER_PRICE = 100_000;
+export const MAX_LIFE_HOURS = 100_000;
+export const MAX_UPKEEP = 100;
+
+/** Label in errors, smallest and largest value, decimal places. */
+const RATES: Record<keyof PrinterRates, [string, number, number, number]> = {
+  watts: ["power (W)", MIN_WATTS, MAX_WATTS, 0],
+  price: ["price", 0, MAX_PRINTER_PRICE, 2],
+  lifeHours: ["life (hours)", 1, MAX_LIFE_HOURS, 0],
+  upkeepPerHour: ["upkeep per hour", 0, MAX_UPKEEP, 4],
+};
+const RATE_KEYS = Object.keys(RATES) as (keyof PrinterRates)[];
+
+const ratesOf = (p: PrinterRates): PrinterRates => Object.fromEntries(RATE_KEYS.filter((k) => p[k] !== undefined).map((k) => [k, p[k]]));
 
 /**
  * Build volumes from the makers' data sheets (December 2026). Voron printers come in several sizes; the list uses a
@@ -75,13 +99,19 @@ export const isListedPrinter = (name: string) => PRINTERS.includes(name);
  */
 export function printerSpec(name: string, custom: readonly PrinterSpec[] = []): PrinterSpec {
   const own = custom.find((p) => p.name === name);
-  if (own) return { name, volume: [...own.volume], speed: own.speed, ...(own.watts !== undefined && { watts: own.watts }) };
+  if (own) return { name, volume: [...own.volume], speed: own.speed, ...ratesOf(own) };
   const listed = CATALOG[name];
   return listed ? { name, volume: [...listed.volume], speed: listed.speed } : { name, volume: [...DEFAULT_VOLUME], speed: "fast" };
 }
 
 /** True when a printer has no sizes of its own and is not in the list, so it runs on the default sizes. */
 export const isUndescribed = (name: string, custom: readonly PrinterSpec[]) => !CATALOG[name] && !custom.some((p) => p.name === name);
+
+/** A listed printer back at its listed sizes, with what the user entered about its costs; undefined when nothing of that is left to keep. */
+export function listedSizes(p: PrinterSpec): PrinterSpec | undefined {
+  const rates = ratesOf(p);
+  return Object.keys(rates).length ? { ...printerSpec(p.name), ...rates } : undefined;
+}
 
 /** Checks a printer entry from the user, an API call or a backup. */
 export function normalizePrinter(input: unknown): CustomPrinter {
@@ -95,12 +125,15 @@ export function normalizePrinter(input: unknown): CustomPrinter {
     return Math.round(v * 10) / 10;
   }) as [number, number, number];
   const speed = (PRINTER_SPEEDS as readonly string[]).includes(p.speed as string) ? (p.speed as PrinterSpeed) : "fast";
-  let watts: number | undefined;
-  if (p.watts !== undefined && p.watts !== null) {
-    if (typeof p.watts !== "number" || !Number.isFinite(p.watts) || p.watts < MIN_WATTS || p.watts > MAX_WATTS) throw new InputError(`printer: power must be ${MIN_WATTS}–${MAX_WATTS} W`);
-    watts = Math.round(p.watts);
+  const rates: PrinterRates = {};
+  for (const k of RATE_KEYS) {
+    const v: unknown = p[k];
+    if (v === undefined || v === null) continue;
+    const [label, min, max, digits] = RATES[k];
+    if (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max) throw new InputError(`printer: ${label} must be ${min}–${max}`);
+    rates[k] = Number(v.toFixed(digits));
   }
-  return { name, volume, speed, ...(watts !== undefined && { watts }), updatedAt: typeof p.updatedAt === "string" && !Number.isNaN(Date.parse(p.updatedAt)) ? p.updatedAt : new Date().toISOString() };
+  return { name, volume, speed, ...rates, updatedAt: typeof p.updatedAt === "string" && !Number.isNaN(Date.parse(p.updatedAt)) ? p.updatedAt : new Date().toISOString() };
 }
 
 /** Which limits a part exceeds in the build volume (as placed, not turned); empty when it fits. */

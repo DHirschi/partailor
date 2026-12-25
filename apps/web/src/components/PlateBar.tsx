@@ -27,7 +27,7 @@ export function PlateBar({ printer, onDownloaded }: { printer: PrinterSpec; onDo
   const grams = plateGrams(items);
   const num = (n: number, digits: number) => n.toLocaleString(i18n.language, { minimumFractionDigits: digits, maximumFractionDigits: digits });
   const money = (n: number) => `${num(n, 2)} ${costs.currency}`.trim();
-  const cost = plateCost(items, seconds, costs, printer.watts, ownMaterials);
+  const cost = plateCost(items, seconds, costs, printer, ownMaterials);
   const summary = [
     plates > 1 ? t("plate.piecesOnPlates", { count, plates }) : t("plate.pieces", { count }),
     `≈ ${num(grams, grams < 10 ? 1 : 0)} g`,

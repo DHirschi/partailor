@@ -31,13 +31,14 @@ describe("plate time and cost", () => {
   it("adds filament per material, power and wear, and leaves out filament without every spool price", () => {
     const items = [item("a", box(20, 20, 10), 2), { ...item("b", box(10, 10, 10)), material: "PETG" as const, grams: 10 }];
     const costs = { perKg: { PLA: 20, PETG: 30 }, currency: "€", perKwh: 0.4, upkeepPerHour: 0.5 };
-    const c = plateCost(items, 3600, costs, 100);
+    const c = plateCost(items, 3600, costs, { watts: 100 });
     expect(c.filament).toBeCloseTo((10 * 20 + 10 * 30) / 1000, 6);
     expect(c.power).toBeCloseTo(0.04, 6);
     expect(c.wear).toBeCloseTo(0.5, 6);
     expect(c.total).toBeCloseTo(0.5 + 0.04 + 0.5, 6);
+    expect(plateCost(items, 3600, costs, { price: 5000, lifeHours: 1000, upkeepPerHour: 0 }).wear).toBeCloseTo(5, 6);
     expect(c.missing).toEqual([]);
-    const without = plateCost(items, 3600, { ...costs, perKg: { PLA: 20 } }, 100);
+    const without = plateCost(items, 3600, { ...costs, perKg: { PLA: 20 } }, { watts: 100 });
     expect(without.missing).toEqual(["PETG"]);
     expect(without.filament).toBeUndefined();
     expect(without.total).toBeCloseTo(0.54, 6);
@@ -46,8 +47,8 @@ describe("plate time and cost", () => {
   it("takes an own material's price, else the one of the material it behaves like", () => {
     const cf = { ...item("a", box(20, 20, 10)), material: "PETG" as const, ownMaterial: "PETG-CF", grams: 100 };
     const costs = { perKg: { PETG: 30 }, currency: "€" };
-    expect(plateCost([cf], 0, costs, 100, [{ name: "PETG-CF", base: "PETG", pricePerKg: 50 }]).filament).toBeCloseTo(5);
-    expect(plateCost([cf], 0, costs, 100, [{ name: "PETG-CF", base: "PETG" }]).filament).toBeCloseTo(3);
-    expect(plateCost([cf], 0, { ...costs, perKg: {} }, 100, []).missing).toEqual(["PETG-CF"]);
+    expect(plateCost([cf], 0, costs, { watts: 100 }, [{ name: "PETG-CF", base: "PETG", pricePerKg: 50 }]).filament).toBeCloseTo(5);
+    expect(plateCost([cf], 0, costs, { watts: 100 }, [{ name: "PETG-CF", base: "PETG" }]).filament).toBeCloseTo(3);
+    expect(plateCost([cf], 0, { ...costs, perKg: {} }, { watts: 100 }, []).missing).toEqual(["PETG-CF"]);
   });
 });
