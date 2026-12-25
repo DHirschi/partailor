@@ -32,7 +32,7 @@
     "clipper-lib": "^6.4.2",
     "i18next": "^27.2.11",
     "openscad-wasm-prebuilt": "1.2.0",
-    "qrcode-generator": "^1.5.2",
+    "qrcode-generator": "^2.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-i18next": "^18.0.3",
