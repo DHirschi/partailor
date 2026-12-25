@@ -61,6 +61,7 @@ import { CodeEditor } from "./components/CodeEditor";
 import { DesignChat } from "./components/DesignChat";
 import { LibraryPanel } from "./components/LibraryPanel";
 import { TemplatePanel } from "./components/TemplatePanel";
+import { wayBack, type PartState } from "./part/lastGood";
 import { isMissingCode, LogPanel } from "./components/LogPanel";
 import { ParamPanel } from "./components/ParamPanel";
 import { PrintPanel } from "./components/PrintPanel";
@@ -360,6 +361,7 @@ export function App() {
     setCalibration(undefined);
     // An open plate would cover the new part.
     setPlateView({ open: false });
+    setLastGood(undefined);
     setCode(next.code);
     setValues(next.values ?? {});
     history.current = startHistory(next.values ?? {});
@@ -530,6 +532,12 @@ export function App() {
     }
   }, [calibration, code, defines]);
   const { rendered, busy, status, engineError, renderOnce, whenRendered, slow, stopped, stop, again } = useRender(source, profileScad);
+  // What rendered last without errors, to go back to when a change breaks the part.
+  const [lastGood, setLastGood] = useState<PartState>();
+  const rendersFine = !calibration && !!rendered && rendered.source === source && rendered.result.ok && rendered.result.errors.length === 0;
+  useEffect(() => {
+    if (rendersFine) setLastGood({ code, values });
+  }, [rendersFine, code, values]);
   // While the plate bar is open, the 3D view shows the plate as it goes into the 3MF.
   const plate = usePlate();
   const plateView = usePlateView();
@@ -718,8 +726,28 @@ export function App() {
   }
 
   const floating = rendered?.result.floating ?? 0;
+  // Without a log OpenSCAD never ran (e.g. offline): no change of the part is to blame.
+  const failed = !calibration && !!rendered && !rendered.result.ok && rendered.result.log.length > 0;
+  const back = !calibration && errors > 0 && (failed || floating > 0) ? wayBack(lastGood, { code, values }, shownPane === "code") : undefined;
+  function goBack() {
+    if (!back) return;
+    const broken = { code, values };
+    setCode(back.code);
+    setValues(back.values);
+    toast(t("viewer.wentBack"), () => {
+      setCode(broken.code);
+      setValues(broken.values);
+    }, t("part.undo"));
+  }
+  const backButton = back && <button type="button" className="go-back" onClick={goBack} data-testid="go-back">{t("viewer.goBack")}</button>;
   const exportActions = (
     <div className="export-actions">
+      {/* On phones the 3D view may be scrolled away: say here why nothing can be downloaded. */}
+      {failed && (
+        <div className="phone-only export-trouble" data-testid="export-trouble">
+          <span>{t("viewer.failed")}</span> {backButton}
+        </div>
+      )}
       <button disabled={!canExport || saving} onClick={() => void download("3mf")} className="primary"><span className="label-long">{t("export.threemf")}</span><span className="label-short">3MF</span></button>
       <button disabled={!canExport || saving} onClick={() => void download("stl")}><span className="label-long">{t("export.stl")}</span><span className="label-short">STL</span></button>
       {!calibration && (
@@ -946,9 +974,13 @@ export function App() {
             (calibration ? (
               <span className="error">{t("log.errors", { count: errors })}</span>
             ) : (
-              <button className="link error show-errors" onClick={() => setPane("code")} data-testid="show-errors">
-                <Icon name="alert" size={14} /> {floating ? t("viewer.floating", { count: floating }) : t("log.show", { count: errors })}
-              </button>
+              <>
+                {failed && <span className="error render-failed" data-testid="render-failed">{t("viewer.failed")}{size && lastGood ? ` ${t("viewer.showsLast")}` : ""}</span>}
+                {backButton}
+                <button className="link error show-errors" onClick={() => setPane("code")} data-testid="show-errors">
+                  <Icon name="alert" size={14} /> {floating ? t("viewer.floating", { count: floating }) : t("log.show", { count: errors })}
+                </button>
+              </>
             ))}
         </div>
         <button

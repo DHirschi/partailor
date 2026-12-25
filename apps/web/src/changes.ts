@@ -16,8 +16,8 @@ export interface Change {
 export const CHANGES: Change[] = [
   {
     id: "2026-12-25-2",
-    en: ["When an AI only writes code into its answer, as small local models often do, take it with “Use this code”."],
-    de: ["Schreibt eine KI den Code nur in ihre Antwort, wie es kleine lokale Modelle oft tun, holst du ihn mit „Diesen Code übernehmen“ in den Editor."],
+    en: ["When an AI only writes code into its answer, as small local models often do, take it with “Use this code”.", "When a change breaks the part, “Undo last change” brings back the last version that worked, and can itself be undone."],
+    de: ["Schreibt eine KI den Code nur in ihre Antwort, wie es kleine lokale Modelle oft tun, holst du ihn mit „Diesen Code übernehmen“ in den Editor.", "Lässt sich ein Teil nach einer Änderung nicht mehr berechnen, bringt „Letzte Änderung zurücknehmen“ den letzten Stand zurück, der funktioniert hat. Auch das lässt sich rückgängig machen."],
   },
   {
     id: "2026-12-25",
