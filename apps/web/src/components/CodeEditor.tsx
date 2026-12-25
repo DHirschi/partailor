@@ -55,8 +55,8 @@ export function CodeEditor(props: Props) {
   useEffect(() => {
     let gone = false;
     let created: CodeMirror | undefined;
-    import("../editor/codemirror").then(
-      ({ createEditor }) => {
+    Promise.all([import("../editor/codemirror"), import("../editor/sources")]).then(
+      ([{ createEditor }, { editorSources }]) => {
         if (gone || !host.current) return;
         known.current = latest.current.value;
         part.current = latest.current.partKey;
@@ -66,6 +66,7 @@ export function CodeEditor(props: Props) {
           wrap: isPhone(),
           label: t("code.title"),
           describedBy: "code-keys",
+          sources: editorSources,
           phrases: t("code.phrases", { returnObjects: true }) as Record<string, string>,
           onChange: (code) => {
             pending.current = code;

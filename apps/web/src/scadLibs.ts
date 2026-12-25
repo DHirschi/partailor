@@ -2,7 +2,7 @@
  * The user's own OpenSCAD libraries, shared by every component: the list is loaded once and kept in memory, a
  * library's files only when some code needs them.
  */
-import { includedPaths, libsPrompt, loadUsedLibs, mountedFiles, scadLibKey, type ScadLib, type ScadLibSummary } from "@partailor/core";
+import { includedPaths, isSingleFile, libsPrompt, loadUsedLibs, mountedFiles, scadLibKey, type ScadLib, type ScadLibSummary } from "@partailor/core";
 import { useSyncExternalStore } from "react";
 import { library, LOCAL_FALLBACK, RETRY_MS } from "./library/api";
 
@@ -74,6 +74,12 @@ export async function usedScadLibs(code: string): Promise<ScadLib[]> {
 
 /** Their files, for a render. */
 export const scadFilesFor = async (code: string): Promise<Record<string, string>> => mountedFiles(await usedScadLibs(code));
+
+/** Every file of the own libraries that code can include. */
+export async function scadLibFiles(): Promise<string[]> {
+  await ready();
+  return libs.flatMap((l) => (isSingleFile(l.name) ? [l.name] : l.paths.filter((p) => /\.scad$/i.test(p)).map((p) => `${l.name}/${p}`)));
+}
 
 /** What the AI is told about the libraries it may use (Partailor Online; the server does this itself). */
 export async function ownLibsPrompt(): Promise<string> {

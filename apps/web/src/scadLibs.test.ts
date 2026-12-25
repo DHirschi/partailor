@@ -39,6 +39,11 @@ describe("own libraries in the app", () => {
     expect(await m.scadFilesFor("use <a.scad>")).toEqual({});
   });
 
+  it("lists the files to include", async () => {
+    await m.saveScadLib({ name: "Nop", files: { "x/y.scad": "", LICENSE: "" }, ai: false });
+    expect(await m.scadLibFiles()).toEqual(["a.scad", "Nop/x/y.scad"]);
+  });
+
   it("tells the AI only what it may know", async () => {
     expect(await m.ownLibsPrompt()).toBe("");
     await m.shareWithAi("a.scad", true);

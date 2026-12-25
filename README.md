@@ -227,7 +227,9 @@ Mac Safari → File → *Add to Dock*; Chrome/Edge: install icon in the address 
 - **Backup** (⚙︎): download the whole library and your profiles as one JSON file, and restore it on any
   installation. Restoring adds what is missing and never overwrites; API key and password are not included.
 - **Code editor** (Code tab): colours and line numbers for OpenSCAD, find and replace (Ctrl+F or Cmd+F). Lines with an
-  error or a warning are marked, and a click on the message in the console goes there.
+  error or a warning are marked, and a click on the message in the console goes there. While you type it suggests
+  names and parameters: OpenSCAD's own, the part's, and those of the libraries it includes (Ctrl+Space opens the list,
+  Enter or a tap takes one). Arrows beside the line numbers fold blocks and long comments.
 - **Share a part** (Code tab): *Export* writes the code with the current slider values as `.scad`, or as
   `.zip` with `partailor.scad` and your fit profile when the part uses the library, so it also opens in
   OpenSCAD. *Import…* reads a `.scad` or such a `.zip` (also from Printables) as a new part.

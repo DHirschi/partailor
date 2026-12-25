@@ -1,6 +1,6 @@
 import { strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { includedPaths, libsPrompt, loadUsedLibs, mountedFiles, normalizeScadLib, readScadLib, reachesLib, scadSignatures, type ScadLib } from "../src/scadlibs.js";
+import { includedPaths, libsPrompt, loadUsedLibs, mountedFiles, normalizeScadLib, readScadLib, reachesLib, scadDefinitions, scadIncludes, scadSignatures, type ScadLib } from "../src/scadlibs.js";
 import { readShareFile, shareFile } from "../src/scadfile.js";
 import { manualPrompt, systemPrompt } from "../src/prompt.js";
 
@@ -48,6 +48,11 @@ describe("own libraries", () => {
 
   it("lists modules and functions with their parameters", () => {
     expect(scadSignatures('module a(x = "),(",\n  y = [1, 2]) {}\n// module no()\nfunction f(n) = n;\nmodule _inner() {}')).toEqual(['module a(x = "),(", y = [1, 2])', "function f(n)"]);
+  });
+
+  it("lists every definition and include for the code editor", () => {
+    expect(scadDefinitions("module _a(x, y = 2) {}\nfunction f() = 1;")).toEqual([{ kind: "module", name: "_a", params: "x, y = 2" }, { kind: "function", name: "f", params: "" }]);
+    expect(scadIncludes("include <a.scad>\nuse <b/c.scad>")).toEqual([{ use: false, path: "a.scad" }, { use: true, path: "b/c.scad" }]);
   });
 
   it("tells the AI only about libraries it may use, without their code", () => {

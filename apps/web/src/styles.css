@@ -279,6 +279,15 @@ textarea.code {
 .code-editor .cm-gutterElement.cm-error-number { color: var(--error); font-weight: 600; }
 .code-editor .cm-line.cm-warning-line, .code-editor .cm-gutterElement.cm-warning-number { background: var(--warn-soft); }
 .code-editor .cm-gutterElement.cm-warning-number { color: var(--warn); font-weight: 600; }
+.code-editor .cm-foldGutter .cm-gutterElement { width: 16px; padding: 0; text-align: center; cursor: pointer; }
+.code-editor .cm-foldPlaceholder { background: var(--active-bg); color: var(--text); border: 1px solid var(--border-strong); padding: 0 6px; margin: 0 2px; }
+.code-editor .cm-tooltip { background: var(--panel); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--radius); box-shadow: 0 6px 20px rgb(0 0 0 / 0.18); overflow: hidden; }
+.code-editor .cm-tooltip.cm-tooltip-autocomplete > ul { font: 12.5px/1.5 var(--mono); max-height: 208px; min-width: 200px; max-width: min(520px, 94vw); }
+.code-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li { display: flex; gap: 8px; align-items: center; padding: 4px 8px; }
+.code-editor .cm-tooltip-autocomplete ul li[aria-selected], .code-editor .cm-tooltip-autocomplete.cm-first ul:not(:has([aria-selected])) > li:first-of-type { background: var(--active-bg); color: var(--text); }
+.code-editor .cm-completionLabel { flex: none; }
+.code-editor .cm-completionMatchedText { text-decoration: none; font-weight: 700; }
+.code-editor .cm-completionDetail { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-style: normal; }
 .code-editor .cm-matchingBracket { background: var(--info-soft); }
 .code-editor .cm-nonmatchingBracket { background: var(--error-soft); }
 .code-editor .cm-panels { background: var(--panel); color: var(--text); border-bottom: 1px solid var(--border); }
@@ -662,6 +671,9 @@ button.danger-button { background: var(--error); border-color: var(--error); col
   /* iOS zooms into any input below 16 px and stays zoomed; !important beats the "font: inherit" rules above */
   input, select, textarea, .code-editor .cm-scroller { font-size: 16px !important; }
   .code-editor .cm-panel.cm-search button.cm-button { min-height: 40px; }
+  .code-editor .cm-foldGutter .cm-gutterElement { width: 24px; }
+  .code-editor .cm-tooltip.cm-tooltip-autocomplete > ul { font-size: 14px; max-height: 190px; }
+  .code-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li { min-height: 38px; }
   .log-line { padding: 6px 0; }
 }
 

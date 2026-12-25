@@ -1111,6 +1111,7 @@ const de: typeof en = {
   code: { title: "OpenSCAD-Code", keys: "Mit Escape und dann Tab verlässt du den Editor.", show: "Code zeigen", hide: "Code ausblenden", open: "Code und Konsole", search: "Suchen", phrases: {
     Find: "Suchen", Replace: "Ersetzen", next: "weiter", previous: "zurück", all: "alle", "match case": "Groß/klein", regexp: "Regex", "by word": "Ganze Wörter", replace: "ersetzen", "replace all": "alle ersetzen", close: "Schließen",
     "current match": "Treffer", "on line": "in Zeile", "replaced match on line $": "Treffer in Zeile $ ersetzt", "replaced $ matches": "$ Treffer ersetzt", "Go to line": "Gehe zu Zeile", go: "Los",
+    "Fold line": "Einklappen", "Unfold line": "Ausklappen", "Folded lines": "Eingeklappte Zeilen", "Unfolded lines": "Ausgeklappte Zeilen", "folded code": "eingeklappter Code", unfold: "ausklappen", to: "bis", Completions: "Vorschläge",
   } as Record<string, string> },
   log: { goTo: "Zeile {{line}} zeigen", missing: "Dem Code fehlt etwas – anzeigen", title: "Konsole", show: "{{count}} Fehler – anzeigen", show_other: "{{count}} Fehler – anzeigen", errors: "{{count}} Fehler", errors_other: "{{count}} Fehler", warnings: "{{count}} Warnung", warnings_other: "{{count}} Warnungen" },
   viewer: {

@@ -93,11 +93,14 @@ export function foldersOf(paths: Iterable<string>): string[] {
 /** Code without its comments; line breaks and strings stay. */
 const withoutComments = (code: string) => code.replace(/"(?:[^"\\]|\\.)*"|\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g, (m) => (m[0] === '"' ? m : " "));
 
-/** Paths in `include <…>` and `use <…>`. */
-export function includedPaths(code: string): string[] {
+/** What code includes (or uses: then only modules and functions come), in order. */
+export function scadIncludes(code: string): { use: boolean; path: string }[] {
   const text = withoutComments(code).replace(/"(?:[^"\\]|\\.)*"/g, '""');
-  return [...text.matchAll(/\b(?:include|use)\s*<([^<>\n]+)>/g)].map((m) => m[1]!.trim());
+  return [...text.matchAll(/\b(include|use)\s*<([^<>\n]+)>/g)].map((m) => ({ use: m[1] === "use", path: m[2]!.trim() }));
 }
+
+/** Paths in `include <…>` and `use <…>`. */
+export const includedPaths = (code: string): string[] => scadIncludes(code).map((i) => i.path);
 
 const topName = (path: string) => path.split("/")[0]!;
 
@@ -195,11 +198,18 @@ export function readScadLib(fileName: string, data: Uint8Array): Pick<ScadLib, "
   return { name: folder.replace(/[-_ ](master|main|v?\d+(\.\d+)+)$/i, ""), files };
 }
 
-/** Modules and functions a file offers, with their parameters; names starting with _ are internal. */
-export function scadSignatures(code: string): string[] {
+export interface ScadDefinition {
+  kind: "module" | "function";
+  name: string;
+  /** As written, on one line. */
+  params: string;
+}
+
+/** Every module and function code defines. */
+export function scadDefinitions(code: string): ScadDefinition[] {
   const text = withoutComments(code);
-  const out: string[] = [];
-  for (const m of text.matchAll(/\b(module|function)\s+([A-Za-z$]\w*)\s*\(/g)) {
+  const out: ScadDefinition[] = [];
+  for (const m of text.matchAll(/\b(module|function)\s+([A-Za-z_$]\w*)\s*\(/g)) {
     const start = m.index + m[0].length;
     let depth = 1;
     let i = start;
@@ -214,9 +224,17 @@ export function scadSignatures(code: string): string[] {
     }
     if (depth) continue;
     const params = text.slice(start, i - 1).replace(/\s+/g, " ").trim();
-    out.push(`${m[1]} ${m[2]}(${params.length > 200 ? `${params.slice(0, 200)} …` : params})`);
+    out.push({ kind: m[1] as ScadDefinition["kind"], name: m[2]!, params });
   }
-  return [...new Set(out)];
+  return out;
+}
+
+/** What a file offers, a line each; names starting with _ are internal. */
+export function scadSignatures(code: string): string[] {
+  const lines = scadDefinitions(code)
+    .filter((d) => !d.name.startsWith("_"))
+    .map(({ kind, name, params }) => `${kind} ${name}(${params.length > 200 ? `${params.slice(0, 200)} …` : params})`);
+  return [...new Set(lines)];
 }
 
 const MAX_PROMPT = 16_000;

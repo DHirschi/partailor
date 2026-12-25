@@ -3,13 +3,16 @@
  * components/CodeEditor.tsx holds the React side.
  */
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
-import { bracketMatching, HighlightStyle, indentOnInput, indentService, indentUnit, syntaxHighlighting } from "@codemirror/language";
+import { bracketMatching, codeFolding, foldGutter, foldKeymap, foldService, HighlightStyle, indentOnInput, indentService, indentUnit, syntaxHighlighting } from "@codemirror/language";
 import { closeSearchPanel, highlightSelectionMatches, openSearchPanel, search, searchKeymap, searchPanelOpen } from "@codemirror/search";
-import { Compartment, EditorSelection, EditorState, RangeSet, StateEffect, StateField, type Extension } from "@codemirror/state";
+import { Compartment, EditorSelection, EditorState, RangeSet, StateEffect, StateField, type Extension, type Text } from "@codemirror/state";
 import { Decoration, EditorView, GutterMarker, gutterLineClass, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers, type DecorationSet } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
+import { completionStatus } from "@codemirror/autocomplete";
+import { suggestions, type Sources } from "./complete";
 import { openscad } from "./openscad";
 import type { Problem } from "./problems";
+import { foldRanges, type Fold } from "./symbols";
 import { changeBetween, newLineIndent } from "./text";
 
 const colours = HighlightStyle.define([
@@ -32,6 +35,14 @@ const indent = indentService.of((cx, pos) => {
     at = line.from;
   }
   return newLineIndent(above, text);
+});
+
+/** Blocks to fold, found once per text: the gutter asks line by line. */
+const foldsOf = new WeakMap<Text, Map<number, Fold>>();
+const folding = foldService.of((state, from) => {
+  let folds = foldsOf.get(state.doc);
+  if (!folds) foldsOf.set(state.doc, (folds = new Map(foldRanges(state.doc.toString()).map((f) => [f.line, f]))));
+  return folds.get(state.doc.lineAt(from).number) ?? null;
 });
 
 // --- Lines with a problem -----------------------------------------------------
@@ -76,6 +87,8 @@ export interface EditorOptions {
   describedBy: string;
   /** German texts of the search panel, by their English ones. */
   phrases: Record<string, string>;
+  /** Where names of included files come from. */
+  sources: Sources;
   /** The user changed the text. */
   onChange: (doc: string) => void;
   onBlur: () => void;
@@ -98,6 +111,10 @@ export function createEditor(o: EditorOptions): CodeMirror {
   let silent = false;
   const extensions = (): Extension => [
     lineNumbers(),
+    folding,
+    codeFolding(),
+    foldGutter({ openText: "▾", closedText: "▸" }),
+    suggestions(o.sources),
     highlightActiveLineGutter(),
     highlightActiveLine(),
     highlightSpecialChars(),
@@ -112,7 +129,7 @@ export function createEditor(o: EditorOptions): CodeMirror {
     syntaxHighlighting(colours),
     search({ top: true }),
     problemLines,
-    keymap.of([...searchKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]),
+    keymap.of([...searchKeymap, ...defaultKeymap, ...historyKeymap, ...foldKeymap, indentWithTab]),
     wrapping.of(wrap ? EditorView.lineWrapping : []),
     EditorState.phrases.of(o.phrases),
     EditorView.contentAttributes.of({ "aria-label": o.label, "aria-describedby": o.describedBy, spellcheck: "false", autocorrect: "off", autocapitalize: "off" }),
@@ -120,6 +137,7 @@ export function createEditor(o: EditorOptions): CodeMirror {
     EditorView.domEventObservers({
       // After Escape, Tab leaves the editor as any other field, until something is typed.
       keydown: (e, view) => {
+        if (e.key === "Escape" && completionStatus(view.state)) return; // closes the suggestions
         if (e.key === "Escape") view.setTabFocusMode(!searchPanelOpen(view.state));
         else if (e.key !== "Tab" && e.key !== "Shift") view.setTabFocusMode(false);
       },
