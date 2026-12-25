@@ -1,6 +1,6 @@
 import { storageKey } from "../mode";
 import { local, readJson, tabStorage, writeJson, writeText } from "../storage";
-import type { DesignEvent } from "./api";
+import type { DesignEvent, RenderReport } from "./api";
 /** Design conversation state, shown by DesignChat and saved with part versions. */
 
 export interface RenderStep {
@@ -12,7 +12,7 @@ export interface RenderStep {
 
 export type Entry =
   | { role: "user"; text: string; measurements?: Measurement[]; /** Thumbnails of attached photos. */ photos?: string[] }
-  | { role: "assistant"; text: string; renders: RenderStep[]; costUsd?: number; model?: string; error?: string; errorDetail?: string; pending?: boolean; awaitRender?: boolean };
+  | { role: "assistant"; text: string; renders: RenderStep[]; costUsd?: number; model?: string; error?: string; errorDetail?: string; pending?: boolean; awaitRender?: boolean; /** The user took the code from the text. */ taken?: boolean };
 
 export interface Measurement {
   label: string;
@@ -78,6 +78,34 @@ export function extractScad(reply: string): { code?: string; text: string } {
 
 export function looksLikeScad(s: string): boolean {
   return /include\s*<|use\s*<|\bmodule\s+\w+\s*\(|\b(cube|cylinder|sphere|difference|union|linear_extrude|rotate_extrude)\s*\(/.test(s);
+}
+
+/**
+ * Code an answer only shows in its text, to be taken with a button: small models often write a code block instead of
+ * using the render tool. Undefined when the editor (`code`) has it already or the answer brought a part itself. In copy
+ * mode, pasted answers are taken at once.
+ */
+export function offeredCode(chat: ChatState, index: number, code: string): string | undefined {
+  const e = chat.entries[index];
+  if (chat.manual || e?.role !== "assistant" || e.pending || e.error || (!e.taken && e.renders.some((r) => r.ok))) return undefined;
+  const offered = extractScad(e.text).code;
+  return offered?.trim() === code.trim() ? undefined : offered;
+}
+
+/** The user took the code of an answer: from now on the conversation is about it, and the answer shows how it renders. */
+export function takeOffer(chat: ChatState, index: number): ChatState {
+  return { ...chat, hasPart: true, entries: chat.entries.map((e, i) => (i === index && e.role === "assistant" ? { ...e, taken: true, awaitRender: true } : e)) };
+}
+
+/** Notes the editor's render on the answer the code was taken from; the same chat when no answer waits for it. */
+export function showRender(chat: ChatState, render: RenderReport & { code: string }): ChatState {
+  const waits = (e: Entry) =>
+    e.role === "assistant" && !!e.awaitRender && (chat.manual ? chat.manual.lastCode : extractScad(e.text).code) === render.code;
+  const index = chat.entries.map(waits).lastIndexOf(true);
+  const e = chat.entries[index];
+  if (e?.role !== "assistant") return chat;
+  const step = { attempt: e.renders.length + 1, ok: render.ok, errors: [...render.errors, ...render.warnings], ...(render.size ? { size: render.size } : {}) };
+  return { ...chat, entries: chat.entries.map((x, i) => (i === index ? { ...e, awaitRender: false, renders: [...e.renders, step] } : x)) };
 }
 
 const CHAT_KEY = storageKey("chat");

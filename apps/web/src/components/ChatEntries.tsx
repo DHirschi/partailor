@@ -16,9 +16,22 @@ export function modelName(id: string): string {
   return `${m[1]![0]!.toUpperCase()}${m[1]!.slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ""}`;
 }
 
+interface Props {
+  entries: Entry[];
+  canRetry: boolean;
+  onRetry: () => void;
+  /** Code an answer only shows in its text, if there is any to take. */
+  offered: (index: number) => string | undefined;
+  onTake: (index: number, code: string) => void;
+}
+
 /** The conversation: requests with measurements and photos, answers with render checks, errors and cost. */
-export function ChatEntries({ entries, canRetry, onRetry }: { entries: Entry[]; canRetry: boolean; onRetry: () => void }) {
+export function ChatEntries({ entries, canRetry, onRetry, offered, onTake }: Props) {
   const { t, i18n } = useTranslation();
+  const takeButton = (i: number) => {
+    const code = offered(i);
+    return code && <button className="take-code" onClick={() => onTake(i, code)} data-testid="take-code">{t("chat.takeCode")}</button>;
+  };
   return (
     <>
       {entries.map((e, i) =>
@@ -49,6 +62,7 @@ export function ChatEntries({ entries, canRetry, onRetry }: { entries: Entry[]; 
               </div>
             )}
             {e.text && <div className="bubble-text"><Markdown text={e.text} /></div>}
+            {takeButton(i)}
             {e.pending && <div className="muted typing">{t(STATIC ? "chat.workingOnline" : "chat.working")}</div>}
             {e.error && (
               <div className="chat-note error" data-testid="chat-error">

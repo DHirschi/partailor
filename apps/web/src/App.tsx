@@ -981,6 +981,7 @@ export function App() {
               setChat={setChat}
               onBusy={setChatBusy}
               lastRender={lastRender}
+              onReplace={offerUndo}
               onCode={(next) => {
                 // Code from the chat comes without an imported mesh: it goes back in.
                 setCode(joinMesh(next, editCode.mesh));

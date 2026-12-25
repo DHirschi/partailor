@@ -1,4 +1,4 @@
-import type { FitProfile, ScadValue } from "@partailor/core";
+import { splitMesh, type FitProfile, type ScadValue } from "@partailor/core";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { plain } from "../num";
@@ -13,7 +13,7 @@ import { useChatService } from "../design/services";
 import { useFollowJob } from "../design/useFollowJob";
 import { STATIC, storageKey } from "../mode";
 import { readText, writeText } from "../storage";
-import { applyEvent, EMPTY_CHAT, extractScad, looksLikeScad, type ChatState } from "../design/chat";
+import { applyEvent, EMPTY_CHAT, extractScad, looksLikeScad, offeredCode, showRender, takeOffer, type ChatState } from "../design/chat";
 import { MAX_PHOTOS, photoDataUrl, preparePhoto, type Photo } from "../design/images";
 import { Icon } from "./Icon";
 
@@ -25,6 +25,8 @@ interface Props {
   changedValues: Record<string, ScadValue>;
   /** New code from Claude: replaces the editor content and resets the sliders. */
   onCode: (code: string) => void;
+  /** Before the user takes code from an answer: what it replaces can be brought back. */
+  onReplace: () => void;
   /** The conversation lives in App so it can be saved with a part version. */
   chat: ChatState;
   setChat: (update: (c: ChatState) => ChatState) => void;
@@ -37,7 +39,7 @@ interface Props {
 /** ⌘ or Ctrl + Enter sends from the text box (Enter alone starts a new line). */
 const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
-export function DesignChat({ profile, code, changedValues, onCode, chat, setChat, onBusy, lastRender }: Props) {
+export function DesignChat({ profile, code, changedValues, onCode, onReplace, chat, setChat, onBusy, lastRender }: Props) {
   const { t, i18n } = useTranslation();
   /** US dollars in the reader's number format ("0,04 $" in German, "$0.04" in English). */
   const usd = (n?: number) => new Intl.NumberFormat(i18n.language, { style: "currency", currency: "USD" }).format(n ?? 0);
@@ -79,20 +81,11 @@ export function DesignChat({ profile, code, changedValues, onCode, chat, setChat
   useEffect(() => {
     if (totalCost > 0) getSettings().then(setSettings, () => {});
   }, [totalCost]);
-  // Copy mode: show how the pasted code rendered on the answer it came from.
-  const lastCode = chat.manual?.lastCode;
+  // Show how code taken from an answer rendered, on that answer.
+  const awaitsRender = chat.entries.some((e) => e.role === "assistant" && e.awaitRender);
   useEffect(() => {
-    if (!lastRender || lastRender.code !== lastCode) return;
-    setChat((c) => {
-      const i = c.entries.length - 1;
-      const last = c.entries[i];
-      if (last?.role !== "assistant" || !last.awaitRender) return c;
-      const entries = [...c.entries];
-      const step = { attempt: 1, ok: lastRender.ok, errors: [...lastRender.errors, ...lastRender.warnings], ...(lastRender.size ? { size: lastRender.size } : {}) };
-      entries[i] = { ...last, awaitRender: false, renders: [step] };
-      return { ...c, entries };
-    });
-  }, [lastRender, lastCode, setChat]);
+    if (lastRender && awaitsRender) setChat((c) => showRender(c, lastRender));
+  }, [lastRender, awaitsRender, setChat]);
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
   }, [chat.entries]);
@@ -120,6 +113,8 @@ export function DesignChat({ profile, code, changedValues, onCode, chat, setChat
   }
 
   const manual = mode === "manual";
+  /** Without an imported mesh, as the chat sees the code. */
+  const ownCode = splitMesh(code).code;
   const isNew = manual ? chat.entries.length === 0 : chat.history.length === 0;
   const waiting = !!chat.manual?.prompt;
 
@@ -196,6 +191,13 @@ export function DesignChat({ profile, code, changedValues, onCode, chat, setChat
       entries: [...c.entries, { role: "assistant", text, renders: [], ...(next ? { awaitRender: true } : {}) }],
     }));
     if (next) onCode(next);
+  }
+
+  /** Takes the code an answer only shows in its text. */
+  function takeCode(index: number, next: string) {
+    onReplace();
+    setChat((c) => takeOffer(c, index));
+    onCode(next);
   }
 
   function cancelManual() {
@@ -325,7 +327,7 @@ export function DesignChat({ profile, code, changedValues, onCode, chat, setChat
 
       <div className="chat-list" ref={listRef}>
         {chat.entries.length === 0 && <p className="muted chat-hint">{t("chat.hint")}</p>}
-        <ChatEntries entries={chat.entries} canRetry={!busy} onRetry={retryLast} />
+        <ChatEntries entries={chat.entries} canRetry={!busy} onRetry={retryLast} offered={(i) => (busy ? undefined : offeredCode(chat, i, ownCode))} onTake={takeCode} />
       </div>
 
       <div className="chat-compose">

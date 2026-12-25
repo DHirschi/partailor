@@ -15,6 +15,11 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    id: "2026-12-25-2",
+    en: ["When an AI only writes code into its answer, as small local models often do, take it with “Use this code”."],
+    de: ["Schreibt eine KI den Code nur in ihre Antwort, wie es kleine lokale Modelle oft tun, holst du ihn mit „Diesen Code übernehmen“ in den Editor."],
+  },
+  {
     id: "2026-12-25",
     en: [
       "Ratings always reach the right profile: when your clearances changed, a download is saved as a new version. An older version tells you so, and can be shown with its clearances from back then.",

@@ -578,6 +578,7 @@ button.danger-button { background: var(--error); border-color: var(--error); col
 .manual-label { margin: 4px 0 0; font-size: 13px; font-weight: 500; }
 .manual-step details textarea { width: 100%; box-sizing: border-box; font: 12px ui-monospace, Menlo, Consolas, monospace; }
 .manual-fix { align-self: flex-start; }
+.take-code { margin-top: 8px; }
 .manual-offer { margin-top: 16px; padding: 12px; border-radius: var(--radius); background: var(--subtle); border: 1px solid var(--border); font-size: 13px; }
 .manual-offer p { margin: 0 0 8px; }
 
