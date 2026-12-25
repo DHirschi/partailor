@@ -15,7 +15,7 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
-    id: "2026-12-24-2",
+    id: "2026-12-25",
     en: [
       "Ratings always reach the right profile: when your clearances changed, a download is saved as a new version. An older version tells you so, and can be shown with its clearances from back then.",
       "Rate printed threads on their own, such as the lid of the screw jar. The thread clearances learn from it.",

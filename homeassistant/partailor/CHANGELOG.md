@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026.12.50
+
+- **If you use a password, log in once more after this update.** *Log out* now ends the login on the server too, and
+  there is *Log out everywhere*. Logins end after 90 days without use. A damaged settings file locks Partailor instead
+  of dropping the password.
+- Ratings always reach the right profile: when your clearances changed, a download is saved as a new version. Printers
+  with similar names each keep their own calibration, and renaming a printer takes it along.
+- Printed threads are rated on their own, and the thread clearances learn from it.
+- Parts put on the plate are saved in the library, and after downloading the plate Partailor asks how each one fitted.
+- Switching templates can be undone, long renders can be stopped, and a profile can take back its last change (for
+  changes from this version on) or start over.
+- The database is updated on the first start. To go back to an older version, restore a Home Assistant backup made
+  before this update.
+
 ## 2026.12.49
 
 - Many fixes from a big test round. Slider values survive a reload, every tab keeps its own draft and chat, and nothing
