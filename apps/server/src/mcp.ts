@@ -14,6 +14,7 @@ import {
   PRINTERS,
   TRACE_DEFINES,
   isFitEcho,
+  mateFits,
   parseCustomizer,
   parseFitEchoes,
   parseTranslations,
@@ -343,7 +344,7 @@ async function renderReport(ctx: McpContext, code: string, valuesIn: unknown, ch
   const result = await (ctx.render ?? renderScad)(code, toProfileScad(choice.profile), [...toDefineArgs(params, values), ...TRACE_DEFINES], undefined, ctx.signal);
   const fits = parseFitEchoes(result.echoes).map((u) => ({
     ...u,
-    clearance_mm: choice.profile[u.mate][u.fit],
+    clearance_mm: mateFits(choice.profile, u.mate)[u.fit],
     calibrated: !!choice.profile.calibratedAt[u.mate],
   }));
   const report = {

@@ -1,4 +1,4 @@
-import { fitKey, type Fit, type FitProfile, type FitUse, type Mate } from "@partailor/core";
+import { fitKey, hasProbe, mateFits, type Fit, type FitProfile, type FitUse, type Mate } from "@partailor/core";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -38,23 +38,23 @@ export function ProbeList({ fits, profile, counts, onDownload, onPlate, disabled
       <ul>
         {fits.map((u) => {
           const key = fitKey(u);
-          const size = u.kind === "pocket" ? `${u.size.map(num).join(" × ")} mm` : `Ø ${num(u.size[0]!)} mm`;
-          const what = t(u.kind === "peg" ? "probe.peg" : u.kind === "round" ? (u.mate === "printed" ? "probe.ringPeg" : "probe.ring") : "probe.frame");
+          const size = u.kind === "gap" ? t(`probe.gap.${u.mate}`) : u.kind === "pocket" ? `${u.size.map(num).join(" × ")} mm` : `Ø ${num(u.size[0]!)} mm`;
+          const what = t(u.kind === "gap" ? `probe.gapPiece.${u.mate}` : u.kind === "peg" ? "probe.peg" : u.kind === "round" ? (u.mate === "printed" ? "probe.ringPeg" : "probe.ring") : "probe.frame");
           return (
             <li key={key}>
               <span>
                 <strong>{size}</strong> · {t(`fit.${u.fit}`)} · {t(`feedback.mateShort.${u.mate}`)}
                 {profile && (
                   <small data-testid="probe-clearance">
-                    {t("probe.clearance", { mm: num(Number(profile[u.mate][u.fit].toFixed(2))) })}
+                    {t("probe.clearance", { mm: num(Number(mateFits(profile, u.mate)[u.fit].toFixed(2))) })}
                     {" · "}
-                    {uncalibrated(u) ? <span className="probe-warn">{t("probe.uncalibrated")}</span> : t("profile.src.calibrated")}
+                    {uncalibrated(u) ? <span className="probe-warn">{t(hasProbe(u) ? "probe.uncalibrated" : "probe.uncalibratedGap")}</span> : t("profile.src.calibrated")}
                     {counts?.[u.mate][u.fit] ? ` · ${t("profile.prints", { count: counts[u.mate][u.fit] })}` : ""}
                   </small>
                 )}
                 <small>{what}</small>
               </span>
-              <span className="probe-actions">
+              {hasProbe(u) && <span className="probe-actions">
                 {onPlate && (
                   <button disabled={disabled || busy !== undefined} onClick={() => run(`plate:${key}`, () => onPlate(u))} data-testid={`probe-plate-${key}`}>
                     {busy === `plate:${key}` ? "…" : t("plate.add")}
@@ -63,7 +63,7 @@ export function ProbeList({ fits, profile, counts, onDownload, onPlate, disabled
                 <button disabled={disabled || busy !== undefined} onClick={() => run(key, () => onDownload(u))} data-testid={`probe-${key}`}>
                   {busy === key ? "…" : "3MF"}
                 </button>
-              </span>
+              </span>}
             </li>
           );
         })}

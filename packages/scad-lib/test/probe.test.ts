@@ -26,7 +26,23 @@ describe("fit trace and test pieces", () => {
     expect(await fitsOf("shelf-pin.scad")).toEqual(["peg 5"]);
   });
 
+  it("reports gaps, for each template with a fit but no hole or pocket", async () => {
+    const gaps = async (file: string, defines: string[] = []) =>
+      parseFitEchoes((await render(read(file), { defines: [...TRACE_DEFINES, ...defines] })).echoes).filter((f) => f.kind === "gap").map((f) => `${f.fit} ${f.mate}`);
+    const all = await Promise.all(["cable-channel", "drawer-divider", "press-lid-box", "sliding-lid-box", "snap-lid-box", "screw-jar", "rotary-knob"].map((f) => gaps(`${f}.scad`)));
+    expect(all).toEqual([["slide printed"], ["slide external", "slide printed"], ["press printed"], ["slide printed"], ["slide printed"], ["slide thread"], []]);
+    expect(await gaps("press-lid-box.scad", ["-D", 'lid_fit="loose"'])).toEqual(["loose printed"]);
+  });
+
+  it("reports nothing for the library's own allowances, such as room for a screw head", async () => {
+    const r = await render('include <partailor.scad>\ndifference() { cube(20); screw_hole("M3", 21, head = "socket"); nut_trap("M4"); snap_window(8); }', { defines: TRACE_DEFINES });
+    expect(r.errors).toEqual([]);
+    expect(parseFitEchoes(r.echoes)).toEqual([]);
+  });
+
   it.each([
+    { kind: "gap" as const, size: [], fit: "slide" as const, mate: "printed" as const },
+    { kind: "gap" as const, size: [], fit: "slide" as const, mate: "thread" as const },
     { kind: "round" as const, size: [20], fit: "slide" as const, mate: "external" as const },
     { kind: "round" as const, size: [8], fit: "press" as const, mate: "printed" as const },
     { kind: "pocket" as const, size: [30, 12], fit: "slide" as const, mate: "external" as const },

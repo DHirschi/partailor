@@ -91,13 +91,17 @@ p2f_trace = false;
 function p2f_trace_fit(kind, size, fit, mate) =
   p2f_trace ? echo(str("P2F_FIT|", kind, "|", size, "|", fit, "|", mate)) 0 : 0;
 
-// Total clearance (mm) for a fit.
-function p2f_gap(fit = "slide", mate = "external") =
+// Total clearance (mm) for a fit, for the library's own use: not reported as a fit of the part.
+function p2f_clearance(fit, mate) =
   assert(fit == "loose" || fit == "slide" || fit == "press",
          str("partailor: unknown fit \"", fit, "\" (use loose, slide or press)"))
   assert(mate == "external" || mate == "printed",
          str("partailor: unknown mate \"", mate, "\" (use external or printed)"))
   p2f_values()[(mate == "printed" ? 0 : 3) + (fit == "loose" ? 0 : fit == "slide" ? 1 : 2)];
+
+// Total clearance (mm) for a fit.
+function p2f_gap(fit = "slide", mate = "external") =
+  let(g = p2f_clearance(fit, mate), _ = p2f_trace_fit("gap", [], fit, mate)) g;
 
 // Clearance per side, e.g. between a lid edge and its groove wall.
 function p2f_side(fit = "slide", mate = "printed") = p2f_gap(fit, mate) / 2;
@@ -107,20 +111,21 @@ function p2f_side(fit = "slide", mate = "printed") = p2f_gap(fit, mate) / 2;
 function p2f_thread_gap(fit = "slide") =
   assert(fit == "loose" || fit == "slide" || fit == "press",
          str("partailor: unknown fit \"", fit, "\" (use loose, slide or press)"))
+  let(_ = p2f_trace_fit("gap", [], fit, "thread"))
   p2f_values()[6 + (fit == "loose" ? 0 : fit == "slide" ? 1 : 2)];
 
 // Modelled diameter of a hole that receives an object of nominal diameter d.
 // For printed mates the hole takes half the clearance and fit_peg the other half.
 function fit_hole_d(d, fit = "slide", mate = "external") =
   let(_ = p2f_trace_fit("round", d, fit, mate))
-  d + (mate == "printed" ? p2f_gap(fit, "printed") / 2 : p2f_gap(fit, "external"));
+  d + (mate == "printed" ? p2f_clearance(fit, "printed") / 2 : p2f_clearance(fit, "external"));
 
 // Modelled diameter of a printed peg that goes into a fit_hole(..., mate = "printed").
 // With mate = "external" it is a peg for a real hole of diameter d (e.g. a drilled hole) and gets the whole clearance.
 function fit_peg_d(d, fit = "slide", mate = "printed") =
   mate == "external"
-    ? let(_ = p2f_trace_fit("peg", d, fit, "external")) d - p2f_gap(fit, "external")
-    : let(_ = p2f_trace_fit("round", d, fit, "printed")) d - p2f_gap(fit, "printed") / 2;
+    ? let(_ = p2f_trace_fit("peg", d, fit, "external")) d - p2f_clearance(fit, "external")
+    : let(_ = p2f_trace_fit("round", d, fit, "printed")) d - p2f_clearance(fit, "printed") / 2;
 
 // Segment count: about 0.4 mm per segment, at least 24.
 function p2f_fn(d) = max(24, min(180, ceil(PI * d / 0.4)));
@@ -150,7 +155,7 @@ module fit_peg(d, h, fit = "slide", center = false) {
 // Inner size [x, y] of a rectangular opening for an object of size [x, y] (for your own geometry).
 function fit_pocket_size(size, fit = "slide", mate = "external") =
   let(_ = p2f_trace_fit("pocket", [size[0], size[1]], fit, mate),
-      g = mate == "printed" ? p2f_gap(fit, "printed") / 2 : p2f_gap(fit, "external"))
+      g = mate == "printed" ? p2f_clearance(fit, "printed") / 2 : p2f_clearance(fit, "external"))
   [size[0] + g, size[1] + g];
 
 // Rectangular pocket cutter for an object of size [x, y, z]; x and y get the clearance.
@@ -210,7 +215,7 @@ module screw_hole(size, h, type = "through", head = "none", head_depth = undef, 
   w = p2f_wood(size);
   d = screw_hole_d(size, type);
   nominal = m != undef ? m[1] - 0.4 : w;
-  head_d = (head == "countersunk" ? 2 * nominal : (m != undef ? m[4] : 2 * nominal)) + p2f_gap("loose", "external");
+  head_d = (head == "countersunk" ? 2 * nominal : (m != undef ? m[4] : 2 * nominal)) + p2f_clearance("loose", "external");
   head_h = head_depth != undef ? head_depth : (m != undef ? m[5] + 0.2 : 0);
   assert(head == "none" || head == "socket" || head == "countersunk",
          str("partailor: unknown head \"", head, "\" (use none, socket or countersunk)"));
@@ -232,7 +237,7 @@ module screw_hole(size, h, type = "through", head = "none", head_depth = undef, 
 module nut_trap(size, h = undef, fit = "slide", center = false) {
   m = p2f_metric(size);
   assert(m != undef, str("partailor: unknown metric size \"", size, "\""));
-  af = m[6] + p2f_gap(fit, "external");
+  af = m[6] + p2f_clearance(fit, "external");
   hh = h != undef ? h : m[7] + 0.3;
   translate([0, 0, center ? -hh / 2 - P2F_EPS : -P2F_EPS])
     cylinder(d = af / cos(30), h = hh + 2 * P2F_EPS, $fn = 6);
@@ -282,7 +287,7 @@ module snap_hook(w, t = 1.6, overhang = 0.8, length = undef, removable = false) 
 // high enough for the catch with the clearance of `fit` (printed on printed). t is unused; it is there so a
 // window can take the same arguments as its hook.
 module snap_window(w, t = 1.6, overhang = 0.8, depth = 2, fit = "slide", removable = false) {
-  g = p2f_gap(fit, "printed");
+  g = p2f_clearance(fit, "printed");
   h = snap_catch_h(overhang) + (removable ? overhang : 0) + g;
   translate([-P2F_EPS, -(w + g) / 2, -(removable ? overhang : 0) - g / 2]) cube([depth + 2 * P2F_EPS, w + g, h + g / 2]);
 }

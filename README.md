@@ -163,7 +163,7 @@ Mac Safari → File → *Add to Dock*; Chrome/Edge: install icon in the address 
   another material, atlas, starting value) and the number of rated prints, and the hole compensation to set in the
   slicer for models from elsewhere (Partailor's own 3MF files set it to 0 on their objects).
 - **Fits in this part**: under the export buttons, every fit the part uses with its clearance, marked when it is not
-  calibrated yet, each with a small test piece (ring, frame or pin) to print first.
+  calibrated yet, with a small test piece (ring, frame, pin, or bolt and nut) to print first.
 - **AI assistants over MCP** (Partailor Server, ⚙︎ → *AI assistants*, off by default): `/mcp` offers Claude Code,
   Claude Desktop, Cursor and other MCP apps the tools `get_fit_profile`, `design_guide`, `list_templates`,
   `render_template`, `render_code` (with an eight-view preview) and `save_part` (new parts or versions, never
