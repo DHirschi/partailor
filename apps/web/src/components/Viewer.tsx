@@ -1,4 +1,4 @@
-import { faceDown, featureGroup, overhangs, quarterTurn, STL_FEATURE_KINDS, thinWalls, type Mat3, type BoundingBox, type StlFeature, type StlFeatureKind, type PrintSettings, minWall, type Nozzle } from "@partailor/core";
+import { faceDown, featureGroup, noticeable, overhangs, quarterTurn, STL_FEATURE_KINDS, thinWalls, type Mat3, type BoundingBox, type StlFeature, type StlFeatureKind, type PrintSettings, minWall, type Nozzle } from "@partailor/core";
 import { Bounds, Grid, Html, Line, OrbitControls, useBounds } from "@react-three/drei";
 import { Canvas, useThree, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
@@ -116,8 +116,8 @@ export function Viewer({ positions, bbox, onCanvas, viewKey = 0, features, print
 
   useEffect(() => () => geometry?.dispose(), [geometry]);
 
-  const over = useMemo(() => (showOverhangs && positions ? overhangs(positions) : undefined), [showOverhangs, positions]);
-  const thin = useMemo(() => (showThin && positions ? thinWalls(positions, minWall(nozzle)) : undefined), [showThin, positions, nozzle]);
+  const over = useMemo(() => (showOverhangs && positions ? noticeable(overhangs(positions), 5) : undefined), [showOverhangs, positions]);
+  const thin = useMemo(() => (showThin && positions ? noticeable(thinWalls(positions, minWall(nozzle)), 0.5) : undefined), [showThin, positions, nozzle]);
   const coloured = !!(over || thin);
   useEffect(() => {
     if (!geometry) return;

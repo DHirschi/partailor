@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { overhangs, thinWalls } from "../src/inspect.js";
+import { noticeable, overhangs, thinWalls } from "../src/inspect.js";
 
 /** Triangle soup of an axis-aligned box, counter-clockwise seen from outside. */
 function box(min: number[], max: number[]): number[] {
@@ -57,4 +57,27 @@ describe("thinWalls", () => {
     expect(fin.filter((f) => f).length).toBe(4); // the fin's two broad faces
     expect([...r.flags.slice(0, 12)].every((f) => !f)).toBe(true);
   });
+
+  it("does not take a 45° edge for a thin wall, but a thin sloped wall", () => {
+    /** A prism along x with the given outline (y, z), counter-clockwise seen from +x. */
+    const prism = (o: [number, number][]) => {
+      const out: number[] = [];
+      const at = (x: number, k: number) => [x, ...o[(k + o.length) % o.length]!];
+      for (let k = 0; k < o.length; k++) {
+        // Short pieces: small faces right at the edge, as on a thread that ends in a flat rim.
+        for (let x = 0; x < 20; x++) out.push(...at(x, k), ...at(x, k + 1), ...at(x + 1, k + 1), ...at(x, k), ...at(x + 1, k + 1), ...at(x + 1, k));
+        if (k > 1) out.push(...at(20, 0), ...at(20, k - 1), ...at(20, k), ...at(0, 0), ...at(0, k), ...at(0, k - 1));
+      }
+      return new Float32Array(out);
+    };
+    // A flat top over a slope of 45°, with a small face next to the edge.
+    expect(thinWalls(prism([[0, 0], [9.6, 9.6], [10, 10], [0, 10]])).count).toBe(0);
+    expect(thinWalls(prism([[0, 0], [10, 10], [10, 10.6], [0, 0.6]])).count).toBeGreaterThan(0);
+  });
+});
+
+it("leaves out findings too small to matter", () => {
+  const speck = { flags: new Uint8Array([0, 1]), area: 0.4, count: 1 };
+  expect(noticeable(speck, 0.5)).toEqual({ flags: new Uint8Array(2), area: 0, count: 0 });
+  expect(noticeable(speck, 0.3)).toBe(speck);
 });

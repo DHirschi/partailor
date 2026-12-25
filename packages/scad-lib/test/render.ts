@@ -13,6 +13,8 @@ export const CALIBRATION = fs.readFileSync(path.join(libDir, "calibration.scad")
 export interface Rendered {
   ok: boolean;
   bbox?: BoundingBox;
+  /** Triangles, 9 numbers each. */
+  positions?: Float32Array;
   /** Separate bodies, as the 3MF export splits them. */
   bodies?: number;
   /** Pieces that would print in mid-air. */
@@ -43,19 +45,21 @@ export async function render(code: string, opts: { profile?: string; defines?: s
   const warnings = log.filter((l) => l.startsWith("WARNING"));
   const errors = log.filter((l) => /^(ERROR|TRACE)/.test(l));
   let bbox: BoundingBox | undefined;
+  let positions: Float32Array | undefined;
   let bodies: number | undefined;
   let floating: FloatingBody[] | undefined;
   if (rc === 0) {
     try {
       const soup = parseStl(inst.FS.readFile("/out.stl", { encoding: "binary" }));
-      bbox = boundingBox(soup.positions);
+      positions = soup.positions;
+      bbox = boundingBox(positions);
       bodies = splitBodies(indexMesh(soup)).length;
       floating = floatingBodies(soup);
     } catch {
       /* no output */
     }
   }
-  return { ok: rc === 0 && !!bbox, ...(bbox ? { bbox } : {}), ...(bodies ? { bodies } : {}), ...(floating ? { floating } : {}), echoes, warnings, errors, log };
+  return { ok: rc === 0 && !!bbox, ...(bbox ? { bbox } : {}), ...(positions ? { positions } : {}), ...(bodies ? { bodies } : {}), ...(floating ? { floating } : {}), echoes, warnings, errors, log };
 }
 
 /** Evaluates expressions via echo() and returns their values as numbers/strings. */

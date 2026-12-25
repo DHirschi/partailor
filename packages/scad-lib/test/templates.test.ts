@@ -1,4 +1,4 @@
-import { defaultProfile, parseCustomizer, parseFileNameParams, parsePrintSettings, parseTranslations, toProfileScad } from "@partailor/core";
+import { defaultProfile, overhangs, thinWalls, parseCustomizer, parseFileNameParams, parsePrintSettings, parseTranslations, toProfileScad } from "@partailor/core";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -54,6 +54,17 @@ describe("templates", () => {
     const clip = await render(read("cable-clip.scad"), { defines: ["-D", "width=5"] });
     expect(clip.bbox!.size[2]).toBeGreaterThan(7);
   }, 30_000);
+
+  it("have a smooth thread that the checks in the 3D view find nothing on", async () => {
+    const jar = fs.readFileSync(path.join(dir, "screw-jar.scad"), "utf8");
+    // Deeper than a third of the pitch, the flanks really are steeper than 45°. Less than 5 mm² is not reported.
+    for (const defines of [[], ["pitch=2.5", "depth=0.7", "inner_d=20", "thread_h=5"], ["pitch=6.5", "depth=2", "inner_d=110", "thread_h=11"]]) {
+      const r = await render(jar, { defines: defines.flatMap((d) => ["-D", d]) });
+      expect(r.bodies).toBe(2);
+      expect(overhangs(r.positions!).area).toBeLessThan(5);
+      expect(thinWalls(r.positions!).area).toBeLessThan(0.5);
+    }
+  }, 60_000);
 
   for (const file of templates) {
     const code = fs.readFileSync(path.join(dir, file), "utf8");

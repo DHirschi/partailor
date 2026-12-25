@@ -12,6 +12,11 @@ export interface Flagged {
   count: number;
 }
 
+/** Nothing found when it is less than `minArea` (mm²): hair-thin ledges and slivers of the mesh do not matter in print. */
+export function noticeable(found: Flagged, minArea: number): Flagged {
+  return found.area >= minArea ? found : { flags: new Uint8Array(found.flags.length), area: 0, count: 0 };
+}
+
 /** Faces this close to the lowest point lie on the bed and need no support. */
 const BED_TOLERANCE = 0.05;
 
@@ -135,10 +140,13 @@ class Grid {
   }
 }
 
+/** How squarely the two sides of a wall must face away from each other (cosine). */
+const WALL_FACING = 0.75;
+
 /**
  * Faces behind which the material is thinner than `minWall` (two lines of a 0.4 mm nozzle by default): a ray
- * from the face into the part leaves it again too soon. Only exits through a face turned the other way count, so
- * neighbouring faces at an edge do not.
+ * from the face into the part leaves it again too soon. Only exits through a face turned the other way count: two
+ * faces that meet in an edge of more than about 40° are a chamfer or a thread's end, not a wall.
  */
 export function thinWalls(positions: Float32Array, minWall = 0.8): Flagged {
   const n = positions.length / 9;
@@ -158,7 +166,7 @@ export function thinWalls(positions: Float32Array, minWall = 0.8): Flagged {
       if (other === t) continue;
       const o = triangle(positions, other);
       // The exit face looks along the ray (its outward normal points the way the ray goes).
-      if (!o || o.normal[0] * dir[0] + o.normal[1] * dir[1] + o.normal[2] * dir[2] < 0.3) continue;
+      if (!o || o.normal[0] * dir[0] + o.normal[1] * dir[1] + o.normal[2] * dir[2] < WALL_FACING) continue;
       const d = grid.hit(other, from, dir);
       if (d !== undefined && d > 0 && d < minWall - start) {
         flags[t] = 1;

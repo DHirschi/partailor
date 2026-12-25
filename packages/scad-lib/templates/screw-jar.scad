@@ -53,9 +53,13 @@ $fn = p2f_fn(2 * lid_r);
 // The thread from z0 to z0 + h. Its turn depends on the height only, so the neck and the lid's thread
 // match wherever they are cut off.
 module helix(r, z0, h) {
-  translate([0, 0, z0])
-    linear_extrude(height = h, twist = -360 * h / pitch, slices = max(8, ceil(h / pitch * 60)), convexity = 4)
-      rotate(360 * z0 / pitch) translate([e, 0]) circle(r = r);
+  n = min($fn, 96); // corners of the circle, and layers per turn
+  translate([0, 0, z0]) intersection() {
+    // Each layer turns by exactly one corner, so corners end up above corners: a smooth surface, no slivers.
+    linear_extrude(height = ceil(h / pitch * n) * pitch / n, twist = -360 / n * ceil(h / pitch * n), slices = ceil(h / pitch * n), convexity = 4)
+      rotate(360 * z0 / pitch) translate([e, 0]) circle(r = r, $fn = n);
+    cylinder(r = 2 * r, h = h, $fn = 12);
+  }
 }
 
 module jar() {
