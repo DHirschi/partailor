@@ -66,7 +66,7 @@ import { CodeEditor } from "./components/CodeEditor";
 import { DesignChat } from "./components/DesignChat";
 import { LibraryPanel } from "./components/LibraryPanel";
 import { TemplatePanel } from "./components/TemplatePanel";
-import { wayBack, type PartState } from "./part/lastGood";
+import { wayBack } from "./part/lastGood";
 import { isMissingCode, LogPanel } from "./components/LogPanel";
 import { ParamPanel } from "./components/ParamPanel";
 import { PrintPanel } from "./components/PrintPanel";
@@ -174,7 +174,6 @@ export function App() {
   useAmsMaterial(printer, material, setMaterial, (m, label) => toast(t("ams.switched", { material: m, filament: label })));
   const profileScad = useMemo(() => toProfileScad(profile), [profile]);
 
-  useEffect(() => saveDraft({ code, values, openPart }), [code, values, openPart]);
   useEffect(() => void writeText(storageKey("pane"), pane ?? ""), [pane]);
   useEffect(() => saveChat(chat), [chat]);
 
@@ -549,7 +548,8 @@ export function App() {
   }, [calibration, code, defines]);
   const { rendered, busy, status, engineError, renderOnce, dropOnce, whenRendered, slow, stopped, stop, again } = useRender(source, profileScad);
   // What rendered last without errors, to go back to when a change breaks the part.
-  const [lastGood, setLastGood] = useState<PartState>();
+  const [lastGood, setLastGood] = useState(draft?.good);
+  useEffect(() => saveDraft({ code, values, openPart, ...(lastGood ? { good: lastGood } : {}) }), [code, values, openPart, lastGood]);
   const rendersFine = !calibration && !!rendered && rendered.source === source && rendered.result.ok && rendered.result.errors.length === 0;
   useEffect(() => {
     if (rendersFine) setLastGood({ code, values });

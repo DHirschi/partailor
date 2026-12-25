@@ -40,6 +40,39 @@ describe("draft", () => {
     expect(loadDraft([undefined, fakeStore()])).toBeUndefined();
   });
 
+  it("keeps the last state that worked while the part is broken", () => {
+    const store = fakeStore();
+    const good = { code: "depth = 25;", values: { depth: 20 } };
+    saveDraft({ ...hook, code: "depth = ;", good }, [store]);
+    expect(loadDraft([store])!.good).toEqual(good);
+    // Only the sliders differ: the code is not kept twice, it may hold a mesh of several MB.
+    saveDraft({ ...hook, good }, [store]);
+    expect(loadDraft([store])!.good).toEqual(good);
+    expect(store.getItem("partailor.good")).not.toContain("depth = 25;");
+    // Works again, or another part: nothing to go back to.
+    saveDraft({ ...hook, good: { code: hook.code, values: hook.values } }, [store]);
+    expect(loadDraft([store])).toEqual(hook);
+    expect(store.getItem("partailor.good")).toBeNull();
+  });
+
+  it("gives up the last working state before the draft when the storage is full", () => {
+    const m = new Map<string, string>();
+    const store = {
+      getItem: (k: string) => m.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        if ([...m].reduce((n, [key, x]) => n + (key === k ? 0 : x.length), v.length) > 200) throw new Error("quota");
+        m.set(k, v);
+      },
+      removeItem: (k: string) => void m.delete(k),
+    } as unknown as Storage;
+    const good = { code: "g".repeat(80), values: {} };
+    saveDraft({ ...clip, good }, [store]);
+    expect(loadDraft([store])!.good).toEqual(good);
+    const long = { ...clip, code: "x".repeat(150) };
+    saveDraft({ ...long, good }, [store]);
+    expect(loadDraft([store])).toEqual(long);
+  });
+
   it("leaves no mixed draft when the storage is full", () => {
     const small = fakeStore(200);
     saveDraft(hook, [small]);
