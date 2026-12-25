@@ -3,5 +3,7 @@
  * screen readers go on there. Does nothing while something else has the focus.
  */
 export const focusHeading = (el: HTMLElement | null) => {
+  // On loading the page nobody pressed anything yet.
+  if (navigator.userActivation?.hasBeenActive === false) return;
   if (document.activeElement === document.body) el?.focus({ preventScroll: true });
 };
