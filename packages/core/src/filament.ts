@@ -3,8 +3,8 @@
  * Walls, top and bottom are solid; the rest is filled at the infill density. Brim, supports and the
  * slicer's own details are left out, so expect the slicer to differ by 10-20 %.
  */
-import type { Material } from "./profile.js";
-import type { PrintSettings } from "./print.js";
+import { DEFAULT_NOZZLE, type Material, type Nozzle } from "./profile.js";
+import { lineWidth, type PrintSettings } from "./print.js";
 
 /** g/cm³ of common filaments. */
 export const DENSITY: Record<Material, number> = { PLA: 1.24, PETG: 1.27, "ABS/ASA": 1.05, TPU: 1.21 };
@@ -12,8 +12,6 @@ export const DENSITY: Record<Material, number> = { PLA: 1.24, PETG: 1.27, "ABS/A
 /** Typical spool prices per kg, as a starting value until the user enters their own. */
 export const DEFAULT_PRICE_PER_KG: Record<Material, number> = { PLA: 20, PETG: 22, "ABS/ASA": 25, TPU: 30 };
 
-/** Extrusion width of a wall line on a 0.4 mm nozzle (mm). */
-const LINE_WIDTH = 0.42;
 /** Filament diameter (mm). */
 const FILAMENT_D = 1.75;
 
@@ -53,8 +51,8 @@ function measure(positions: Float32Array, wall: number, top: number, bottom: num
   return { volume: Math.abs(volume), shell };
 }
 
-export function estimateFilament(positions: Float32Array, settings: PrintSettings, material: Material): FilamentEstimate {
-  const wall = settings.walls * LINE_WIDTH;
+export function estimateFilament(positions: Float32Array, settings: PrintSettings, material: Material, nozzle?: Nozzle): FilamentEstimate {
+  const wall = settings.walls * lineWidth(nozzle);
   // Bambu Studio's defaults: top at least 1 mm (5 layers at 0.2), bottom 3 layers.
   const top = Math.max(1, 5 * settings.layer);
   const bottom = Math.max(0.5, 3 * settings.layer);
@@ -69,16 +67,24 @@ export function estimateFilament(positions: Float32Array, settings: PrintSetting
 /** Cost of an estimate for a spool price per kg. */
 export const filamentCost = (estimate: FilamentEstimate, pricePerKg: number) => (estimate.grams / 1000) * pricePerKg;
 
+/** Rough plastic flow (mm³/s): a wider line lays more, up to what the hotend melts; a 0.2 mm nozzle lets little through. */
+const FLOW: Record<Nozzle, { solid: number; infill: number }> = {
+  0.2: { solid: 2, infill: 2 },
+  0.4: { solid: 12, infill: 22 },
+  0.6: { solid: 18, infill: 22 },
+  0.8: { solid: 22, infill: 22 },
+};
+
 /**
  * Rough print time (s) on a fast CoreXY printer such as the Bambu Lab P2S with its standard profiles: walls and
  * solid layers at about 12 mm³/s (outer walls slow it down), infill at about 22 mm³/s, a few seconds per layer for
  * travel and layer changes, and about 4 minutes of heating and levelling before the first layer. Slower printers
  * (`speedFactor` from the printer's speed class) take that much longer for everything but the heating.
  */
-export function estimatePrintTime(estimate: FilamentEstimate, settings: PrintSettings, height: number, speedFactor = 1): number {
+export function estimatePrintTime(estimate: FilamentEstimate, settings: PrintSettings, height: number, speedFactor = 1, nozzle: Nozzle = DEFAULT_NOZZLE): number {
   const layers = Math.max(1, Math.ceil(height / Math.max(0.05, settings.layer)));
   const infill = Math.max(0, estimate.printed - estimate.solid);
-  return WARM_UP + (layers * 3 + estimate.solid / 12 + infill / 22) * speedFactor;
+  return WARM_UP + (layers * 3 + estimate.solid / FLOW[nozzle].solid + infill / FLOW[nozzle].infill) * speedFactor;
 }
 
 /** Heating and levelling before the first layer (s), once per plate. */

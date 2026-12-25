@@ -7,7 +7,7 @@
  * Y and Z; across Y they are X and Z. So for X and Y cuts, v is the height.
  */
 import ClipperLib from "clipper-lib";
-import type { PrintSettings } from "@partailor/core";
+import { lineWidth, type Nozzle, type PrintSettings } from "@partailor/core";
 
 export type Axis = 0 | 1 | 2;
 export type Pt = [number, number];
@@ -28,8 +28,6 @@ type Paths = Path[];
 
 /** Clipper works in integers: micrometres. */
 const SCALE = 1000;
-/** Line width of a 0.4 mm nozzle, as the slicers use it. */
-export const LINE_WIDTH = 0.42;
 
 /** The two in-plane axes for a cut across `axis`: the second one is Z for X and Y cuts. */
 export const planeAxes = (axis: Axis): [number, number] => (axis === 2 ? [0, 1] : axis === 0 ? [1, 2] : [0, 2]);
@@ -116,11 +114,11 @@ const translate = (paths: Paths, dv: number): Paths => paths.map((p) => p.map((q
  * The cut face split into solid (walls, skins) and sparse infill. `c` is where the plane cuts; without
  * print settings the whole face counts as solid.
  */
-export function sectionRegions(positions: Float32Array, axis: Axis, c: number, settings?: PrintSettings): CapRegions {
+export function sectionRegions(positions: Float32Array, axis: Axis, c: number, settings?: PrintSettings, nozzle?: Nozzle): CapRegions {
   const face = slice(positions, axis, c);
   if (!settings || settings.infill >= 100) return { solid: toShapes(face), sparse: [] };
   const { top, bottom } = skins(settings);
-  let sparse = inflate(face, -settings.walls * LINE_WIDTH);
+  let sparse = inflate(face, -settings.walls * lineWidth(nozzle));
   if (axis === 2) {
     // Sparse only where there is part above and below within the skin thickness.
     sparse = and(and(sparse, slice(positions, axis, c + top)), slice(positions, axis, c - bottom));

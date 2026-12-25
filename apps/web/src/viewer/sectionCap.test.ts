@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PRINT } from "@partailor/core";
-import { LINE_WIDTH, sectionRegions, shapesArea, slice, toShapes } from "./sectionCap";
+import { DEFAULT_PRINT, lineWidth } from "@partailor/core";
+import { sectionRegions, shapesArea, slice, toShapes } from "./sectionCap";
 
 /** Triangles of an axis-aligned box from `a` to `b`. */
 function box(a: [number, number, number], b: [number, number, number]): number[] {
@@ -26,10 +26,15 @@ describe("section cap", () => {
   });
 
   it("fills walls solid and the core with infill", () => {
-    const wall = DEFAULT_PRINT.walls * LINE_WIDTH;
+    const wall = DEFAULT_PRINT.walls * lineWidth();
     const { solid, sparse } = sectionRegions(cube, 2, 10, DEFAULT_PRINT);
     expect(shapesArea(sparse)).toBeCloseTo((20 - 2 * wall) ** 2, 0);
     expect(shapesArea(solid) + shapesArea(sparse)).toBeCloseTo(400, 0);
+  });
+
+  it("draws the wider walls of a wider nozzle", () => {
+    const { sparse } = sectionRegions(cube, 2, 10, DEFAULT_PRINT, 0.8);
+    expect(shapesArea(sparse)).toBeCloseTo((20 - 2 * DEFAULT_PRINT.walls * 0.82) ** 2, 0);
   });
 
   it("is solid within the bottom and top skins", () => {
@@ -38,7 +43,7 @@ describe("section cap", () => {
   });
 
   it("shows the skins as bands in a vertical cut", () => {
-    const wall = DEFAULT_PRINT.walls * LINE_WIDTH;
+    const wall = DEFAULT_PRINT.walls * lineWidth();
     const { sparse } = sectionRegions(cube, 0, 10, DEFAULT_PRINT);
     // Width shrinks by the walls; height by top (1 mm) and bottom (0.6 mm) skins, or the walls where larger.
     const height = 20 - Math.max(wall, 1) - Math.max(wall, 0.6);

@@ -4,7 +4,7 @@ import path from "node:path";
 import { defaultProfile, parseCustomizer } from "@partailor/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
-import { cleanValues, defaultPrinter, handleRpc, loadTemplates, resolvePrinter, tokenMatches } from "../src/mcp.js";
+import { chooseProfile, cleanValues, defaultPrinter, handleRpc, loadTemplates, resolvePrinter, tokenMatches } from "../src/mcp.js";
 import { Store } from "../src/library/store.js";
 
 const rpc = (method: string, params: Record<string, unknown> = {}, id: number | undefined = 1) => ({ jsonrpc: "2.0", ...(id === undefined ? {} : { id }), method, params });
@@ -39,6 +39,20 @@ describe("MCP helpers", () => {
     expect(resolvePrinter(store, "drucker ö")).toBe("Drucker Ö");
     expect(resolvePrinter(store, "Drucker Ä")).toBe("Drucker Ä");
     expect(() => resolvePrinter(store, "Ultimaker S5")).toThrow(/unknown printer.*Bambu Lab P2S/);
+  });
+
+  it("chooses the profile of the nozzle asked for, else the printer's usual one", async () => {
+    const store = new Store(":memory:");
+    const none = async () => undefined;
+    const nozzle = async (args: Record<string, unknown>) => (await chooseProfile(store, args, none)).profile.nozzle ?? 0.4;
+    expect(await nozzle({})).toBe(0.4);
+    store.putProfile({ ...defaultProfile("PLA", "Bambu Lab P2S", 0.6), calibratedAt: { printed: "2026-12-01T00:00:00Z" } });
+    expect(await nozzle({})).toBe(0.6);
+    expect(await nozzle({ nozzle: "0.8" })).toBe(0.8);
+    expect(await nozzle({ printer: "A1 mini" })).toBe(0.4);
+    const four = await chooseProfile(store, { nozzle: 0.4 }, none);
+    expect(four.source).toBe("estimated from the calibrated 0.6 mm nozzle profile of this printer");
+    await expect(nozzle({ nozzle: 0.5 })).rejects.toThrow("nozzle must be one of 0.2, 0.4, 0.6, 0.8");
   });
 
   it("checks values against the parameters", () => {

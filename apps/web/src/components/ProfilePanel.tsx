@@ -1,5 +1,5 @@
 import { useCustomPrinters } from "../printers";
-import { HOLE_TYPES, type HoleType, atlasEntryFromProfile, atlasIsWide, type Drift, type Mate, type StartInfo, atlasIssueUrl, calibrationState, encodeFitCode, FITS, type ClearanceChange, type ProfileChange, MATERIALS, MAX_PRINTER_NAME, PRINTER_GROUPS, PRINTERS, type Fit, type FitChange, type FitProfile, type Material, threadFits } from "@partailor/core";
+import { DEFAULT_NOZZLE, NOZZLES, nozzleOf, type Nozzle, HOLE_TYPES, type HoleType, atlasEntryFromProfile, atlasIsWide, type Drift, type Mate, type StartInfo, atlasIssueUrl, calibrationState, encodeFitCode, FITS, type ClearanceChange, type ProfileChange, MATERIALS, MAX_PRINTER_NAME, PRINTER_GROUPS, PRINTERS, type Fit, type FitChange, type FitProfile, type Material, threadFits } from "@partailor/core";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SOURCE_URL } from "../mode";
@@ -13,6 +13,8 @@ interface Props {
   onMaterial: (m: Material) => void;
   /** Absent while calibrating: the printer stays fixed then. */
   onPrinter?: (name: string) => void;
+  /** Absent while calibrating, like the printer. */
+  onNozzle?: (n: Nozzle) => void;
   /** Printers with saved profiles, including typed-in names. */
   savedPrinters?: string[];
   /** Absent while calibrating. */
@@ -31,7 +33,7 @@ interface Props {
   suggestion?: { changes: FitChange[]; drift?: Drift[]; onApply: () => void; onDismiss: () => void };
 }
 
-export function ProfilePanel({ profile, material, onMaterial, onPrinter, savedPrinters = [], rated, counts, start, onUndo, onReset, onCalibrate, suggestion }: Props) {
+export function ProfilePanel({ profile, material, onMaterial, onPrinter, onNozzle, savedPrinters = [], rated, counts, start, onUndo, onReset, onCalibrate, suggestion }: Props) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const mm = signedMm;
@@ -55,7 +57,7 @@ export function ProfilePanel({ profile, material, onMaterial, onPrinter, savedPr
         {onPrinter ? (
           <PrinterPicker printer={profile.printer} saved={savedPrinters} onPrinter={onPrinter} />
         ) : (
-          <p className="printer-name">{profile.printer}</p>
+          <p className="printer-name">{profile.printer}{profile.nozzle ? ` · ${fixed(profile.nozzle, 1)} mm` : ""}</p>
         )}
         <div className="field">
           <label htmlFor="material">{t("profile.material")}</label>
@@ -65,7 +67,16 @@ export function ProfilePanel({ profile, material, onMaterial, onPrinter, savedPr
             ))}
           </select>
         </div>
+        {onNozzle && (
+          <div className="field">
+            <label htmlFor="nozzle">{t("profile.nozzle")}</label>
+            <select id="nozzle" value={nozzleOf(profile)} onChange={(e) => onNozzle(Number(e.target.value) as Nozzle)} data-testid="nozzle">
+              {NOZZLES.map((n) => <option key={n} value={n}>{fixed(n, 1)} mm</option>)}
+            </select>
+          </div>
+        )}
       </div>
+      {nozzleOf(profile) !== DEFAULT_NOZZLE && <p className="small muted" data-testid="nozzle-hint">{t("profile.nozzleHint", { mm: fixed(nozzleOf(profile), 1) })}</p>}
       <Learned rated={rated} improved={(profile.history ?? []).filter((h) => h.source === "feedback").length} />
       <Start profile={profile} start={start} />
       <div className="profile-actions">
@@ -283,7 +294,7 @@ function Start({ profile, start }: { profile: FitProfile; start?: StartInfo }) {
     );
   }
   if (start?.kind === "own" && start.from) {
-    return <p className="atlas small muted" data-testid="profile-start">{t("profile.startOwn", { from: start.from, material: profile.material })}</p>;
+    return <p className="atlas small muted" data-testid="profile-start">{start.fromNozzle ? t("profile.startNozzle", { from: fixed(start.fromNozzle, 1) }) : t("profile.startOwn", { from: start.from, material: profile.material })}</p>;
   }
   if (start?.kind === "atlas" && start.atlas) {
     const a = start.atlas;
@@ -307,7 +318,7 @@ function FitSource({ profile, table, rated, start }: { profile: FitProfile; tabl
   const source = profile.calibratedAt[table]
     ? undefined
     : start?.kind === "own"
-      ? t("profile.src.own", { from: start.from })
+      ? t("profile.src.own", { from: start.fromNozzle ? `${fixed(start.fromNozzle, 1)} mm` : start.from })
       : start?.kind === "atlas" && start.atlas?.[table]
         ? t("profile.src.atlas")
         : start

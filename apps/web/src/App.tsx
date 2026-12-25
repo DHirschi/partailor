@@ -19,7 +19,8 @@ import {
   toProfileScad,
   withHistory,
   undoLastChange,
-  findProfile,
+  DEFAULT_NOZZLE,
+  type Nozzle,
   isGeneratedStlPart,
   joinMesh,
   newStlPart,
@@ -92,7 +93,7 @@ import { noteSaved } from "./library/reminder";
 import { requestPersistence } from "./system/device";
 import { library, type Part } from "./library/api";
 import { captureThumbnail } from "./library/thumbnail";
-import { useFitSuggestion, useProfiles } from "./profiles";
+import { madeForOther, useFitSuggestion, useProfiles } from "./profiles";
 import { usePrintReminders } from "./part/reminders";
 import { PrintReminderCard } from "./components/PrintReminderCard";
 import { RateVersion } from "./components/RateVersion";
@@ -160,7 +161,7 @@ export function App() {
   const [exportSaved, setExportSaved] = useState<{ name: string; n: number; fingerprint: string }>();
   const [saveError, setSaveError] = useState<string>();
   const canvasRef = useRef<HTMLCanvasElement>(undefined);
-  const { profile: ownProfile, start: profileStart, saved: profileSaved, profiles, printer, setPrinter, savedPrinters, material, setMaterial, saveProfile, resetProfile, renamePrinter, store: profileStore, error: profileError } = useProfiles();
+  const { profile: ownProfile, start: profileStart, saved: profileSaved, profiles, printer, setPrinter, savedPrinters, nozzle, setNozzle, material, setMaterial, saveProfile, resetProfile, renamePrinter, store: profileStore, error: profileError } = useProfiles();
   const [calibration, setCalibration] = useState<CalibrationSetup>();
   /** What the part is made with: the current profile, or the clearances of an older version when asked for. */
   const profile = useMemo(() => (calibration ? ownProfile : partProfile(openPart, ownProfile)), [calibration, openPart, ownProfile]);
@@ -324,7 +325,7 @@ export function App() {
   const discardOk = () => !dirty || window.confirm(t("part.confirmDiscard"));
 
   /** The part as it is now, to come back to after switching to another one. */
-  const currentPart = () => ({ code, values, openPart, chat: settledChat(chat), templateId, importName, importNote, material, printer, history: history.current });
+  const currentPart = () => ({ code, values, openPart, chat: settledChat(chat), templateId, importName, importNote, material, printer, nozzle, history: history.current });
   const chatBusyRef = useRef(chatBusy);
   chatBusyRef.current = chatBusy;
   const undoRef = useRef<(part: ReturnType<typeof currentPart>) => void>(undefined);
@@ -335,6 +336,7 @@ export function App() {
     setImportNote(part.importNote);
     setMaterial(part.material);
     setPrinter(part.printer);
+    setNozzle(part.nozzle, part.printer);
     history.current = part.history;
     showPart();
   };
@@ -376,10 +378,14 @@ export function App() {
       if (!v) throw new Error(t("library.missing"));
       const nextValues = keepCompatible(parseCustomizer(v.code), v.values as Record<string, ScadValue>);
       setMaterial(v.material);
-      const madeFor = v.profile?.printer;
-      // A renamed printer keeps its profiles' ids: then it is the same one.
-      const sameProfile = findProfile(Object.values(profiles), printer, v.material)?.id === v.profile?.id;
-      if (madeFor && madeFor !== printer && !sameProfile) toast(t("part.otherPrinter", { saved: madeFor, printer }), () => setPrinter(madeFor));
+      const other = v.profile && madeForOther(v.profile, Object.values(profiles), printer, nozzle);
+      if (other) {
+        const label = (name: string, n: Nozzle) => (other.nozzle === nozzle ? name : `${name} (${fixed(n, 1)} mm)`);
+        toast(t("part.otherPrinter", { saved: label(other.printer, other.nozzle), printer: label(printer, nozzle) }), () => {
+          setPrinter(other.printer);
+          setNozzle(other.nozzle, other.printer);
+        });
+      }
       switchPart({
         code: v.code,
         values: nextValues,
@@ -575,13 +581,13 @@ export function App() {
     [rendered, calibration],
   );
 
-  const print = useMemo(() => parsePrintSettings(code), [code]);
+  const print = useMemo(() => parsePrintSettings(code, nozzle), [code, nozzle]);
   const filament = useMemo(
-    () => (rendered?.result.ok && rendered.positions ? estimateFilament(rendered.positions, print.settings, profile.material) : undefined),
-    [rendered, print.settings, profile.material],
+    () => (rendered?.result.ok && rendered.positions ? estimateFilament(rendered.positions, print.settings, profile.material, nozzle) : undefined),
+    [rendered, print.settings, profile.material, nozzle],
   );
 
-  const printTime = filament && rendered?.bbox ? estimatePrintTime(filament, print.settings, rendered.bbox.size[2], SPEED_FACTOR[printerSpec.speed]) : undefined;
+  const printTime = filament && rendered?.bbox ? estimatePrintTime(filament, print.settings, rendered.bbox.size[2], SPEED_FACTOR[printerSpec.speed], nozzle) : undefined;
   // A part larger than the chosen printer's build volume: say so under the preview (export stays possible).
   const tooBig = !calibration && rendered?.result.ok && rendered.bbox ? oversize(rendered.bbox.size, bed) : [];
 
@@ -660,7 +666,7 @@ export function App() {
       return back;
     }).then(() => toast(t("profile.undone")), (e: unknown) => toast(errorText(e)));
   const startOver = () => {
-    if (!window.confirm(t("profile.resetConfirm", { printer, material }))) return;
+    if (!window.confirm(t("profile.resetConfirm", { printer, material: nozzle === DEFAULT_NOZZLE ? material : `${material} (${fixed(nozzle, 1)} mm)` }))) return;
     resetProfile().then(() => toast(t("profile.resetDone")), (e: unknown) => toast(errorText(e)));
   };
 
@@ -712,7 +718,7 @@ export function App() {
   }
 
   async function putOnPlate(name: string, positions: Float32Array, source?: PlatePrint) {
-    await addToPlate({ name, positions, ...(source ? { source } : {}), settings: print.settings, material: profile.material, grams: estimateFilament(positions, print.settings, profile.material).grams });
+    await addToPlate({ name, positions, ...(source ? { source } : {}), settings: print.settings, material: profile.material, ...(profile.nozzle ? { nozzle: profile.nozzle } : {}), grams: estimateFilament(positions, print.settings, profile.material, nozzle).grams });
     toast(t("plate.added", { count: plateCount(plateItems()) }), () => {
       if (isPhone()) setPane(null);
       setPlateView({ open: true });
@@ -839,7 +845,7 @@ export function App() {
           profile={ownProfile}
           material={material}
           onMaterial={setMaterial}
-          {...(calibration ? {} : { onPrinter: setPrinter, savedPrinters, rated: ratedPrints, counts: ratedCounts, start: profileStart, onUndo: undoProfile, ...(profileSaved ? { onReset: startOver } : {}) })}
+          {...(calibration ? {} : { onPrinter: setPrinter, onNozzle: setNozzle, savedPrinters, rated: ratedPrints, counts: ratedCounts, start: profileStart, onUndo: undoProfile, ...(profileSaved ? { onReset: startOver } : {}) })}
           onCalibrate={calibration ? undefined : () => setCalibration({ kind: "printed", nominal: 8 })}
           {...(suggestion && !calibration
             ? {
@@ -919,7 +925,7 @@ export function App() {
               undo={{ canUndo: history.current.past.length > 0, canRedo: history.current.future.length > 0, onUndo: () => step(undo), onRedo: () => step(redo) }}
               tr={paramTr}
             />
-            <PrintPanel settings={print.settings} fromCode={print.found} onChange={(next) => setCode((c) => setPrintSettings(c, next))} estimate={filament} {...(printTime !== undefined ? { time: printTime } : {})} material={profile.material} printer={printerSpec.name} {...(printerSpec.watts !== undefined && { watts: printerSpec.watts })} onCosts={() => setSettingsOpen("costs")} />
+            <PrintPanel settings={print.settings} fromCode={print.found} onChange={(next) => setCode((c) => setPrintSettings(c, next))} estimate={filament} {...(printTime !== undefined ? { time: printTime } : {})} material={profile.material} nozzle={nozzle} printer={printerSpec.name} {...(printerSpec.watts !== undefined && { watts: printerSpec.watts })} onCosts={() => setSettingsOpen("costs")} />
             <div className="export" ref={exportRef}>{exportButtons}</div>
             <button className="link phone-only open-code" onClick={() => setPane("code")} data-testid="open-code">{t("code.open")}</button>
           </>
@@ -934,7 +940,7 @@ export function App() {
         {!busy && rendered && (errors > 0 ? t("log.errors", { count: errors }) : size ? `${t("viewer.size")}: ${size.map((n) => fixed(n, 1)).join(" × ")} mm` : "")}
       </div>
       <main className={`stage${fullscreen ? " stage-fullscreen" : ""}`}>
-        <Viewer positions={platePreview?.positions ?? rendered?.positions} bbox={platePreview?.bbox ?? rendered?.bbox} viewKey={platePreview ? "plate" : calibration ? `calibration-${calibration.kind}` : viewKey} {...(platePreview ? { bed: [bed[0], bed[1]] as [number, number] } : calibration ? {} : { plate: [bed[0], bed[1]] as [number, number] })} {...(calibration ? {} : { print: print.settings })} onCanvas={(c) => (canvasRef.current = c)} {...(featureTools && !calibration && !platePreview ? { features: featureTools } : {})} />
+        <Viewer positions={platePreview?.positions ?? rendered?.positions} bbox={platePreview?.bbox ?? rendered?.bbox} viewKey={platePreview ? "plate" : calibration ? `calibration-${calibration.kind}` : viewKey} {...(platePreview ? { bed: [bed[0], bed[1]] as [number, number] } : calibration ? {} : { plate: [bed[0], bed[1]] as [number, number] })} {...(calibration ? {} : { print: print.settings })} nozzle={nozzle} onCanvas={(c) => (canvasRef.current = c)} {...(featureTools && !calibration && !platePreview ? { features: featureTools } : {})} />
         <div className="overlay">
           {platePreview ? (
             <span data-testid="plate-preview">{t("plate.preview", { n: platePreview.shown + 1, plates: platePreview.plates, printer: printerSpec.name })}</span>

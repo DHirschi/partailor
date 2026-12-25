@@ -22,6 +22,14 @@ import {
   profileId,
   profileName,
   startingProfileInfo,
+  isNozzle,
+  layersFor,
+  minWall,
+  nozzleOf,
+  NOZZLES,
+  samePrinter,
+  usualNozzle,
+  type Nozzle,
   systemPrompt,
   toDefineArgs,
   toProfileScad,
@@ -155,32 +163,43 @@ export interface ProfileChoice {
 }
 
 /** The profile a tool call uses: the saved one for printer and material, or the starting values. */
-export async function chooseProfile(store: Store, args: { printer?: unknown; material?: unknown }, amsMaterial: (printer: string) => Promise<Material | undefined>): Promise<ProfileChoice> {
+export async function chooseProfile(store: Store, args: { printer?: unknown; material?: unknown; nozzle?: unknown }, amsMaterial: (printer: string) => Promise<Material | undefined>): Promise<ProfileChoice> {
   const saved = store.listProfiles();
   const printer = typeof args.printer === "string" && args.printer.trim() ? resolvePrinter(store, args.printer) : defaultPrinter(saved);
   if (args.material !== undefined && !isMaterial(args.material)) throw new ToolError(`material must be one of ${MATERIALS.join(", ")}`);
   const material = (args.material as Material | undefined) ?? (await amsMaterial(printer)) ?? "PLA";
-  return profileOf(saved, printer, material);
+  return profileOf(saved, printer, material, askedNozzle(args.nozzle) ?? usualNozzle(saved, printer));
 }
 
-function profileOf(saved: FitProfile[], printer: string, material: Material): ProfileChoice {
-  const own = findProfile(saved, printer, material);
+function askedNozzle(asked: unknown): Nozzle | undefined {
+  if (asked === undefined) return undefined;
+  const n = asNumber(asked);
+  if (!isNozzle(n)) throw new ToolError(`nozzle must be one of ${NOZZLES.join(", ")} (mm)`);
+  return n;
+}
+
+function profileOf(saved: FitProfile[], printer: string, material: Material, nozzle: Nozzle): ProfileChoice {
+  const own = findProfile(saved, printer, material, nozzle);
   if (own) return { profile: own, source: own.calibratedAt.printed || own.calibratedAt.external ? "calibrated" : "saved, not calibrated" };
-  const { profile, start } = startingProfileInfo(material, printer, saved);
-  const source = start.kind === "own" ? `estimated from the calibrated ${start.from} profile of this printer` : start.kind === "atlas" ? `tolerance atlas median (${start.atlas?.count} prints)` : "generic starting values";
+  const { profile, start } = startingProfileInfo(material, printer, saved, undefined, nozzle);
+  const source = start.kind === "own" ? `estimated from the calibrated ${start.fromNozzle ? `${start.fromNozzle} mm nozzle` : start.from} profile of this printer` : start.kind === "atlas" ? `tolerance atlas median (${start.atlas?.count} prints)` : "generic starting values";
   return { profile, source };
 }
 
 /** The profile for a new version: the part's own printer and material (as calibrated today) where none is asked for. */
 async function profileForVersion(ctx: McpContext, last: FitProfile, args: Record<string, unknown>, ams: (printer: string) => Promise<Material | undefined>): Promise<ProfileChoice> {
   const material = args.material === undefined ? last.material : args.material;
-  if (typeof args.printer === "string" && args.printer.trim()) return chooseProfile(ctx.store, { ...args, material }, ams);
+  if (typeof args.printer === "string" && args.printer.trim()) {
+    const same = samePrinter(resolvePrinter(ctx.store, args.printer), last.printer);
+    return chooseProfile(ctx.store, { ...args, material, nozzle: args.nozzle ?? (same ? nozzleOf(last) : undefined) }, ams);
+  }
+  const nozzle = askedNozzle(args.nozzle) ?? nozzleOf(last);
   if (!isMaterial(material)) throw new ToolError(`material must be one of ${MATERIALS.join(", ")}`);
   const saved = ctx.store.listProfiles();
   // A calibrated profile that is gone from the library lives on in the version.
   const calibrated = last.calibratedAt.printed || last.calibratedAt.external;
-  if (calibrated && material === last.material && !findProfile(saved, last.printer, material)) return { profile: last, source: "from the part's last version" };
-  return profileOf(saved, last.printer, material);
+  if (calibrated && material === last.material && nozzle === nozzleOf(last) && !findProfile(saved, last.printer, material, nozzle)) return { profile: last, source: "from the part's last version" };
+  return profileOf(saved, last.printer, material, nozzle);
 }
 
 function profileSummary({ profile, source }: ProfileChoice) {
@@ -188,6 +207,8 @@ function profileSummary({ profile, source }: ProfileChoice) {
     name: profileName(profile),
     printer: profile.printer,
     material: profile.material,
+    nozzle_mm: nozzleOf(profile),
+    ...(profile.nozzle ? { layer_heights_mm: layersFor(profile.nozzle), min_wall_mm: minWall(profile.nozzle) } : {}),
     source,
     calibrated: profile.calibratedAt,
     clearances_mm: { printed_into_printed: profile.printed, around_real_objects: profile.external, ...(profile.thread ? { printed_threads: profile.thread } : {}) },
@@ -205,6 +226,7 @@ type Content = { type: "text"; text: string } | { type: "image"; data: string; m
 const PROFILE_ARGS = {
   printer: { type: "string", description: "Printer name as in Partailor, e.g. \"Bambu Lab P2S\". Default: the printer calibrated last." },
   material: { type: "string", enum: [...MATERIALS], description: "Default: the filament loaded in that printer's AMS (Home Assistant add-on), else PLA." },
+  nozzle: { type: "number", enum: [...NOZZLES], description: "Nozzle diameter in mm. Default: 0.4, or the only one the printer has profiles for; for a new version, the part's own." },
 };
 
 /** Clients can run tools that change nothing without asking each time. */
@@ -499,6 +521,7 @@ export async function callTool(ctx: McpContext, name: string, args: Record<strin
         version: v.n,
         printer: v.profile.printer,
         material: v.profile.material,
+        nozzle_mm: nozzleOf(v.profile),
         values: v.values,
         history: part.history.map((h) => ({
           version: h.n,

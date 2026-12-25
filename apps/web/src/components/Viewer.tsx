@@ -1,4 +1,4 @@
-import { faceDown, featureGroup, overhangs, quarterTurn, STL_FEATURE_KINDS, thinWalls, type Mat3, type BoundingBox, type StlFeature, type StlFeatureKind, type PrintSettings } from "@partailor/core";
+import { faceDown, featureGroup, overhangs, quarterTurn, STL_FEATURE_KINDS, thinWalls, type Mat3, type BoundingBox, type StlFeature, type StlFeatureKind, type PrintSettings, minWall, type Nozzle } from "@partailor/core";
 import { Bounds, Grid, Html, Line, OrbitControls, useBounds } from "@react-three/drei";
 import { Canvas, useThree, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
@@ -27,6 +27,8 @@ interface Props {
   features?: FeatureTools;
   /** The part's print settings: the section shows walls, skins and infill as printed. */
   print?: PrintSettings;
+  /** The nozzle it is printed with: how wide a line is, and which walls are thin. */
+  nozzle?: Nozzle;
   /** Shows a build plate of this width and depth (mm) under the model, from (0, 0): the plate preview. */
   bed?: [number, number];
   /** The chosen printer's plate (width, depth in mm): the grid under a single part has this size, centred under it. */
@@ -57,10 +59,8 @@ const SCENE = {
 const PART = "#f97316";
 const OVERHANG = "#dc2626";
 const THIN = "#7c3aed";
-/** Two lines of a 0.4 mm nozzle. */
-const MIN_WALL = 0.8;
 
-export function Viewer({ positions, bbox, onCanvas, viewKey = 0, features, print, bed, plate }: Props) {
+export function Viewer({ positions, bbox, onCanvas, viewKey = 0, features, print, nozzle, bed, plate }: Props) {
   const { t, i18n } = useTranslation();
   const [placing, setPlacing] = useState<StlFeatureKind | null>(null);
   const [orienting, setOrienting] = useState(false);
@@ -117,7 +117,7 @@ export function Viewer({ positions, bbox, onCanvas, viewKey = 0, features, print
   useEffect(() => () => geometry?.dispose(), [geometry]);
 
   const over = useMemo(() => (showOverhangs && positions ? overhangs(positions) : undefined), [showOverhangs, positions]);
-  const thin = useMemo(() => (showThin && positions ? thinWalls(positions, MIN_WALL) : undefined), [showThin, positions]);
+  const thin = useMemo(() => (showThin && positions ? thinWalls(positions, minWall(nozzle)) : undefined), [showThin, positions, nozzle]);
   const coloured = !!(over || thin);
   useEffect(() => {
     if (!geometry) return;
@@ -157,7 +157,7 @@ export function Viewer({ positions, bbox, onCanvas, viewKey = 0, features, print
     if (section.at < lo || section.at > hi) setSectionState({ ...section, at: Math.min(hi, Math.max(lo, section.at)) });
   }, [bbox, section]);
   const capRegions = useMemo(
-    () => (cut && section && positions ? sectionRegions(positions, section.axis, cut.c, print) : undefined),
+    () => (cut && section && positions ? sectionRegions(positions, section.axis, cut.c, print, nozzle) : undefined),
     [cut, section, positions, print],
   );
   // Picked points belong to the old shape.
@@ -247,7 +247,7 @@ export function Viewer({ positions, bbox, onCanvas, viewKey = 0, features, print
                 <meshBasicMaterial color="#7c2d12" side={THREE.BackSide} clippingPlanes={planes} />
               </mesh>
             )}
-            {cut && section && capRegions && <SectionCap regions={capRegions} axis={section.axis} c={cut.c} {...(print ? { print } : {})} />}
+            {cut && section && capRegions && <SectionCap regions={capRegions} axis={section.axis} c={cut.c} {...(print ? { print } : {})} {...(nozzle ? { nozzle } : {})} />}
             <FitOnResize bbox={bbox} viewKey={viewKey} />
           </>
         )}
@@ -390,7 +390,7 @@ export function Viewer({ positions, bbox, onCanvas, viewKey = 0, features, print
             {thin && (
               <span data-testid="thin-result">
                 <i className="swatch" style={{ background: THIN }} />
-                {thin.count ? t("viewer.thinArea", { area: Math.round(thin.area) }) : t("viewer.noThin")}
+                {thin.count ? t("viewer.thinArea", { area: Math.round(thin.area), min: fixed(minWall(nozzle), 1) }) : t("viewer.noThin")}
               </span>
             )}
           </div>

@@ -2,7 +2,7 @@ import i18n from "i18next";
 import { errorText } from "./errorText";
 import { storageKey } from "./mode";
 import { readJson, readTabText, writeJson, writeTabText, writeText } from "./storage";
-import { cleanPrinterName, detectDrift, findProfile, MATERIALS, DEFAULT_PRINTER, ratedCounts, resetToStart, samePrinter, startingProfileInfo, suggestProfile, type FitProfile, type Material, type StartInfo } from "@partailor/core";
+import { isNozzle, nozzleOf, usualNozzle, type Nozzle, cleanPrinterName, detectDrift, findProfile, MATERIALS, DEFAULT_PRINTER, ratedCounts, resetToStart, samePrinter, startingProfileInfo, suggestProfile, type FitProfile, type Material, type StartInfo } from "@partailor/core";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { library, LOCAL_FALLBACK, RETRY_MS, type ProfileFeedback } from "./library/api";
 
@@ -15,6 +15,26 @@ import { library, LOCAL_FALLBACK, RETRY_MS, type ProfileFeedback } from "./libra
 const LEGACY_KEY = storageKey("profiles");
 const ACTIVE_KEY = storageKey("material");
 const PRINTER_KEY = storageKey("printer");
+/** Which nozzle is in which printer: { "bambu lab p2s": 0.6 }. */
+const NOZZLES_KEY = storageKey("nozzles");
+
+export type NozzleMap = Record<string, Nozzle>;
+const nozzleKey = (printer: string) => cleanPrinterName(printer).toLowerCase();
+export const withNozzle = (map: NozzleMap, printer: string, nozzle: Nozzle): NozzleMap => ({ ...map, [nozzleKey(printer)]: nozzle });
+
+/** The nozzle chosen for a printer, or the one its saved profiles suggest. */
+export function nozzleOfPrinter(map: NozzleMap, printer: string, profiles: readonly FitProfile[]): Nozzle {
+  const chosen: unknown = map[nozzleKey(printer)];
+  return isNozzle(chosen) ? chosen : usualNozzle(profiles, printer);
+}
+
+/** The printer and nozzle a part was made for when they are not the ones in use. */
+export function madeForOther(made: FitProfile, profiles: readonly FitProfile[], printer: string, nozzle: Nozzle): { printer: string; nozzle: Nozzle } | undefined {
+  const wanted = nozzleOf(made);
+  // A renamed printer keeps its profiles' ids: then it is the same one.
+  const same = samePrinter(made.printer, printer) || findProfile(profiles, printer, made.material, wanted)?.id === made.id;
+  return same && wanted === nozzle ? undefined : { printer: same ? printer : made.printer, nozzle: wanted };
+}
 
 /** Changes a profile, given how it is stored now (another tab or device may have changed it since it was loaded). */
 export type ProfileUpdate = (current: FitProfile) => FitProfile;
@@ -40,7 +60,7 @@ async function loadFromLibrary(): Promise<Record<string, FitProfile>> {
 /** The profiles of printer `from` under its new name `to`, without those `to` already has. */
 export function movedProfiles(all: readonly FitProfile[], from: string, to: string): FitProfile[] {
   const moving = all.filter((p) => samePrinter(p.printer, from));
-  return moving.filter((p) => !all.some((o) => !moving.includes(o) && o.material === p.material && samePrinter(o.printer, to))).map((p) => ({ ...p, printer: cleanPrinterName(to) }));
+  return moving.filter((p) => !all.some((o) => !moving.includes(o) && o.material === p.material && nozzleOf(o) === nozzleOf(p) && samePrinter(o.printer, to))).map((p) => ({ ...p, printer: cleanPrinterName(to) }));
 }
 
 export function useProfiles() {
@@ -94,9 +114,21 @@ export function useProfiles() {
     if (store === "local") writeJson(LEGACY_KEY, stored);
   }, [store, stored]);
 
-  const saved = findProfile(Object.values(stored), printer, material);
+  const [nozzles, setNozzles] = useState<NozzleMap>(() => readJson<NozzleMap | null>(NOZZLES_KEY, {}) ?? {});
+  /** Remembers the nozzle of a printer: the current one unless another is named. */
+  const setNozzle = useCallback(
+    (n: Nozzle, of = printer) => {
+      // Another tab may have chosen one for another printer.
+      const next = withNozzle(readJson<NozzleMap | null>(NOZZLES_KEY, {}) ?? {}, of, n);
+      writeJson(NOZZLES_KEY, next);
+      setNozzles((mine) => ({ ...mine, ...next }));
+    },
+    [printer],
+  );
+  const nozzle = nozzleOfPrinter(nozzles, printer, Object.values(stored));
+  const saved = findProfile(Object.values(stored), printer, material, nozzle);
   // An unsaved profile starts from another material calibrated on this printer, the atlas, or generic values.
-  const starting = useMemo(() => (saved ? undefined : startingProfileInfo(material, printer, Object.values(stored))), [saved, material, printer, stored]);
+  const starting = useMemo(() => (saved ? undefined : startingProfileInfo(material, printer, Object.values(stored), undefined, nozzle)), [saved, material, printer, nozzle, stored]);
   const profile = saved ?? starting!.profile;
   /** Where the values of an unsaved profile come from; undefined once it is saved. */
   const start: StartInfo | undefined = starting?.start;
@@ -139,7 +171,7 @@ export function useProfiles() {
     const fresh = resetToStart(current, others);
     // Without a saved profile the panel also tells where the values come from. A renamed printer's profile keeps
     // its entry instead: its id leads to its ratings.
-    if (startingProfileInfo(current.material, current.printer, others).profile.id === current.id) {
+    if (startingProfileInfo(current.material, current.printer, others, undefined, nozzleOf(current)).profile.id === current.id) {
       if (store === "library") await library.deleteProfile(current.id);
       setStored((s) => Object.fromEntries(Object.entries(s).filter(([id]) => id !== current.id)));
     } else {
@@ -158,11 +190,12 @@ export function useProfiles() {
       const next = movedProfiles(all, from, to);
       for (const p of next) if (store === "library") await library.putProfile(p);
       setStored((s) => ({ ...s, ...Object.fromEntries(next.map((p) => [p.id, p])) }));
+      setNozzle(nozzleOfPrinter(nozzles, from, all), to);
     },
-    [store, stored],
+    [store, stored, nozzles, setNozzle],
   );
 
-  return { profile, start, printer, setPrinter, savedPrinters, material, setMaterial, saved: !!saved, profiles: stored, saveProfile, resetProfile, renamePrinter, store, error };
+  return { profile, start, printer, setPrinter, savedPrinters, nozzle, setNozzle, material, setMaterial, saved: !!saved, profiles: stored, saveProfile, resetProfile, renamePrinter, store, error };
 }
 
 const DISMISSED_KEY = storageKey("dismissedSuggestions");

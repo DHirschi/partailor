@@ -2,7 +2,7 @@
  * The print plate: pieces collected with "+ Plate" for one 3MF. Kept in IndexedDB on this device, so it survives a
  * reload; meshes are too large for localStorage.
  */
-import type { Material, PrintSettings } from "@partailor/core";
+import type { Material, Nozzle, PrintSettings } from "@partailor/core";
 import { useSyncExternalStore } from "react";
 import { storageKey } from "../mode";
 
@@ -13,6 +13,8 @@ export interface PlateItem {
   positions: Float32Array;
   settings: PrintSettings;
   material: Material;
+  /** Missing for 0.4 mm. */
+  nozzle?: Nozzle;
   /** Filament for one piece (g). */
   grams: number;
   /** The library version it is, so its rating can be asked for; missing for test pieces and what could not be saved. */

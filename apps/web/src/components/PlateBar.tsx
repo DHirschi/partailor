@@ -2,9 +2,10 @@ import { useTranslation } from "react-i18next";
 import { downloadBlob } from "../download";
 import { useCosts } from "../costs";
 import { useMemo } from "react";
-import { formatDuration, oversize, SPEED_FACTOR, type PrinterSpec } from "@partailor/core";
+import { formatDuration, nozzleOf, oversize, SPEED_FACTOR, type PrinterSpec } from "@partailor/core";
 import { buildPlate3mf, pieceSize, plateCost, plateCount, plateGrams, plateLayout, plateSeconds } from "../plate/export";
 import { clearPlate, platePrints, type PlatePrint, removeFromPlate, setPlateCount, setPlateView, usePlate, usePlateView } from "../plate/store";
+import { fixed } from "../num";
 import { toast } from "../toast";
 import { Icon } from "./Icon";
 
@@ -19,6 +20,7 @@ export function PlateBar({ printer, onDownloaded }: { printer: PrinterSpec; onDo
   const tooBig = useMemo(() => new Set(items.filter((i) => oversize(pieceSize(i.positions), printer.volume).length > 0).map((i) => i.id)), [items, printer.volume]);
   if (items.length === 0) return null;
   const materials = [...new Set(items.map((i) => i.material))];
+  const nozzles = [...new Set(items.map(nozzleOf))].sort();
   const count = plateCount(items);
   const grams = plateGrams(items);
   const num = (n: number, digits: number) => n.toLocaleString(i18n.language, { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -60,7 +62,7 @@ export function PlateBar({ printer, onDownloaded }: { printer: PrinterSpec; onDo
           <li key={i.id}>
             <span className="plate-name">
               <span className="plate-title">{i.name}</span>
-              <span className="muted small">{i.material}</span>
+              <span className="muted small">{i.material}{i.nozzle ? ` · ${fixed(i.nozzle, 1)} mm` : ""}</span>
               {tooBig.has(i.id) && <span className="plate-warn" data-testid="plate-too-big">⚠ {t("plate.tooBig")}</span>}
             </span>
             <span className="plate-count">
@@ -73,6 +75,7 @@ export function PlateBar({ printer, onDownloaded }: { printer: PrinterSpec; onDo
         ))}
       </ul>
       {materials.length > 1 && <p className="chat-note" data-testid="plate-mixed">{t("plate.mixed", { materials: materials.join(", ") })}</p>}
+      {nozzles.length > 1 && <p className="chat-note" data-testid="plate-nozzles">{t("plate.nozzles", { nozzles: nozzles.map((n) => fixed(n, 1)).join(" / ") })}</p>}
       <div className="plate-actions">
         <button className="primary" onClick={download} aria-label={t("plate.downloadLabel")} data-testid="plate-download"><span className="label-long">{t("plate.download")}</span><span className="label-short">3MF</span></button>
         <button onClick={() => clearPlate()} data-testid="plate-clear">{t("plate.clear")}</button>

@@ -3,7 +3,27 @@
  * per-object settings, which Bambu Studio applies on top of the printer and filament presets chosen there.
  */
 
-export const LAYERS = [0.08, 0.12, 0.16, 0.2, 0.24, 0.28] as const;
+import { DEFAULT_NOZZLE, type Nozzle } from "./profile.js";
+
+/** Layer heights (mm) per nozzle, as the slicers' standard profiles have them. */
+const LAYERS: Record<Nozzle, readonly number[]> = {
+  0.2: [0.06, 0.08, 0.1, 0.12, 0.14],
+  0.4: [0.08, 0.12, 0.16, 0.2, 0.24, 0.28],
+  0.6: [0.18, 0.24, 0.3, 0.36, 0.42],
+  0.8: [0.24, 0.32, 0.4, 0.48, 0.56],
+};
+export const layersFor = (nozzle: Nozzle): readonly number[] => LAYERS[nozzle];
+
+/** Width of a printed line (mm), as the slicers use it. */
+export const lineWidth = (nozzle: Nozzle = DEFAULT_NOZZLE): number => Math.round((nozzle + 0.02) * 100) / 100;
+/** Two lines side by side: walls thinner than this are weak (mm). */
+export const minWall = (nozzle: Nozzle = DEFAULT_NOZZLE): number => Math.round(nozzle * 20) / 10;
+
+/** The layer height for a nozzle. Code is written for a 0.4 mm nozzle: a height another one does not have moves in proportion. */
+function layerFor(nozzle: Nozzle, n: number): number {
+  return nearest(LAYERS[nozzle], LAYERS[nozzle].includes(n) ? n : (n * nozzle) / DEFAULT_NOZZLE);
+}
+
 export const PATTERNS = ["grid", "gyroid", "cubic", "honeycomb", "lightning"] as const;
 export const SUPPORTS = ["off", "tree", "normal"] as const;
 export const BRIMS = ["auto", "off", "outer"] as const;
@@ -29,17 +49,17 @@ export const DEFAULT_PRINT: PrintSettings = { layer: 0.2, walls: 3, infill: 20, 
 
 const LINE = /^[ \t]*\/\/[ \t]*@print\b(.*)$/m;
 
-/** Reads the `// @print` line; values that are missing or invalid stay at the defaults. */
-export function parsePrintSettings(code: string): { settings: PrintSettings; found: boolean } {
+/** Reads the `// @print` line for a nozzle; values that are missing or invalid stay at the defaults. */
+export function parsePrintSettings(code: string, nozzle: Nozzle = DEFAULT_NOZZLE): { settings: PrintSettings; found: boolean } {
   const m = LINE.exec(code);
-  const settings = { ...DEFAULT_PRINT };
+  const settings = { ...DEFAULT_PRINT, layer: layerFor(nozzle, DEFAULT_PRINT.layer) };
   if (!m) return { settings, found: false };
   for (const [, key, raw] of m[1]!.matchAll(/(\w+)\s*=\s*([^\s,;]+)/g)) {
     const value = raw!.replace(/%$/, "").toLowerCase();
     const n = Number(value.replace(",", "."));
     switch (key!.toLowerCase()) {
       case "layer":
-        if (Number.isFinite(n)) settings.layer = nearest(LAYERS, n);
+        if (Number.isFinite(n)) settings.layer = layerFor(nozzle, n);
         break;
       case "walls":
         if (Number.isFinite(n)) settings.walls = clamp(Math.round(n), 1, 10);

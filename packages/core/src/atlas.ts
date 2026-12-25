@@ -7,7 +7,7 @@
  * to atlas/entries.json and regenerates atlasData.ts.
  */
 import { ATLAS_ENTRIES } from "./atlasData.js";
-import { cleanPrinterName, defaultProfile, FITS, MATERIALS, profileId, validateProfile, type FitProfile, type FitTable, type Material } from "./profile.js";
+import { cleanPrinterName, defaultProfile, FITS, MATERIALS, nozzleOf, profileId, validateProfile, type FitProfile, type FitTable, type Material, type Nozzle } from "./profile.js";
 
 export interface AtlasEntry {
   printer: string;
@@ -23,7 +23,7 @@ export interface AtlasEntry {
 
 /** Entries needed before the atlas replaces the starting values for a printer and material. */
 export const ATLAS_MIN = 3;
-export const ATLAS_NOZZLE = 0.4;
+export const ATLAS_NOZZLE: Nozzle = 0.4;
 
 const inRange = (v: unknown, lo: number, hi: number): v is number => typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
 
@@ -67,7 +67,7 @@ export function atlasEntryFromProfile(p: FitProfile): AtlasEntry | undefined {
   return {
     printer: p.printer,
     material: p.material,
-    nozzle: ATLAS_NOZZLE,
+    nozzle: nozzleOf(p),
     ...(p.calibratedAt.printed ? { printed: { ...p.printed } } : {}),
     ...(p.calibratedAt.external ? { external: { ...p.external }, holeComp: p.holeComp } : {}),
     month: at.slice(0, 7),
@@ -104,10 +104,10 @@ export function atlasIsWide(start: AtlasStart): boolean {
   return Object.values(start.range ?? {}).some((r) => r && r.max - r.min > ATLAS_WIDE + 1e-9);
 }
 
-/** Medians of the shared clearances for a printer and material (0.4 mm nozzle), once ATLAS_MIN entries are in. */
-export function atlasStart(entries: readonly AtlasEntry[], printer: string, material: Material): AtlasStart | undefined {
+/** Medians of the shared clearances for a printer, material and nozzle, once ATLAS_MIN entries are in. */
+export function atlasStart(entries: readonly AtlasEntry[], printer: string, material: Material, nozzle = ATLAS_NOZZLE): AtlasStart | undefined {
   const id = profileId(printer, material);
-  const mine = entries.filter((e) => e.nozzle === ATLAS_NOZZLE && profileId(e.printer, e.material) === id);
+  const mine = entries.filter((e) => e.nozzle === nozzle && profileId(e.printer, e.material) === id);
   const pick = (k: "printed" | "external") => {
     const ts = mine.map((e) => e[k]).filter((t): t is FitTable => !!t);
     if (ts.length < ATLAS_MIN) return undefined;
@@ -164,7 +164,7 @@ const triple = (t: FitTable | undefined) => (t ? `${t.loose} / ${t.slide} / ${t.
 export function atlasIssueUrl(repo: string, e: AtlasEntry): string {
   const q = new URLSearchParams({
     template: "atlas.yml",
-    title: `Atlas: ${e.printer} · ${e.material}`,
+    title: `Atlas: ${e.printer} · ${e.material}${e.nozzle === ATLAS_NOZZLE ? "" : ` · ${e.nozzle} mm`}`,
     [ATLAS_FIELDS.printer]: e.printer,
     [ATLAS_FIELDS.material]: e.material,
     [ATLAS_FIELDS.nozzle]: String(e.nozzle),

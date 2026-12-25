@@ -29,6 +29,12 @@ export const SCREW_HOLES: Record<string, Partial<Record<HoleType, number>>> = {
   ...Object.fromEntries([3, 3.5, 4, 4.5, 5, 6].map((d) => [`wood${d}`, { through: d + 0.5, tap: d * 0.75 }])),
 };
 
+/** Nozzle diameters (mm) a profile can be for. */
+export const NOZZLES = [0.2, 0.4, 0.6, 0.8] as const;
+export type Nozzle = (typeof NOZZLES)[number];
+export const DEFAULT_NOZZLE: Nozzle = 0.4;
+export const isNozzle = (v: unknown): v is Nozzle => (NOZZLES as readonly unknown[]).includes(v);
+
 /** Total clearances in mm (diameter for round features). Negative = interference. */
 export type FitTable = Record<Fit, number>;
 
@@ -36,6 +42,8 @@ export interface FitProfile {
   id: string;
   printer: string;
   material: Material;
+  /** Nozzle diameter (mm); absent means 0.4, as in every profile from before there was a choice. */
+  nozzle?: Nozzle;
   /** Printed part into printed part. */
   printed: FitTable;
   /** Printed hole around a real object (rod, magnet, bearing). */
@@ -170,12 +178,15 @@ const STARTING_VALUES: Record<Material, Pick<FitProfile, "printed" | "external" 
   TPU: { printed: { loose: 0.6, slide: 0.4, press: 0.0 }, external: { loose: 0.4, slide: 0.2, press: -0.2 }, holeComp: 0.2 },
 };
 
-export function defaultProfile(material: Material, printer = DEFAULT_PRINTER): FitProfile {
+export const nozzleOf = (p: Pick<FitProfile, "nozzle">): Nozzle => p.nozzle ?? DEFAULT_NOZZLE;
+
+export function defaultProfile(material: Material, printer = DEFAULT_PRINTER, nozzle = DEFAULT_NOZZLE): FitProfile {
   const v = STARTING_VALUES[material];
   return {
-    id: profileId(printer, material),
+    id: profileId(printer, material, nozzle),
     printer,
     material,
+    ...(nozzle === DEFAULT_NOZZLE ? {} : { nozzle }),
     printed: { ...v.printed },
     external: { ...v.external },
     holeComp: v.holeComp,
@@ -183,8 +194,8 @@ export function defaultProfile(material: Material, printer = DEFAULT_PRINTER): F
   };
 }
 
-export function profileId(printer: string, material: Material): string {
-  return `${printer}::${material}`.toLowerCase().replace(/[^a-z0-9:]+/g, "-");
+export function profileId(printer: string, material: Material, nozzle = DEFAULT_NOZZLE): string {
+  return `${printer}::${material}${nozzle === DEFAULT_NOZZLE ? "" : `::${nozzle}`}`.toLowerCase().replace(/[^a-z0-9:]+/g, "-");
 }
 
 /** Whether two names mean the same printer: spelling in capitals and spaces does not count. */
@@ -193,22 +204,28 @@ export function samePrinter(a: string, b: string): boolean {
 }
 
 /**
- * The saved profile of a printer and material. Looked up by name, not by id: ids drop everything but a-z and 0-9, so
+ * The saved profile of a printer, material and nozzle. Looked up by name, not by id: ids drop everything but a-z and 0-9, so
  * different names can share one, and a renamed printer keeps the ids its ratings refer to.
  */
-export function findProfile(profiles: readonly FitProfile[], printer: string, material: Material): FitProfile | undefined {
-  const mine = profiles.filter((p) => p.material === material && samePrinter(p.printer, printer));
+export function findProfile(profiles: readonly FitProfile[], printer: string, material: Material, nozzle = DEFAULT_NOZZLE): FitProfile | undefined {
+  const mine = profiles.filter((p) => p.material === material && nozzleOf(p) === nozzle && samePrinter(p.printer, printer));
   return mine.find((p) => p.printer === printer) ?? mine[0];
 }
 
+/** The nozzle to expect in a printer: 0.4 mm, unless its saved profiles are all for one other nozzle. */
+export function usualNozzle(profiles: readonly FitProfile[], printer: string): Nozzle {
+  const all = new Set(profiles.filter((p) => samePrinter(p.printer, printer)).map(nozzleOf));
+  return all.size === 1 ? [...all][0]! : DEFAULT_NOZZLE;
+}
+
 /** Id for a new profile: the plain one, or with a short code from the name when another printer already uses that. */
-export function freeProfileId(profiles: readonly FitProfile[], printer: string, material: Material): string {
-  const plain = profileId(printer, material);
+export function freeProfileId(profiles: readonly FitProfile[], printer: string, material: Material, nozzle = DEFAULT_NOZZLE): string {
+  const plain = profileId(printer, material, nozzle);
   if (!profiles.some((p) => p.id === plain && !samePrinter(p.printer, printer))) return plain;
   // FNV-1a: the same name gets the same id on every device.
   let hash = 0x811c9dc5;
   for (const c of cleanPrinterName(printer).toLowerCase()) hash = Math.imul(hash ^ c.codePointAt(0)!, 0x01000193) >>> 0;
-  const cut = plain.lastIndexOf("::");
+  const cut = plain.lastIndexOf(profileId("", material, nozzle));
   return `${plain.slice(0, cut)}-${hash.toString(36)}${plain.slice(cut)}`;
 }
 
@@ -220,7 +237,7 @@ export function clearanceFingerprint(p: FitProfile): string {
 }
 
 export function profileName(p: FitProfile): string {
-  return `${p.printer} · ${p.material}`;
+  return `${p.printer} · ${p.material}${p.nozzle ? ` · ${p.nozzle} mm` : ""}`;
 }
 
 /**

@@ -398,7 +398,9 @@ textarea.code {
 .profile { padding: 16px; border-bottom: 1px solid var(--border); }
 .profile .field { margin: 6px 0 4px; }
 .profile .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 2px; }
-.profile-selects { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 8px; align-items: end; }
+.profile-selects { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 8px; align-items: end; }
+/* The printer has the full width: its name is long, and material and nozzle share the next row. */
+.profile-selects > :first-child { grid-column: 1 / -1; }
 .printer-name { margin: 6px 0 4px; align-self: center; }
 .printer-other { display: flex; gap: 6px; }
 .printer-other input { flex: 1; min-width: 0; }

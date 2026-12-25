@@ -1,6 +1,6 @@
 import { defaultProfile, findProfile } from "@partailor/core";
 import { expect, it } from "vitest";
-import { movedProfiles } from "./profiles";
+import { madeForOther, movedProfiles, nozzleOfPrinter, withNozzle } from "./profiles";
 
 it("takes a renamed printer's profiles along under their old ids", () => {
   const pla = { ...defaultProfile("PLA", "Old"), holeComp: 0.3 };
@@ -17,4 +17,28 @@ it("never replaces a profile the new name already has", () => {
 
 it("follows a change of capitals only", () => {
   expect(movedProfiles([defaultProfile("PLA", "p2s")], "p2s", "P2S").map((p) => p.printer)).toEqual(["P2S"]);
+});
+
+it("moves the profiles of every nozzle, and compares each with its own", () => {
+  const all = [defaultProfile("PLA", "Old"), defaultProfile("PLA", "Old", 0.6), defaultProfile("PLA", "New")];
+  expect(movedProfiles(all, "Old", "New").map((p) => p.id)).toEqual(["old::pla::0-6"]);
+});
+
+it("remembers the nozzle per printer, whatever the spelling", () => {
+  const map = withNozzle(withNozzle({}, "Bambu Lab P2S", 0.6), "Other", 0.2);
+  expect(nozzleOfPrinter(map, "bambu lab  p2s", [])).toBe(0.6);
+  expect(nozzleOfPrinter(map, "Third", [])).toBe(0.4);
+  expect(nozzleOfPrinter({ "third": 7 as never }, "Third", [])).toBe(0.4);
+  expect(nozzleOfPrinter({}, "Third", [defaultProfile("PETG", "Third", 0.8)])).toBe(0.8);
+});
+
+it("tells when a part was made for another printer or nozzle", () => {
+  const p = defaultProfile("PLA", "A", 0.6);
+  expect(madeForOther(p, [], "A", 0.6)).toBeUndefined();
+  expect(madeForOther(p, [], "A", 0.4)).toEqual({ printer: "A", nozzle: 0.6 });
+  expect(madeForOther(p, [], "B", 0.6)).toEqual({ printer: "A", nozzle: 0.6 });
+  // Renamed: the profile keeps its id under the new name.
+  const renamed = { ...p, printer: "B" };
+  expect(madeForOther(p, [renamed], "B", 0.6)).toBeUndefined();
+  expect(madeForOther(p, [renamed], "B", 0.4)).toEqual({ printer: "B", nozzle: 0.6 });
 });

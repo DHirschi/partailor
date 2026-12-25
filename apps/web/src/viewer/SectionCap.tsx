@@ -1,7 +1,7 @@
-import type { PrintSettings } from "@partailor/core";
+import { lineWidth, type Nozzle, type PrintSettings } from "@partailor/core";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
-import { LINE_WIDTH, planeAxes, type Axis, type CapRegions, type Shape2 } from "./sectionCap";
+import { planeAxes, type Axis, type CapRegions, type Shape2 } from "./sectionCap";
 
 /** Walls and skins, the gaps of the infill, and its lines: darker tones of the part's orange. */
 const SOLID = "#9a3412";
@@ -14,19 +14,19 @@ const PATTERN_IDS: Record<string, number> = { hatch: 0, grid: 1, gyroid: 2, cubi
  * The spacing of the infill lines for a density, so the drawn lines cover about that share of the face
  * (grid: two line sets; cubic: three plane sets; gyroid: surface per volume about 3.1 / period).
  */
-export function patternScale(pattern: string, infill: number): number {
+export function patternScale(pattern: string, infill: number, line: number): number {
   const d = Math.max(0.02, infill / 100);
   switch (pattern) {
     case "grid":
-      return (2 * LINE_WIDTH) / d;
+      return (2 * line) / d;
     case "cubic":
-      return (3 * LINE_WIDTH) / d;
+      return (3 * line) / d;
     case "gyroid":
-      return (3.1 * LINE_WIDTH) / d;
+      return (3.1 * line) / d;
     case "honeycomb":
-      return (2 * LINE_WIDTH) / (Math.sqrt(3) * d); // side of a hexagon
+      return (2 * line) / (Math.sqrt(3) * d); // side of a hexagon
     case "lightning":
-      return (6 * LINE_WIDTH) / d; // only hinted at: sparse lines
+      return (6 * line) / d; // only hinted at: sparse lines
     default:
       return 1.2;
   }
@@ -127,7 +127,8 @@ function capGeometry(shapes: Shape2[], axis: Axis, c: number): THREE.BufferGeome
  * The cut face: walls and skins solid, the sparse part with the infill pattern of the print settings.
  * Without settings the whole face is hatched.
  */
-export function SectionCap({ regions, axis, c, print }: { regions: CapRegions; axis: Axis; c: number; print?: PrintSettings }) {
+export function SectionCap({ regions, axis, c, print, nozzle }: { regions: CapRegions; axis: Axis; c: number; print?: PrintSettings; nozzle?: Nozzle }) {
+  const line = lineWidth(nozzle);
   const hatched = !print;
   const solid = useMemo(() => capGeometry(hatched ? [] : regions.solid, axis, c), [regions, axis, c, hatched]);
   const sparse = useMemo(() => capGeometry(hatched ? regions.solid : regions.sparse, axis, c), [regions, axis, c, hatched]);
@@ -146,14 +147,14 @@ export function SectionCap({ regions, axis, c, print }: { regions: CapRegions; a
         polygonOffsetUnits: -1,
         uniforms: {
           pattern: { value: PATTERN_IDS[pattern] ?? -1 },
-          scale: { value: patternScale(pattern, print?.infill ?? 0) },
+          scale: { value: patternScale(pattern, print?.infill ?? 0, line) },
           // An empty pattern (0 %) draws no lines at all.
-          width: { value: pattern === "none" ? 0 : hatched ? 0.35 : LINE_WIDTH },
+          width: { value: pattern === "none" ? 0 : hatched ? 0.35 : line },
           gapColor: { value: new THREE.Color(hatched ? SOLID : GAP) },
           lineColor: { value: new THREE.Color(hatched ? "#c2410c" : LINE) },
         },
       }),
-    [pattern, print?.infill, hatched],
+    [pattern, print?.infill, hatched, line],
   );
   useEffect(() => () => material.dispose(), [material]);
 

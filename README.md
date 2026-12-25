@@ -32,7 +32,7 @@ see [two editions](#two-editions).
 
 ## The fit loop
 
-1. **Calibrate** once per printer and material: print the hole plate, rate the holes, and the profile gets your
+1. **Calibrate** once per printer, nozzle and material: print the hole plate, rate the holes, and the profile gets your
    printer's real clearances (printed into printed, around real objects, hole compensation). Further plates
    calibrate printed threads, heat-set inserts and screw holes.
 2. **Design** from a template or with the AI; every fit uses the profile instead of a guessed number. Measure

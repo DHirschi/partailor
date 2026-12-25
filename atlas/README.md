@@ -6,7 +6,7 @@ generic forum values.
 
 ## How it is used
 
-Once **3 prints** of the same printer and material (0.4 mm nozzle) are in, Partailor uses their **median** as the
+Once **3 prints** of the same printer, material and nozzle are in, Partailor uses their **median** as the
 starting values for that printer and material: "Starting values from the tolerance atlas (N prints)". Your own
 calibration and your print ratings replace them, as before. The data is also free for anything else: other tools,
 statistics, a printer review.

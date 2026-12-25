@@ -5,6 +5,7 @@
  * browser-only build (copy mode without a server).
  */
 import { splitMesh } from "./stlpart.js";
+import { layersFor, minWall } from "./print.js";
 import { calibrationState, profileName, type FitProfile } from "./profile.js";
 
 export type PromptMode = "api" | "manual";
@@ -15,7 +16,7 @@ export type PromptMode = "api" | "manual";
  */
 export function systemPrompt(libSource: string, mode: PromptMode = "api"): string {
   return `You design functional parts for FDM 3D printing as parametric OpenSCAD code, inside Partailor.
-The user prints on an FDM printer with a 0.4 mm nozzle (each request names it with the profile); they describe a part in
+The user prints on an FDM printer with a 0.4 mm nozzle unless the request names another (each request names the printer with the profile); they describe a part in
 words, often with measurements taken with calipers.
 
 ## What makes Partailor different
@@ -129,6 +130,8 @@ export interface DesignRequestContext {
   measurements?: { label: string; value: number }[];
   profileName: string;
   calibrated: string;
+  /** Another nozzle than 0.4 mm: its diameter, layer heights from–to and thinnest sound wall (mm). */
+  nozzle?: { mm: number; layers: [number, number]; minWall: number };
   /** Current code in the editor (may contain the user's manual edits). */
   currentCode?: string;
   /** Slider values the user set that differ from the code's defaults. */
@@ -157,6 +160,10 @@ function reportText(r: RenderReport): string {
 export function userMessage(ctx: DesignRequestContext): string {
   const parts: string[] = [];
   parts.push(`<context>\nActive profile: ${ctx.profileName} (${ctx.calibrated}).`);
+  if (ctx.nozzle) {
+    const { mm, layers, minWall: wall } = ctx.nozzle;
+    parts.push(`The printer has a ${mm} mm nozzle: layers of ${layers[0]}–${layers[1]} mm (use these in the @print line), walls of at least ${wall} mm, and no details finer than ${mm} mm.`);
+  }
   if (ctx.renderReport) parts.push(reportText(ctx.renderReport));
   if (ctx.currentCode) {
     parts.push(`Current part code in the editor (it may contain the user's own edits; build on it unless asked to start over):\n\`\`\`openscad\n${ctx.currentCode}\n\`\`\``);
@@ -201,11 +208,14 @@ export interface DesignInput {
 export function designContext(input: DesignInput): DesignRequestContext {
   const state = calibrationState(input.profile);
   const r = input.renderReport;
+  const { nozzle } = input.profile;
+  const layers = nozzle && layersFor(nozzle);
   return {
     message: input.message,
     ...(input.measurements?.length ? { measurements: input.measurements.filter((m) => m.label && Number.isFinite(m.value)) } : {}),
     profileName: profileName(input.profile),
     calibrated: state === "full" ? "calibrated" : state === "partial" ? "partly calibrated" : "uncalibrated starting values",
+    ...(nozzle && layers ? { nozzle: { mm: nozzle, layers: [layers[0]!, layers.at(-1)!] as [number, number], minWall: minWall(nozzle) } } : {}),
     // An imported STL mesh is far too big for the model: it sees one placeholder line instead.
     ...(input.currentCode ? { currentCode: splitMesh(input.currentCode).code } : {}),
     ...(input.changedValues ? { changedValues: input.changedValues } : {}),

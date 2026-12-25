@@ -1,4 +1,4 @@
-import { BRIMS, costRates, formatDuration, hasNoCosts, printCost, LAYERS, PATTERNS, SUPPORTS, type FilamentEstimate, type Material, type PrintSettings } from "@partailor/core";
+import { BRIMS, costRates, formatDuration, hasNoCosts, printCost, layersFor, PATTERNS, SUPPORTS, type FilamentEstimate, type Material, type Nozzle, type PrintSettings } from "@partailor/core";
 import { useCosts } from "../costs";
 import { useTranslation } from "react-i18next";
 import { NumField } from "./NumField";
@@ -13,6 +13,7 @@ interface Props {
   /** Estimated print time (s). */
   time?: number;
   material: Material;
+  nozzle: Nozzle;
   /** The chosen printer, named in the time estimate's note. */
   printer?: string;
   /** Its power while printing (W), for the electricity cost. */
@@ -22,7 +23,7 @@ interface Props {
 }
 
 /** Print settings that go into the 3MF for Bambu Studio. */
-export function PrintPanel({ settings: s, fromCode, onChange, estimate, time, material, printer, watts, onCosts }: Props) {
+export function PrintPanel({ settings: s, fromCode, onChange, estimate, time, material, nozzle, printer, watts, onCosts }: Props) {
   const { t, i18n } = useTranslation();
   const costs = useCosts();
   const num = (n: number, digits: number) => n.toLocaleString(i18n.language, { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -61,7 +62,7 @@ export function PrintPanel({ settings: s, fromCode, onChange, estimate, time, ma
         <label>
           {t("print.layer")}
           <select value={s.layer} onChange={(e) => set("layer", Number(e.target.value))}>
-            {LAYERS.map((l) => <option key={l} value={l}>{l} mm</option>)}
+            {layersFor(nozzle).map((l) => <option key={l} value={l}>{l} mm</option>)}
           </select>
         </label>
         <label>

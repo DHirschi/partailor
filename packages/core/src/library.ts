@@ -5,7 +5,7 @@
  * (`@partailor/core/library-contract`).
  */
 import { MATES, type FeedbackRating, type Mate, type Severity } from "./feedback.js";
-import { FITS, HOLE_TYPES, MATERIALS, MAX_HISTORY, MAX_PRINTER_NAME, SCREW_HOLES, validateProfile, type ProfileChange, type Fit, type FitProfile, type HoleType, type Material } from "./profile.js";
+import { DEFAULT_NOZZLE, FITS, isNozzle, HOLE_TYPES, MATERIALS, MAX_HISTORY, MAX_PRINTER_NAME, SCREW_HOLES, validateProfile, type ProfileChange, type Fit, type FitProfile, type HoleType, type Material } from "./profile.js";
 import { normalizePrinter, type CustomPrinter } from "./printers.js";
 import { normalizeCosts, type CostSettings } from "./costs.js";
 
@@ -261,10 +261,13 @@ export function normalizeProfile(input: unknown): FitProfile {
   }
   if (!p.printer.trim() || p.printer.length > MAX_PRINTER_NAME) throw new InputError("profile: printer name empty or too long");
   if (!(MATERIALS as readonly string[]).includes(p.material)) throw new InputError(`profile: unknown material ${p.material}`);
+  const nozzle: unknown = p.nozzle ?? DEFAULT_NOZZLE;
+  if (!isNozzle(nozzle)) throw new InputError(`profile: unknown nozzle ${String(nozzle)}`);
   const profile: FitProfile = {
     id: p.id,
     printer: p.printer,
     material: p.material,
+    ...(nozzle === DEFAULT_NOZZLE ? {} : { nozzle }),
     printed: { loose: strict(p.printed?.loose), slide: strict(p.printed?.slide), press: strict(p.printed?.press) },
     external: { loose: strict(p.external?.loose), slide: strict(p.external?.slide), press: strict(p.external?.press) },
     ...(p.thread && typeof p.thread === "object"

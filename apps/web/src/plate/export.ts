@@ -57,7 +57,7 @@ export const plateCount = (items: PlateItem[]) => items.reduce((n, i) => n + i.c
 /** Rough print time of all plates (s): every copy's own time, and one warm-up per plate. */
 export function plateSeconds(items: PlateItem[], plates: number, speedFactor = 1): number {
   const pieces = items.reduce((sum, i) => {
-    const time = estimatePrintTime(estimateFilament(i.positions, i.settings, i.material), i.settings, pieceSize(i.positions)[2], speedFactor) - WARM_UP;
+    const time = estimatePrintTime(estimateFilament(i.positions, i.settings, i.material, i.nozzle), i.settings, pieceSize(i.positions)[2], speedFactor, i.nozzle) - WARM_UP;
     return sum + time * i.count;
   }, 0);
   return pieces + WARM_UP * plates;
