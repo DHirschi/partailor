@@ -397,105 +397,24 @@ const en = {
   },
   help: {
     button: "Help",
-    title: "Help: {{app}}",
+    title: "How it works",
     ownership: "Your parts belong to you. What you design with Partailor is yours to use, share and sell. The fit library partailor.scad is under the MIT licence, so Partailor's AGPL does not apply to your parts.",
     liability: "Partailor is free software without any warranty. Check printed parts yourself before relying on them, above all parts that carry loads or matter for safety (wall mounts, brackets, anything above people).",
-    what: {
-      title: "What is Partailor?",
-      text: "Partailor keeps your printer's fit profile: how much clearance a press, slide or loose fit really needs on your printer and material, calibrated once and refined by how your prints actually fitted. Every part you design here, in OpenSCAD with partailor.scad or with an AI assistant uses it, so it fits on the first print. For models from elsewhere the profile shows the hole compensation to set in your slicer, and its fit code carries your clearances into Partailor-made models on MakerWorld.",
-    },
-    start: {
-      title: "First steps",
-      items: [
-        "Pick your printer and material under Profile.",
-        "Calibrate once per material: print the hole plate and rate the holes (Calibrate).",
-        "Pick a template or describe a part in the AI design tab, then adjust it with the sliders.",
-        "Download it as 3MF and open it in your slicer; Bambu Studio and OrcaSlicer take the print settings along.",
-        "After printing, rate how it fitted: Partailor asks a few hours after the download, and you can also rate the open part or any version under My parts, and test pieces under “Fits in this part”. From the ratings it suggests better clearances; the profile shows what it has learned.",
-      ],
-    },
-    fits: {
-      title: "Fits",
-      items: [
-        "Press: goes in with force and holds (magnets, bearings, pins that must not fall out).",
-        "Slide: moves easily with hardly any play (lids, drawers, plug-in parts).",
-        "Loose: clear play (axles that turn, parts you put in and take out often).",
-        "Without calibration Partailor uses cautious default values; the badge next to the profile shows the state.",
-      ],
-    },
-    calibrate: {
-      title: "Calibrate",
-      text: "The calibration plate has 12 numbered holes with growing clearance. Try each one with the peg from the same plate or with a real object (e.g. a drill bit shank) and rate it as ✕ (doesn't fit), Press, Slide or Loose. Partailor works out the clearances for the profile from that; “Clearances and fit code” shows them.",
-    },
-    ai: {
-      server: {
-        title: "AI design",
-        text: "Describe the part and add measured dimensions; photos help with the shape (a ruler in the picture helps with sizes). There are two ways; at the start you enter a key or tap “Use chat subscription”, later you switch under the chat (“Way”):",
-        items: [
-          "API key (pay per use): Claude or any OpenAI-compatible service, also a local model with Ollama or LM Studio. The AI designs, renders and checks the result itself. The key is stored only on your Partailor server.",
-          "With Claude, the chat shows the cost of each message, of the conversation and of today, and can warn above an amount per day.",
-          "Chat subscription (copy & paste): no extra cost with the AI chat you already use (Claude, ChatGPT, Gemini …), within its subscription or free tier. Partailor builds a prompt, you paste it there and the answer back here.",
-          "AI assistants (⚙︎ → AI assistants): Claude Code, Claude Desktop or Cursor design straight with your fit profile over MCP, on your own subscription, and save parts into My parts.",
-        ],
-      },
-      online: {
-        title: "AI design",
-        text: "Describe the part and add measured dimensions; photos help with the shape. There are two ways; at the start you enter a key or tap “Use chat subscription”, later you switch under the chat (“Way”):",
-        items: [
-          "API key (pay per use): Claude (Anthropic), OpenAI or OpenRouter (many models, among them Gemini and Mistral). The AI designs, renders and checks the result itself; keep this page open while it works.",
-          "The key stays in this browser and goes only to the provider you chose, never to a Partailor server.",
-          "With Claude, the chat shows the cost of each message, of the conversation and of today, and can warn above an amount per day.",
-          "Chat subscription (copy & paste): no extra cost with the AI chat you already use (Claude, ChatGPT, Gemini …), within its subscription or free tier. Partailor builds a prompt, you paste it there and the answer back here; it renders the code and reports errors and the size with the next prompt.",
-        ],
-      },
-    },
-    library: {
-      title: "My parts",
-      items: [
-        "Saving creates numbered versions with code, slider values, profile, chat and preview; open any of them again.",
-        "Tags, the tag filter, sorting and duplicating keep larger libraries tidy.",
-        "Under each version you can rate “Printed? How did it fit”. Repeated feedback becomes a suggestion for your profile.",
-      ],
-    },
-    backup: {
-      server: {
-        title: "Backup",
-        text: "⚙︎ → Download backup saves all parts and profiles in one file. Restoring only adds what is missing and never overwrites, also in Partailor Online. API key and password are not included.",
-        items: [
-          "Every night at 3:00 the server writes a backup file when something changed; ⚙︎ lists the last seven.",
-          "Before every update it keeps a copy of the database: ⚙︎ → “Back to the previous version” goes back with or without your data. For the add-on, use Home Assistant's backups.",
-        ],
-      },
-      online: {
-        title: "Backup: important here",
-        text: "Your data is only in this browser. Safari deletes website data after about 7 days without use, unless Partailor is added to the home screen. Download a backup now and then (⚙︎ → Download backup); Partailor reminds you after every five saved versions. Your API key is not included.",
-      },
-    },
-    edition: {
-      server: {
-        title: "Partailor Server",
-        text: "This edition runs on your own machine: every device in your network sees the same library. Updates come through ⚙︎ (or Home Assistant for the add-on).",
-        items: [
-          "Made for your home network: do not open it to the internet directly (no port forwarding). From outside, use a VPN (e.g. WireGuard or Tailscale), or for the add-on, Home Assistant's remote access.",
-          "Set a password (⚙︎) if others use your network. Opened from outside your home network without a password, Partailor only shows your parts.",
-        ],
-      },
-      online: {
-        title: "Partailor Online",
-        text: "This edition runs only in your browser: parts, profiles and your AI API key never leave this device, and they are only here. There is no Partailor server that could receive them: AI messages go from your browser straight to the provider you chose. For one library on all your devices, you can install Partailor Server yourself (Docker or Home Assistant).",
-        link: "How to install Partailor Server",
-      },
-    },
-    tips: {
-      title: "Tips",
-      items: [
-        "Install it as an app: iPhone Safari → Share → Add to Home Screen.",
-        "Dimensions and Measure in the 3D view show sizes; tap two points to measure.",
-        "Templates → Adapt an STL loads an STL (e.g. from Printables); with + Feature you tap in fitted holes, pockets for magnets and bearings, and screw holes.",
-        "Check in the 3D view cuts the part open (Section) and marks overhangs over 45° (red, they need supports) and walls under 0.8 mm (violet, they print weak).",
-        "Code tab: Export shares a part as .scad or .zip, Import reads one (also from Printables).",
-      ],
-    },
+    about: "Help: {{what}}",
+    search: "Search",
+    searchPlaceholder: "What do you want to do?",
+    none: "Nothing found for “{{query}}”. Try another word.",
+    results_one: "{{count}} article",
+    results_other: "{{count}} articles",
+    back: "All topics",
+    see: "See also",
+    show: "Show me",
+    more: "Read more",
+    places: { probe: "Fits in this part" },
+    failed: "The articles could not be loaded. Reload the page and try again.",
+    notHere: "The open part does not have this right now.",
+    install: "How to install Partailor Server",
+    groups: { start: "First steps", fits: "Fits", design: "Design", print: "Print", parts: "My parts", trouble: "Problems" },
     welcome: {
       title: "Three steps to a part that fits",
       intro: {
@@ -504,7 +423,7 @@ const en = {
       },
       steps: ["Pick printer and material, calibrate once", "Pick a template or describe a part", "Print it and rate the fit: your profile learns from every rating"],
       go: "Start",
-      more: "Help",
+      more: "Read more",
     },
   },
   settings: { title: "Settings", close: "Close" },
@@ -1496,105 +1415,24 @@ const de: typeof en = {
   },
   help: {
     button: "Hilfe",
-    title: "Hilfe: {{app}}",
+    title: "Wissen",
     ownership: "Deine Teile gehören dir. Was du mit Partailor entwirfst, darfst du nutzen, teilen und verkaufen. Die Passungs-Bibliothek partailor.scad steht unter der MIT-Lizenz, deshalb gilt die AGPL von Partailor nicht für deine Teile.",
     liability: "Partailor ist freie Software ohne jede Gewähr. Prüfe gedruckte Teile selbst, bevor du dich auf sie verlässt, vor allem Teile, die Lasten tragen oder für die Sicherheit wichtig sind (Wandhalterungen, Halter, alles über Personen).",
-    what: {
-      title: "Was ist Partailor?",
-      text: "Partailor führt das Passungsprofil deines Druckers: wie viel Spiel eine Press-, Gleit- oder lockere Passung auf deinem Drucker und Material wirklich braucht, einmal kalibriert und verfeinert durch das, wie deine Drucke tatsächlich gepasst haben. Jedes Teil, das du hier, in OpenSCAD mit partailor.scad oder mit einem KI-Assistenten entwirfst, nutzt es und passt so beim ersten Druck. Für Modelle von anderswo zeigt das Profil die Lochkompensation für deinen Slicer, und sein Passungs-Code bringt dein Spiel in Partailor-Modelle auf MakerWorld.",
-    },
-    start: {
-      title: "Erste Schritte",
-      items: [
-        "Unter Profil Drucker und Material wählen.",
-        "Einmal pro Material kalibrieren: Lochplatte drucken und die Löcher bewerten (Kalibrieren).",
-        "Eine Vorlage wählen oder im KI-Entwurf ein Teil beschreiben, dann mit den Schiebereglern anpassen.",
-        "Als 3MF herunterladen und im Slicer öffnen; Bambu Studio und OrcaSlicer übernehmen die Druckeinstellungen.",
-        "Nach dem Druck bewerten, wie es passt: Partailor fragt ein paar Stunden nach dem Download nach, und du kannst auch das offene Teil oder jede Version unter „Meine Teile“ bewerten, Probestücke unter „Passungen in diesem Teil“. Aus den Bewertungen schlägt es bessere Spielmaße vor; das Profil zeigt, was es gelernt hat.",
-      ],
-    },
-    fits: {
-      title: "Passungen",
-      items: [
-        "Pressen: geht mit Kraft rein und hält (Magnete, Lager, Stifte, die nicht herausfallen sollen).",
-        "Gleiten: bewegt sich leicht, kaum Spiel (Deckel, Schubladen, Steckteile).",
-        "Locker: deutliches Spiel (Achsen, die sich drehen, Teile, die oft rein und raus sollen).",
-        "Ohne Kalibrierung nutzt Partailor vorsichtige Standardwerte; das Abzeichen neben dem Profil zeigt den Stand.",
-      ],
-    },
-    calibrate: {
-      title: "Kalibrieren",
-      text: "Die Kalibrierplatte hat 12 nummerierte Löcher mit wachsendem Spiel. Probier jedes mit dem Stift derselben Platte oder einem echten Gegenstand (z. B. einem Bohrerschaft) und bewerte es mit ✕ (passt nicht), Presst, Gleitet oder Wackelt. Daraus berechnet Partailor die Werte fürs Profil; „Spielmaße und Passungs-Code“ zeigt sie.",
-    },
-    ai: {
-      server: {
-        title: "KI-Entwurf",
-        text: "Beschreib das Teil und gib gemessene Maße an; Fotos helfen bei der Form (ein Lineal im Bild hilft bei den Maßen). Es gibt zwei Wege; am Anfang trägst du einen Key ein oder tippst „Chat-Abo nutzen“, später wechselst du unter dem Chat („Weg“):",
-        items: [
-          "API-Key (pro Nutzung): Claude oder ein OpenAI-kompatibler Dienst, auch ein lokales Modell mit Ollama oder LM Studio. Die KI entwirft selbst, rendert und prüft das Ergebnis. Der Key liegt nur auf deinem Partailor-Server.",
-          "Bei Claude zeigt der Chat die Kosten jeder Nachricht, des Gesprächs und von heute und kann ab einem Betrag pro Tag warnen.",
-          "Chat-Abo (kopieren): ohne Zusatzkosten mit dem KI-Chat, den du schon nutzt (Claude, ChatGPT, Gemini …), im Rahmen deines Abos oder der kostenlosen Stufe. Partailor erstellt einen Prompt, du fügst ihn dort ein und die Antwort hier wieder zurück.",
-          "KI-Assistenten (⚙︎ → KI-Assistenten): Claude Code, Claude Desktop oder Cursor entwerfen über MCP direkt mit deinem Passungsprofil, mit deinem eigenen Abo, und speichern Teile unter Meine Teile.",
-        ],
-      },
-      online: {
-        title: "KI-Entwurf",
-        text: "Beschreib das Teil und gib gemessene Maße an; Fotos helfen bei der Form. Es gibt zwei Wege; am Anfang trägst du einen Key ein oder tippst „Chat-Abo nutzen“, später wechselst du unter dem Chat („Weg“):",
-        items: [
-          "API-Key (pro Nutzung): Claude (Anthropic), OpenAI oder OpenRouter (viele Modelle, darunter Gemini und Mistral). Die KI entwirft selbst, rendert und prüft das Ergebnis; lass die Seite offen, während sie arbeitet.",
-          "Der Key bleibt in diesem Browser und geht nur an den gewählten Anbieter, nie an einen Partailor-Server.",
-          "Bei Claude zeigt der Chat die Kosten jeder Nachricht, des Gesprächs und von heute und kann ab einem Betrag pro Tag warnen.",
-          "Chat-Abo (kopieren): ohne Zusatzkosten mit dem KI-Chat, den du schon nutzt (Claude, ChatGPT, Gemini …), im Rahmen deines Abos oder der kostenlosen Stufe. Partailor erstellt einen Prompt, du fügst ihn dort ein und die Antwort hier wieder zurück; es rendert den Code und meldet Fehler und die Größe beim nächsten Mal mit.",
-        ],
-      },
-    },
-    library: {
-      title: "Meine Teile",
-      items: [
-        "Speichern legt nummerierte Versionen mit Code, Reglerwerten, Profil, Gespräch und Vorschau an; jede lässt sich wieder öffnen.",
-        "Tags, Tag-Filter, Sortieren und Duplizieren halten auch größere Bibliotheken übersichtlich.",
-        "Unter jeder Version bewertest du „Gedruckt? Wie passt es“. Wiederholte Rückmeldungen werden zu einem Vorschlag für dein Profil.",
-      ],
-    },
-    backup: {
-      server: {
-        title: "Sicherung",
-        text: "⚙︎ → Sicherung herunterladen speichert alle Teile und Profile in einer Datei. Beim Einspielen wird nur ergänzt, nie überschrieben, auch in Partailor Online. API-Key und Passwort sind nicht enthalten.",
-        items: [
-          "Jede Nacht um 3 Uhr schreibt der Server eine Sicherungsdatei, wenn sich etwas geändert hat; ⚙︎ listet die letzten sieben.",
-          "Vor jedem Update behält er eine Kopie der Datenbank: ⚙︎ → „Zurück zur vorherigen Version“ geht mit oder ohne deine Daten zurück. Beim Add-on nimmst du dafür die Sicherungen von Home Assistant.",
-        ],
-      },
-      online: {
-        title: "Sicherung: hier besonders wichtig",
-        text: "Deine Daten liegen nur in diesem Browser. Safari löscht Website-Daten nach etwa 7 Tagen ohne Nutzung, außer Partailor liegt auf dem Home-Bildschirm. Lade ab und zu eine Sicherung herunter (⚙︎ → Sicherung herunterladen); Partailor erinnert dich nach je fünf gespeicherten Versionen. Dein API-Key ist nicht enthalten.",
-      },
-    },
-    edition: {
-      server: {
-        title: "Partailor Server",
-        text: "Diese Version läuft auf deinem eigenen Rechner: Alle Geräte in deinem Netz sehen dieselbe Bibliothek. Updates kommen über ⚙︎ (beim Add-on über Home Assistant).",
-        items: [
-          "Gemacht fürs Heimnetz: Gib Partailor nicht direkt ins Internet frei (keine Portweiterleitung). Von unterwegs geht es über ein VPN (z. B. WireGuard oder Tailscale), beim Add-on über den Fernzugriff von Home Assistant.",
-          "Setz ein Passwort (⚙︎), wenn andere dein Netz nutzen. Von außerhalb deines Heimnetzes ohne Passwort geöffnet, zeigt Partailor deine Teile nur an.",
-        ],
-      },
-      online: {
-        title: "Partailor Online",
-        text: "Diese Version läuft nur in deinem Browser: Teile, Profile und dein API-Key verlassen dieses Gerät nicht, liegen aber auch nur hier. Es gibt keinen Partailor-Server, der sie bekommen könnte: KI-Nachrichten gehen von deinem Browser direkt zum gewählten Anbieter. Für eine Bibliothek auf allen Geräten kannst du Partailor Server selbst installieren (Docker oder Home Assistant).",
-        link: "So installierst du Partailor Server",
-      },
-    },
-    tips: {
-      title: "Tipps",
-      items: [
-        "Als App installieren: iPhone-Safari → Teilen → Zum Home-Bildschirm.",
-        "Maße und Messen in der 3D-Ansicht zeigen Größen; zwei Punkte antippen zum Messen.",
-        "Vorlagen → STL anpassen lädt eine STL (z. B. von Printables); mit + Element tippst du passgenaue Löcher, Taschen für Magnete und Kugellager und Schraubenlöcher ein.",
-        "Prüfen in der 3D-Ansicht schneidet das Teil auf (Schnitt) und markiert Überhänge über 45° (rot, brauchen Stützen) und Wände unter 0,8 mm (violett, drucken schwach).",
-        "Code-Tab: Exportieren gibt ein Teil als .scad oder .zip weiter, Importieren liest eins ein (auch von Printables).",
-      ],
-    },
+    about: "Hilfe: {{what}}",
+    search: "Suchen",
+    searchPlaceholder: "Was möchtest du tun?",
+    none: "Nichts gefunden für „{{query}}“. Versuch ein anderes Wort.",
+    results_one: "{{count}} Artikel",
+    results_other: "{{count}} Artikel",
+    back: "Alle Themen",
+    see: "Siehe auch",
+    show: "Zeig's mir",
+    more: "Mehr dazu",
+    places: { probe: "Passungen in diesem Teil" },
+    failed: "Die Artikel ließen sich nicht laden. Lade die Seite neu und versuch es noch einmal.",
+    notHere: "Das offene Teil hat das gerade nicht.",
+    install: "So installierst du Partailor Server",
+    groups: { start: "Erste Schritte", fits: "Passungen", design: "Entwerfen", print: "Drucken", parts: "Meine Teile", trouble: "Probleme" },
     welcome: {
       title: "In drei Schritten zum passenden Teil",
       intro: {
@@ -1603,7 +1441,7 @@ const de: typeof en = {
       },
       steps: ["Drucker und Material wählen, einmal kalibrieren", "Vorlage wählen oder Teil beschreiben", "Drucken und die Passung bewerten: Dein Profil lernt aus jeder Bewertung"],
       go: "Loslegen",
-      more: "Hilfe",
+      more: "Mehr dazu",
     },
   },
   settings: { title: "Einstellungen", close: "Schließen" },

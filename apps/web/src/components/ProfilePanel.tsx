@@ -7,6 +7,7 @@ import { useClearanceLabel, useHoleLabel } from "./holeLabel";
 import { useFitSize } from "./fitLabel";
 import { Icon } from "./Icon";
 import { RatingText } from "./RatingText";
+import { HelpLink } from "../help/HelpLink";
 import { fixed, signedMm } from "../num";
 
 interface Props {
@@ -58,9 +59,9 @@ export function ProfilePanel({ profile, material, onMaterial, ownMaterials, onOw
   const shownOwn: Pick<OwnMaterial, "name" | "base">[] = listed ? [...ownMaterials] : [...ownMaterials, { name: profile.ownMaterial!, base: material }];
 
   return (
-    <section className="profile">
+    <section className="profile" data-testid="profile">
       <div className="panel-head">
-        <h2>{t("profile.title")}</h2>
+        <h2 className="help-heading">{t("profile.title")} <HelpLink id="calibrate" about={t("profile.title")} /></h2>
         <span
           className={`badge ${badge}`}
           data-testid="profile-status"
@@ -101,7 +102,10 @@ export function ProfilePanel({ profile, material, onMaterial, ownMaterials, onOw
         </div>
         {onNozzle && (
           <div className="field">
-            <label htmlFor="nozzle">{t("profile.nozzle")}</label>
+            <div className="field-label">
+              <label htmlFor="nozzle">{t("profile.nozzle")}</label>
+              <HelpLink id="printer-material" about={t("profile.nozzle")} />
+            </div>
             <select id="nozzle" value={nozzleOf(profile)} onChange={(e) => onNozzle(Number(e.target.value) as Nozzle)} data-testid="nozzle">
               {NOZZLES.map((n) => <option key={n} value={n}>{fixed(n, 1)} mm</option>)}
             </select>

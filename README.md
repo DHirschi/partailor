@@ -163,7 +163,8 @@ Mac Safari → File → *Add to Dock*; Chrome/Edge: install icon in the address 
   print settings (walls, top and bottom solid, the rest at the infill density; brim and supports left out, so the
   slicer may differ by 10–20 %). Spool prices, electricity and wear are entered under ⚙︎ → *Print costs*; each printer
   can have its own power, price, life and upkeep under *Printers*. They are kept with the library and in the backup.
-- English and German UI, with a short help (**?** in the header) and a welcome card on the first start
+- English and German UI, with a searchable help (**?** in the header): a short article for every function, with "Show me"
+  leading to the place it is about; also a welcome card on the first start
 - **Fit library [`partailor.scad`](packages/scad-lib/README.md)**: `fit_hole`, `fit_peg`, `fit_pocket`, `screw_hole`
   (through / heat-set insert / tap, socket or countersunk heads), `nut_trap`, `stock_hole` for bearings, magnets and battery cells by name, driven by a tolerance profile
 - **Tolerance profiles** per material (PLA, PETG, ABS/ASA, TPU) for the Bambu Lab P2S. Switching material re-renders

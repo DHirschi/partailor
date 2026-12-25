@@ -22,7 +22,7 @@ import { Icon } from "./Icon";
 
 type Phase = "idle" | "pulling" | "restarting" | "done" | "failed";
 
-export type SettingsFocus = "costs" | "materials";
+export type SettingsFocus = "costs" | "materials" | "printers" | "libraries" | "backup" | "ams" | "mcp";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -38,9 +38,25 @@ export function SettingsDialog({ info, onInfo, onClose, printer, onPrinter, onRe
 
   useEffect(() => {
     ref.current?.showModal();
-    if (focus) ref.current?.querySelector(`#settings-${focus}`)?.scrollIntoView({ block: "start" });
     // Opened to add a material: its name comes first.
     if (focus === "materials") ref.current?.querySelector<HTMLInputElement>("#settings-materials input")?.focus({ preventScroll: true });
+    if (!focus) return;
+    // Some sections load first (AMS, AI assistants), and others above grow: stay on it for a moment, unless the user scrolls.
+    const dialog = ref.current;
+    const go = () => dialog?.querySelector(`#settings-${focus}`)?.scrollIntoView({ block: "start" });
+    const stop = () => clearInterval(timer);
+    let left = 15;
+    const timer = setInterval(() => {
+      go();
+      if (--left === 0) stop();
+    }, 100);
+    go();
+    const events = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    for (const e of events) dialog?.addEventListener(e, stop, { passive: true });
+    return () => {
+      stop();
+      for (const e of events) dialog?.removeEventListener(e, stop);
+    };
   }, [focus]);
 
   async function check() {
@@ -586,7 +602,7 @@ function BackupSection() {
   }
 
   return (
-    <section data-testid="backup">
+    <section id="settings-backup" data-testid="backup">
       <h3>{t("backup.title")}</h3>
       <p className="muted">{t("backup.hint")}</p>
       <div className="settings-actions">

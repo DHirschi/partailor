@@ -99,6 +99,9 @@ import { UpdateReady } from "./components/UpdateReady";
 import { markChangesSeen, unseenChanges } from "./changes";
 import { HelpDialog, WelcomeCard } from "./components/Help";
 import { Icon } from "./components/Icon";
+import { HelpLink, OpenHelp } from "./help/HelpLink";
+import type { HelpTarget } from "./help/articles";
+import { pointAt } from "./help/pointAt";
 import { LegalDialog, LegalLinks, useLegalPage } from "./components/Legal";
 import { dismissWelcome, welcomeDue } from "./welcome";
 import { noteSaved } from "./library/reminder";
@@ -132,13 +135,14 @@ export function App() {
   const [values, setValues] = useState<Record<string, ScadValue>>(() => keepCompatible(params, draft?.values ?? {}));
   /** Open settings, `"costs"` scrolled to the print costs. */
   const [settingsOpen, setSettingsOpen] = useState<boolean | SettingsFocus>(false);
-  const [helpOpen, setHelpOpen] = useState(false);
+  /** Open help, a string at that article. */
+  const [helpOpen, setHelpOpen] = useState<boolean | string>(false);
   const [news, setNews] = useState(() => unseenChanges());
   const [welcome, setWelcome] = useState(welcomeDue);
   const closeWelcome = (thenHelp: boolean) => {
     dismissWelcome();
     setWelcome(false);
-    if (thenHelp) setHelpOpen(true);
+    if (thenHelp) setHelpOpen("first-part");
   };
   const welcomeCard = (className: string) =>
     welcome && <WelcomeCard className={className} onClose={() => closeWelcome(false)} onHelp={() => closeWelcome(true)} />;
@@ -784,6 +788,27 @@ export function App() {
     requestAnimationFrame(() => document.querySelector(".plate-bar")?.scrollIntoView({ block: "center" }));
   }
 
+  /** "Show me" in the help: closes it and leads to the place. The open part stays as it is. */
+  function showMe(target: HelpTarget) {
+    setHelpOpen(false);
+    const [kind, what = ""] = target.split(":") as [string, string | undefined];
+    if (kind === "settings") return setSettingsOpen(what as SettingsFocus);
+    if (kind === "calibrate") {
+      if (!calibration) setCalibration({ kind: "printed", nominal: 8 });
+      return pointAt(['[data-testid="calibration"]']);
+    }
+    setCalibration(undefined);
+    if (kind === "pane") {
+      setPane(what as Pane);
+      return pointAt([".side-pane .pane-body:not([hidden])"]);
+    }
+    if (isPhone()) setPane(null);
+    // With parts on the plate, the plate itself says more than the button.
+    if (what === "plate-add" && plate.length > 0) return showPlate();
+    // On phones the tools of the 3D view are behind one button.
+    pointAt([`[data-testid="${what}"]`, ...(what.startsWith("tool-") ? ['[data-testid="tools-toggle"]'] : [])], () => toast(t("help.notHere")));
+  }
+
   /** Several parts of the library at once: onto the plate, or as a zip with one 3MF each. */
   async function exportParts(parts: { id: string; name: string }[], to: "plate" | "zip") {
     if (batch || parts.length === 0) return;
@@ -910,6 +935,7 @@ export function App() {
   );
 
   return (
+    <OpenHelp.Provider value={setHelpOpen}>
     <div className={`app ${shownPane ? `pane-${shownPane}` : "pane-none"}`}>
       <header>
         <div className="brand">
@@ -941,13 +967,18 @@ export function App() {
       <Toasts />
       {sharing && <ShareDialog url={sharing.url} title={sharing.title} libraries={sharing.libraries} onClose={() => setSharing(undefined)} />}
       {STATIC && <UpdateReady />}
-      {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
+      {helpOpen && <HelpDialog article={typeof helpOpen === "string" ? helpOpen : undefined} onClose={() => setHelpOpen(false)} onShow={showMe} />}
       {news.length > 0 && !welcome && (
         <WhatsNewDialog
           changes={news}
           onClose={() => {
             markChangesSeen();
             setNews([]);
+          }}
+          onArticle={(id) => {
+            markChangesSeen();
+            setNews([]);
+            setHelpOpen(id);
           }}
         />
       )}
@@ -1157,7 +1188,7 @@ export function App() {
           {pane === "code" && (
             <div className="pane-body">
               <div className="panel-head">
-                <h2>{t("code.title")}</h2>
+                <h2 className="help-heading">{t("code.title")} <HelpLink id="code" about={t("code.title")} /></h2>
                 <div className="code-actions">
                   <button onClick={() => editorRef.current?.toggleSearch()} data-testid="code-search">{t("code.search")}</button>
                   <button onClick={() => importRef.current?.click()} disabled={chatBusy} data-testid="share-import">{t("share.import")}</button>
@@ -1228,6 +1259,7 @@ export function App() {
         })}
       </nav>
     </div>
+    </OpenHelp.Provider>
   );
 }
 

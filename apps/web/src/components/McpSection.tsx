@@ -47,7 +47,7 @@ export function McpSection() {
   );
   const cursor = JSON.stringify({ mcpServers: { partailor: { url, headers: { Authorization: `Bearer ${token}` } } } }, null, 2);
   return (
-    <section data-testid="mcp">
+    <section id="settings-mcp" data-testid="mcp">
       <h3>{t("mcp.title")}</h3>
       <p className="small muted">{t("mcp.intro")}</p>
       <label className="choice">

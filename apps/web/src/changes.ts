@@ -3,21 +3,41 @@
  * with every update that changes something users notice. The app shows the entries a user has not seen yet once
  * after an update (not on the very first visit), and the help lists the recent ones.
  */
+import { findArticle, type Edition } from "./help/articles";
 import { storageKey } from "./mode";
 import { readJson, writeJson } from "./storage";
 
 export interface Change {
   /** Date of the update, YYYY-MM-DD, with "-2", "-3" … for a further update on the same day; also orders the entries. */
   id: string;
-  en: string[];
-  de: string[];
+  en: ChangeItem[];
+  de: ChangeItem[];
 }
+
+/** A sentence, or one with the help article that says more (help/articles.ts). Shown only where that article exists. */
+export type ChangeItem = string | { text: string; article: string };
 
 export const CHANGES: Change[] = [
   {
     id: "2026-12-25-2",
-    en: ["When an AI only writes code into its answer, as small local models often do, take it with “Use this code”.", "When a change breaks the part, “Undo last change” brings back the last version that worked, and can itself be undone.", "“Fits in this part” now also lists the gap of lids and dividers and the thread of the screw jar, with a test piece for printed parts.", "On phones and tablets the buttons used most are larger: plus and minus, undo, ratings and tools.", "Home Assistant add-on with several Bambu Lab printers: the material comes from the AMS of the printer chosen in the profile (⚙︎ → AMS to change it).", "Home Assistant add-on: Partailor stops briefly during a Home Assistant backup, so the copy of your parts is always complete.", "AI assistants (MCP) can open parts from your library and work on them, if you allow it (⚙︎ → AI assistants → May read my parts). Parts they save now have a picture.", "The 3D view works by keyboard: arrow keys turn it, + and − zoom, 0 resets it. Templates say when a size grows because a screw or shaft needs more room.", "Another nozzle than 0.4 mm? Choose it next to the material: 0.2, 0.6 and 0.8 mm have their own fits, layer heights, weight and print time.", "My parts: Compare versions puts any two versions of a part side by side and shows only what differs.", "My parts: Select puts several parts on the plate at once, or downloads them as a ZIP with one 3MF each, all with today's fits.", "Check no longer marks the screw jar's thread and rounded tips as overhangs or thin walls.", "The way back from a broken part still works after reloading the page.", "Other AI: answers with two parts at once no longer end in an error.", "Your own materials, such as PETG-CF or a brand's PLA Matt: pick “Own material …” in the material list. Each has its own fits, and if you like its own weight and price.", "The code editor has colours, line numbers and find and replace. Lines with an error are marked, and a tap on the message takes you there. While you type it suggests names and parameters, also from the libraries a part includes, and the arrows beside the lines fold blocks.", "Each printer can have its own price, life and upkeep for the print costs (Settings → Printers). The general values stay for all others.", "Bring your own OpenSCAD libraries (Settings → OpenSCAD libraries): single files or a ZIP, usable in every part with include. Export packs them along, and you decide for each whether the AI may use it.", "Ball bearings, disc magnets and battery cells (now also coin cells) by name: pick the size from a list in the templates and under Adapt an STL, where bearings are new. In your own code, stock_hole(\"608\") cuts the pocket.", "The AI design with Claude now uses Opus 5.6 and Sonnet 5.6, at the same price; your choice moves along.", "Test pieces of a fit can be rated too, under “Fits in this part” or when Partailor asks after the download, so the profile learns before the big print. The ratings are listed under Clearances and fit code."],
-    de: ["Schreibt eine KI den Code nur in ihre Antwort, wie es kleine lokale Modelle oft tun, holst du ihn mit „Diesen Code übernehmen“ in den Editor.", "Lässt sich ein Teil nach einer Änderung nicht mehr berechnen, bringt „Letzte Änderung zurücknehmen“ den letzten Stand zurück, der funktioniert hat. Auch das lässt sich rückgängig machen.", "„Passungen in diesem Teil“ zeigt jetzt auch den Spalt von Deckeln und Trennern und das Gewinde der Schraubdose, bei gedruckten Teilen mit Probestück.", "Auf Handy und Tablet sind die wichtigsten Knöpfe größer: Plus und Minus, Rückgängig, Bewertung und Werkzeuge.", "Home-Assistant-Add-on mit mehreren Bambu-Lab-Druckern: Das Material kommt aus dem AMS des Druckers, der im Profil gewählt ist (⚙︎ → AMS zum Ändern).", "Home-Assistant-Add-on: Während einer Sicherung durch Home Assistant hält Partailor kurz an, damit die Kopie deiner Teile immer vollständig ist.", "KI-Assistenten (MCP) können Teile aus deiner Bibliothek öffnen und daran weiterarbeiten, wenn du es erlaubst (⚙︎ → KI-Assistenten → Darf meine Teile lesen). Von ihnen gespeicherte Teile haben jetzt ein Bild.", "Die 3D-Ansicht lässt sich per Tastatur bedienen: Pfeiltasten drehen, + und − zoomen, 0 setzt sie zurück. Vorlagen sagen dazu, wenn ein Maß wächst, weil Schraube oder Achse mehr Platz brauchen.", "Eine andere Düse als 0,4 mm? Wähle sie neben dem Material: 0,2, 0,6 und 0,8 mm haben eigene Passungen, Schichthöhen, Gewichts- und Zeitangaben.", "Meine Teile: „Versionen vergleichen“ stellt zwei beliebige Versionen eines Teils nebeneinander und zeigt nur die Unterschiede.", "Meine Teile: „Auswählen“ legt mehrere Teile auf einmal auf die Platte oder lädt sie als ZIP mit je einer 3MF, alle mit den heutigen Passungen.", "„Prüfen“ hält das Gewinde der Schraubdose und abgerundete Spitzen nicht mehr für Überhänge oder dünne Wände.", "Der Weg zurück von einem kaputten Teil klappt auch nach dem Neuladen der Seite.", "Andere KI: Antworten mit zwei Teilen auf einmal enden nicht mehr in einem Fehler.", "Eigene Materialien, etwa PETG-CF oder PLA Matt einer Marke: Wähle „Eigenes Material …“ in der Materialauswahl. Jedes hat eigene Passungen und auf Wunsch eigenes Gewicht und eigenen Preis.", "Der Code-Editor hat Farben, Zeilennummern sowie Suchen und Ersetzen. Zeilen mit Fehlern sind markiert, und ein Tipp auf die Meldung bringt dich hin. Beim Tippen schlägt er Namen und Parameter vor, auch aus den Bibliotheken, die ein Teil einbindet, und die Pfeile neben den Zeilen klappen Blöcke ein.", "Jeder Drucker kann für die Druckkosten eigenen Preis, Lebensdauer und Wartung haben (Einstellungen → Drucker). Für alle anderen gelten weiter die allgemeinen Werte.", "Eigene OpenSCAD-Bibliotheken (Einstellungen → OpenSCAD-Bibliotheken): einzelne Dateien oder ein ZIP, mit include in jedem Teil nutzbar. Beim Exportieren kommen sie mit, und du entscheidest für jede, ob die KI sie nutzen darf.", "Kugellager, Scheibenmagnete und Batterien (jetzt auch Knopfzellen) nach Namen: Die Größe wählst du in den Vorlagen und bei „STL anpassen“ aus einer Liste, Kugellager sind dort neu. Im eigenen Code schneidet stock_hole(\"608\") die Tasche.", "Der KI-Entwurf mit Claude nutzt jetzt Opus 5.6 und Sonnet 5.6, zum gleichen Preis. Deine Auswahl zieht mit um.", "Auch Probestücke einer Passung lassen sich bewerten, unter „Passungen in diesem Teil“ oder wenn Partailor nach dem Download fragt. So lernt das Profil schon vor dem großen Druck. Die Bewertungen stehen unter „Spielmaße und Passungs-Code“."],
+    en: [
+      { text: "New: the “?” at the top explains every function in a few steps. You can search it, and “Show me” takes you to the right place.", article: "first-part" },
+      { text: "Choose the nozzle (0.2 to 0.8 mm) and add your own materials such as PETG-CF. Each combination has its own fits.", article: "printer-material" },
+      { text: "Small test pieces can be rated too, so your profile learns before the big print.", article: "test-pieces" },
+      { text: "My parts: put several parts on the plate or into a ZIP at once, and compare two versions.", article: "several" },
+      { text: "Pick ball bearings, magnets and batteries by name instead of measuring them.", article: "stock" },
+      { text: "“Undo last change” brings a broken part back. The code editor marks errors, suggests names and takes your own libraries.", article: "code" },
+      { text: "AI assistants can work on your parts if you allow it. In Home Assistant, several printers each have their own AMS.", article: "assistants" },
+    ],
+    de: [
+      { text: "Neu: Das „?“ oben erklärt jede Funktion in wenigen Schritten. Du kannst darin suchen, und „Zeig's mir“ bringt dich an die richtige Stelle.", article: "first-part" },
+      { text: "Wähle die Düse (0,2 bis 0,8 mm) und leg eigene Materialien wie PETG-CF an. Jede Kombination hat eigene Passungen.", article: "printer-material" },
+      { text: "Auch kleine Probestücke lassen sich bewerten. So lernt dein Profil schon vor dem großen Druck.", article: "test-pieces" },
+      { text: "Meine Teile: Leg mehrere Teile auf einmal auf die Platte oder in ein ZIP und vergleiche zwei Versionen.", article: "several" },
+      { text: "Kugellager, Magnete und Batterien wählst du nach Namen, statt sie nachzumessen.", article: "stock" },
+      { text: "„Letzte Änderung zurücknehmen“ rettet ein kaputtes Teil. Der Code-Editor markiert Fehler, schlägt Namen vor und nimmt deine eigenen Bibliotheken.", article: "code" },
+      { text: "KI-Assistenten können an deinen Teilen weiterarbeiten, wenn du es erlaubst. In Home Assistant hat bei mehreren Druckern jeder sein eigenes AMS.", article: "assistants" },
+    ],
   },
   {
     id: "2026-12-25",
@@ -263,3 +283,7 @@ export function unseenChanges(store?: Storage, changes: Change[] = CHANGES): Cha
 export function markChangesSeen(store?: Storage, changes: Change[] = CHANGES) {
   if (changes[0]) writeJson(KEY, changes[0].id, store);
 }
+
+/** The points for an edition: those whose article it does not have are about the other one. */
+export const shownItems = (items: readonly ChangeItem[], edition?: Edition): { text: string; article?: string }[] =>
+  items.map((x) => (typeof x === "string" ? { text: x } : x)).filter((x) => !("article" in x) || !!findArticle(x.article, edition));

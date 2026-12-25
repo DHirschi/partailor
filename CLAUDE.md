@@ -22,7 +22,11 @@ printer's calibrated tolerance profile. See README.md for features and layout. F
 - Template preview images: `npm run thumbs -w apps/web` with the app running on :8080.
 - Inputs need a font size of at least 16px on touch devices, or iOS zooms in.
 - Download file names are ASCII only (umlauts transliterated).
-- Changes users notice get a short EN/DE entry in `apps/web/src/changes.ts` ("What's new" after an update).
+- Every function users see has a help article: `apps/web/src/help/articles/<id>.<en|de>.md`, listed in
+  `help/articles.ts`. A new function gets one, or a step in an existing one; keep them under 150 words. Bold words must
+  be the labels in the app (tested), so adapt the article when a label changes.
+- Changes users notice get a short EN/DE entry in `apps/web/src/changes.ts` ("What's new" after an update): five to seven
+  points per update, each with the help article that says more.
 
 ## Never break existing installs
 

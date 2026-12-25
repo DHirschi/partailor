@@ -42,7 +42,7 @@ export function AmsSection({ printer }: { printer: string }) {
     }
   }
   return (
-    <section data-testid="ams">
+    <section id="settings-ams" data-testid="ams">
       <h3>{t("ams.title")} <span className="beta-chip" title={t("beta.untested")}>Beta</span></h3>
       <p className="small" data-testid="ams-status">
         {active?.color && <span className="ams-swatch" style={{ background: active.color }} aria-hidden="true" />}

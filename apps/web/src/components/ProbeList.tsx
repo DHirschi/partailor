@@ -1,3 +1,4 @@
+import { HelpLink } from "../help/HelpLink";
 import { fitKey, hasProbe, mateFits, type Fit, type FitProfile, type FitUse, type Mate } from "@partailor/core";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -38,51 +39,54 @@ export function ProbeList({ fits, profile, counts, printed, onRated, onError, on
   const uncalibrated = (u: FitUse) => !!profile && !profile.calibratedAt[u.mate];
   const open = fits.filter(uncalibrated).length;
   return (
-    <details className="probe" data-testid="probe">
-      <summary>
-        {t("probe.title", { count: fits.length })}
-        {open > 0 && <span className="probe-warn" data-testid="probe-uncalibrated"> · {t("probe.uncalibratedCount", { count: open })}</span>}
-      </summary>
-      <p className="muted">{t("probe.hint")}</p>
-      <ul>
-        {fits.map((u) => {
-          const key = fitKey(u);
-          const waiting = printed(u);
-          const rated = counts?.[u.mate][u.fit] ?? 0;
-          const what = t(u.kind === "gap" ? `probe.gapPiece.${u.mate}` : u.kind === "peg" ? "probe.peg" : u.kind === "round" ? (u.mate === "printed" ? "probe.ringPeg" : "probe.ring") : "probe.frame");
-          return (
-            <li key={key}>
-              <span>
-                <strong>{sizeOf(u)}</strong> · {t(`fit.${u.fit}`)} · {t(`feedback.mateShort.${u.mate}`)}
-                {profile && (
-                  <small data-testid="probe-clearance">
-                    {t("probe.clearance", { mm: num(Number(mateFits(profile, u.mate)[u.fit].toFixed(2))) })}
-                    {" · "}
-                    {uncalibrated(u) ? <span className="probe-warn">{t(hasProbe(u) && !rated ? "probe.uncalibrated" : "probe.uncalibratedGap")}</span> : t("profile.src.calibrated")}
-                    {rated ? ` · ${t("profile.prints", { count: rated })}` : ""}
-                  </small>
-                )}
-                <small>{what}</small>
-              </span>
-              {hasProbe(u) && <span className="probe-actions">
-                {onPlate && (
-                  <button disabled={disabled || busy !== undefined} onClick={() => run(`plate:${key}`, () => onPlate(u))} data-testid={`probe-plate-${key}`}>
-                    {busy === `plate:${key}` ? "…" : t("plate.add")}
+    <div className="with-help">
+      <details className="probe" data-testid="probe">
+        <summary>
+          {t("probe.title", { count: fits.length })}
+          {open > 0 && <span className="probe-warn" data-testid="probe-uncalibrated"> · {t("probe.uncalibratedCount", { count: open })}</span>}
+        </summary>
+        <p className="muted">{t("probe.hint")}</p>
+        <ul>
+          {fits.map((u) => {
+            const key = fitKey(u);
+            const waiting = printed(u);
+            const rated = counts?.[u.mate][u.fit] ?? 0;
+            const what = t(u.kind === "gap" ? `probe.gapPiece.${u.mate}` : u.kind === "peg" ? "probe.peg" : u.kind === "round" ? (u.mate === "printed" ? "probe.ringPeg" : "probe.ring") : "probe.frame");
+            return (
+              <li key={key}>
+                <span>
+                  <strong>{sizeOf(u)}</strong> · {t(`fit.${u.fit}`)} · {t(`feedback.mateShort.${u.mate}`)}
+                  {profile && (
+                    <small data-testid="probe-clearance">
+                      {t("probe.clearance", { mm: num(Number(mateFits(profile, u.mate)[u.fit].toFixed(2))) })}
+                      {" · "}
+                      {uncalibrated(u) ? <span className="probe-warn">{t(hasProbe(u) && !rated ? "probe.uncalibrated" : "probe.uncalibratedGap")}</span> : t("profile.src.calibrated")}
+                      {rated ? ` · ${t("profile.prints", { count: rated })}` : ""}
+                    </small>
+                  )}
+                  <small>{what}</small>
+                </span>
+                {hasProbe(u) && <span className="probe-actions">
+                  {onPlate && (
+                    <button disabled={disabled || busy !== undefined} onClick={() => run(`plate:${key}`, () => onPlate(u))} data-testid={`probe-plate-${key}`}>
+                      {busy === `plate:${key}` ? "…" : t("plate.add")}
+                    </button>
+                  )}
+                  <button disabled={disabled || busy !== undefined} onClick={() => run(key, () => onDownload(u))} data-testid={`probe-${key}`}>
+                    {busy === key ? "…" : "3MF"}
                   </button>
+                </span>}
+                {waiting?.probe && (
+                  <div className="probe-rate" data-testid={`probe-rate-${key}`}>
+                    <RateProbe key={waiting.partId} probe={waiting.probe} name={waiting.partId} label={t("probe.printed")} onSaved={() => onRated(waiting)} onError={onError} />
+                  </div>
                 )}
-                <button disabled={disabled || busy !== undefined} onClick={() => run(key, () => onDownload(u))} data-testid={`probe-${key}`}>
-                  {busy === key ? "…" : "3MF"}
-                </button>
-              </span>}
-              {waiting?.probe && (
-                <div className="probe-rate" data-testid={`probe-rate-${key}`}>
-                  <RateProbe key={waiting.partId} probe={waiting.probe} name={waiting.partId} label={t("probe.printed")} onSaved={() => onRated(waiting)} onError={onError} />
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    </details>
+              </li>
+            );
+          })}
+        </ul>
+      </details>
+      <HelpLink id="test-pieces" about={t("help.places.probe")} />
+    </div>
   );
 }

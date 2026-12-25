@@ -1,0 +1,8 @@
+# Passungen in diesem Teil und Probestücke
+Vor einem großen Druck kannst du nur die eine Passung testen, auf die es ankommt. Das dauert Minuten statt Stunden.
+1. Öffne unter den Download-Knöpfen **Passungen in diesem Teil**. Dort steht jede Passung mit ihrem Spiel.
+2. Lade bei einer Passung mit **3MF** das kleine Probestück herunter oder leg es mit **+ Platte** dazu.
+3. Druck es und probier es mit dem echten Gegenstück aus.
+4. Bewerte es an derselben Stelle. Übernimm dann den Vorschlag im Profil, falls einer erscheint.
+
+**Tipp:** Besonders lohnt sich das, wenn dort „nicht kalibriert“ steht.

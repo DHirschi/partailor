@@ -740,8 +740,70 @@ dialog.settings::backdrop { background: var(--backdrop); }
 .legal-links { display: flex; gap: 16px; justify-content: center; padding: 14px 16px 18px; font-size: 13px; }
 .legal-links a { color: var(--muted); }
 
-.help section ol, .help section ul { margin: 6px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
-.help section p { margin: 6px 0 0; line-height: 1.45; }
+.help ul { margin: 6px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.help p { margin: 6px 0 0; line-height: 1.45; }
+
+/* The help: list and article side by side, on phones one after the other over the whole screen. */
+dialog.knowledge { width: min(880px, calc(100vw - 24px)); height: min(680px, calc(100dvh - 24px)); overflow: hidden; }
+dialog.knowledge[open] { display: flex; flex-direction: column; }
+.knowledge .settings-head { gap: 12px; }
+.knowledge .settings-head h2 { margin-right: auto; }
+.knowledge .settings-head .link.help-back { display: none; }
+.help-failed { margin: 16px 20px 0; }
+.help-columns { flex: 1; min-height: 0; display: grid; grid-template-columns: 290px minmax(0, 1fr); }
+.help-list, .help-page { overflow-y: auto; overscroll-behavior: contain; padding: 16px 20px; }
+.help-list { border-right: 1px solid var(--border); }
+.help-list input[type="search"] { font: inherit; width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--input-bg); color: inherit; }
+.settings .help-list section { padding: 0; border: 0; }
+.settings .help-list h3 { margin: 18px 0 4px; font-size: 12px; font-weight: 500; color: var(--muted); }
+.help-list ul, .help-see ul { list-style: none; margin: 0; padding: 0; }
+.help-list > ul, .help-list > .muted { margin-top: 12px; }
+.help-row, .help-row:hover:not(:disabled) { display: block; width: calc(100% + 16px); margin: 0 -8px; padding: 6px 8px; border: 0; background: none; text-align: left; color: var(--text); line-height: 1.35; }
+.help-row:hover:not(:disabled) { background: var(--subtle); }
+.help-row[aria-current="true"], .help-row[aria-current="true"]:hover:not(:disabled) { background: var(--active-bg); font-weight: 500; }
+.help-about { margin-top: 20px; padding-top: 4px; border-top: 1px solid var(--border); }
+.help-about p { margin: 0 0 8px; line-height: 1.45; }
+.help-about > p:first-of-type { margin-top: 16px; }
+.help-page { font-size: 15px; line-height: 1.55; }
+.help-page article { max-width: 60ch; }
+.help-page h3 { margin: 0 0 8px; font-size: 20px; line-height: 1.3; font-weight: 500; }
+.help-page h3:focus { outline: none; }
+.help-page .md > p:first-child { margin-top: 0; }
+.help-page .md ol, .help-page .md ul { margin: 12px 0; padding-left: 24px; }
+.help-page .md li { margin: 6px 0; padding-left: 2px; }
+.help-page .md strong { font-weight: 500; }
+.help-tip { margin: 16px 0; padding: 10px 14px; border-radius: var(--radius); background: var(--subtle); }
+.help-figure { margin: 16px 0; }
+.help-figure svg { display: block; width: 100%; max-width: 420px; height: auto; }
+.help-figure text { font: 500 11px var(--mono); fill: var(--on-accent); }
+.help-figure figcaption { margin-top: 6px; font-size: 13px; color: var(--muted); }
+.fig-solid { fill: var(--active-bg); stroke: var(--border-strong); }
+.fig-hole { fill: var(--panel); stroke: var(--border-strong); }
+.fig-peg { fill: var(--accent); }
+.fig-warn, .fig-support, .fig-line { fill: none; stroke: var(--border-strong); stroke-width: 2; }
+.fig-warn { stroke: var(--error); stroke-width: 4; }
+.fig-support { stroke: var(--accent); stroke-dasharray: 4 4; }
+.help-see { margin-top: 20px; }
+.help-see h4 { margin: 0 0 4px; font-size: 13px; font-weight: 500; color: var(--muted); }
+.help-see li { padding: 5px 0; }
+.help-see button { padding: 0; text-align: left; }
+button.link.change-more { padding: 0; font-size: inherit; line-height: inherit; }
+
+/* The small "?" beside a heading; beside a fold it sits at the end of its first line. */
+button.help-link { padding: 4px; color: var(--muted); line-height: 0; }
+button.help-link:hover { color: var(--text); }
+.help-heading { display: inline-flex; align-items: center; gap: 4px; }
+.help-heading .help-link { margin: -4px 0; }
+.field-label button.help-link { height: 16px; min-height: 0; margin: 0; padding: 0; }
+.with-help { position: relative; width: 100%; }
+.with-help > .help-link { position: absolute; top: 4px; right: 0; }
+.with-help > .print-settings + .help-link { top: 8px; right: 12px; }
+.with-help > .plate-bar + .help-link { top: 12px; right: 8px; }
+.with-help > details > summary { padding-right: 32px; }
+
+/* Where "Show me" led to. */
+[data-pointed] { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--radius); scroll-margin-top: 90px; }
+.print-settings[data-pointed], .pane-body[data-pointed] { outline-offset: -2px; }
 .welcome { margin: 16px 16px 0; padding: 16px; border: 1px solid var(--border); background: var(--bg); border-radius: var(--radius-lg); display: flex; flex-direction: column; gap: 8px; }
 .welcome.welcome-top { display: none; }
 .welcome-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -751,6 +813,17 @@ dialog.settings::backdrop { background: var(--backdrop); }
 .welcome-actions { display: flex; gap: 8px; margin-top: 4px; }
 /* Same breakpoints as the phone layouts above. */
 @media (max-width: 800px), (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
+  dialog.knowledge { width: 100vw; max-width: none; height: 100dvh; max-height: none; border: 0; border-radius: 0; }
+  .knowledge .settings-head { padding: calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 12px calc(16px + env(safe-area-inset-left)); }
+  .help-columns { grid-template-columns: minmax(0, 1fr); }
+  .help-list, .help-page { padding: 16px calc(16px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); }
+  .help-list { border-right: 0; }
+  .help-list input[type="search"] { font-size: 16px; min-height: 44px; }
+  .help-row, .help-row:hover:not(:disabled) { padding-block: 11px; font-size: 16px; }
+  .help-row[aria-current="true"], .help-row[aria-current="true"]:hover:not(:disabled) { background: none; font-weight: 400; }
+  .knowledge:not(.reading) .help-page, .knowledge.reading .help-list, .knowledge.reading .settings-head h2 { display: none; }
+  .knowledge .settings-head .link.help-back { display: inline-flex; gap: 6px; margin-right: auto; }
+  .help-see li { padding: 9px 0; }
   .welcome.welcome-top { display: flex; grid-area: welcome; margin: 8px 12px 0; padding: 12px; gap: 4px; }
   .welcome-actions { margin-top: 4px; }
   /* Only on the first tab: KI, templates and parts start at the top. */
@@ -1059,7 +1132,9 @@ dialog.share-dialog { width: min(420px, calc(100vw - 24px)); }
   .probe > summary, .plate-bar > summary { padding-block: 9px; }
   .profile-actions button:not(.link), .probe-actions button, .plate-actions button, .version-actions button, .compare-toggle, .compare-table select,
   .viewer-tools button, .segmented button { min-height: 40px; }
+  .help-list input[type="search"] { font-size: 16px; }
   :where(button.link, .header-actions button) { position: relative; }
+  button.help-link::after { inset: -8px; }
   button.link::after, .header-actions button::after { content: ""; position: absolute; inset: -5px -2px; }
   .header-actions .status::after { inset: -12px -10px; }
 }
