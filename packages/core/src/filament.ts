@@ -51,7 +51,7 @@ function measure(positions: Float32Array, wall: number, top: number, bottom: num
   return { volume: Math.abs(volume), shell };
 }
 
-export function estimateFilament(positions: Float32Array, settings: PrintSettings, material: Material, nozzle?: Nozzle): FilamentEstimate {
+export function estimateFilament(positions: Float32Array, settings: PrintSettings, material: Material, nozzle?: Nozzle, density = DENSITY[material]): FilamentEstimate {
   const wall = settings.walls * lineWidth(nozzle);
   // Bambu Studio's defaults: top at least 1 mm (5 layers at 0.2), bottom 3 layers.
   const top = Math.max(1, 5 * settings.layer);
@@ -59,7 +59,7 @@ export function estimateFilament(positions: Float32Array, settings: PrintSetting
   const { volume, shell } = measure(positions, wall, top, bottom);
   const solid = Math.min(volume, shell);
   const printed = solid + (volume - solid) * (Math.min(100, Math.max(0, settings.infill)) / 100);
-  const grams = (printed / 1000) * DENSITY[material];
+  const grams = (printed / 1000) * density;
   const meters = printed / (Math.PI * (FILAMENT_D / 2) ** 2) / 1000;
   return { volume, printed, solid, grams, meters };
 }

@@ -213,7 +213,7 @@ export function designContext(input: DesignInput): DesignRequestContext {
   return {
     message: input.message,
     ...(input.measurements?.length ? { measurements: input.measurements.filter((m) => m.label && Number.isFinite(m.value)) } : {}),
-    profileName: profileName(input.profile),
+    profileName: `${profileName(input.profile)}${input.profile.ownMaterial === undefined ? "" : ` (behaves like ${input.profile.material})`}`,
     calibrated: state === "full" ? "calibrated" : state === "partial" ? "partly calibrated" : "uncalibrated starting values",
     ...(nozzle && layers ? { nozzle: { mm: nozzle, layers: [layers[0]!, layers.at(-1)!] as [number, number], minWall: minWall(nozzle) } } : {}),
     // An imported STL mesh is far too big for the model: it sees one placeholder line instead.

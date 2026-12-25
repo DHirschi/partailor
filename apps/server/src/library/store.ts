@@ -10,7 +10,9 @@ import {
   checkVersion,
   emptyCosts,
   mateFits,
+  materialKey,
   normalizeCosts,
+  normalizeOwnMaterial,
   normalizePrinter,
   normalizeProfile,
   type CostSettings,
@@ -21,6 +23,7 @@ import {
   type FitProfile,
   type LibraryStore,
   type Material,
+  type OwnMaterial,
   type Part,
   type PartSummary,
   type ProfileFeedback,
@@ -112,6 +115,12 @@ const SCHEMA = [
      SELECT id, part_id, version, rating, note, created_at, mate, fit, severity FROM feedback;
    DROP TABLE feedback;
    ALTER TABLE feedback_v6 RENAME TO feedback;`,
+  // v7: the user's own materials (key: the name in small letters)
+  `CREATE TABLE materials (
+     key TEXT PRIMARY KEY,
+     data TEXT NOT NULL,
+     updated_at TEXT NOT NULL
+   );`,
 ];
 
 const toPng = (dataUrl: string | null) => (dataUrl ? Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64") : null);
@@ -197,6 +206,25 @@ export class Store {
     return this.db.prepare("DELETE FROM printers WHERE name = ?").run(name).changes > 0;
   }
 
+  // --- Materials ------------------------------------------------------------
+
+  listMaterials(): OwnMaterial[] {
+    const rows = this.db.prepare("SELECT data FROM materials ORDER BY key").all() as { data: string }[];
+    return rows.map((r) => JSON.parse(r.data) as OwnMaterial);
+  }
+
+  putMaterial(input: unknown): OwnMaterial {
+    const m = normalizeOwnMaterial({ ...(input as object), updatedAt: undefined });
+    this.db
+      .prepare("INSERT INTO materials (key, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at")
+      .run(materialKey(m.name), JSON.stringify(m), m.updatedAt!);
+    return m;
+  }
+
+  deleteMaterial(name: string): boolean {
+    return this.db.prepare("DELETE FROM materials WHERE key = ?").run(materialKey(name)).changes > 0;
+  }
+
   // --- Print costs ----------------------------------------------------------
 
   getCosts(): CostSettings {
@@ -218,7 +246,7 @@ export class Store {
     const rows = this.db
       .prepare(
         `SELECT p.id, p.name, p.tags, p.created_at, p.updated_at,
-                v.n, v.material, v.thumbnail IS NOT NULL AS has_thumb,
+                v.n, v.material, json_extract(v.profile, '$.ownMaterial') AS own_material, v.thumbnail IS NOT NULL AS has_thumb,
                 (SELECT rating FROM feedback f WHERE f.part_id = p.id ORDER BY f.id DESC LIMIT 1) AS last_rating
          FROM parts p JOIN versions v ON v.part_id = p.id AND v.n = (SELECT MAX(n) FROM versions WHERE part_id = p.id)
          ORDER BY p.updated_at DESC, p.rowid DESC`,
@@ -233,7 +261,7 @@ export class Store {
       createdAt: r.created_at as string,
       updatedAt: r.updated_at as string,
       versions: r.n as number,
-      latest: { n: r.n as number, material: r.material as Material, hasThumbnail: r.has_thumb === 1 },
+      latest: { n: r.n as number, material: r.material as Material, ...(r.own_material === null ? {} : { ownMaterial: r.own_material as string }), hasThumbnail: r.has_thumb === 1 },
       lastRating: (r.last_rating as Rating | null) ?? null,
       tags,
     }));
@@ -402,6 +430,7 @@ function summary(r: Record<string, string | number | null>, feedback: Feedback[]
   return {
     n: r.n as number,
     material: r.material as Material,
+    ...(profile.ownMaterial === undefined ? {} : { ownMaterial: profile.ownMaterial }),
     profileName: profileName(profile),
     calibrated: calibrationLabel(profile),
     note: (r.note as string | null) ?? null,
@@ -424,6 +453,9 @@ export function asLibraryStore(store: Store): LibraryStore {
     listPrinters: later(() => store.listPrinters()),
     putPrinter: later((p: unknown) => store.putPrinter(p)),
     deletePrinter: later((name: string) => store.deletePrinter(name)),
+    listMaterials: later(() => store.listMaterials()),
+    putMaterial: later((m: unknown) => store.putMaterial(m)),
+    deleteMaterial: later((name: string) => store.deleteMaterial(name)),
     getCosts: later(() => store.getCosts()),
     putCosts: later((c: unknown) => store.putCosts(c)),
     listParts: later((q?: string) => store.listParts(q)),

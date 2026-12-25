@@ -26,7 +26,7 @@ describe("BrowserLibrary", () => {
     b.close();
   });
 
-  it("adds the printers store to a version-1 database and keeps its parts", async () => {
+  it("adds the stores that came later to a version-1 database and keeps its parts", async () => {
     const open = indexedDB.open("v1", 1);
     open.onupgradeneeded = () => {
       const db = open.result;
@@ -45,6 +45,8 @@ describe("BrowserLibrary", () => {
     await lib.putPrinter({ name: "Ender 5", volume: [220, 220, 300], speed: "slow" });
     expect((await lib.getPart(id))!.name).toBe("Alt");
     expect((await lib.listPrinters()).map((p) => p.name)).toEqual(["Ender 5"]);
+    await lib.putMaterial({ name: "PETG-CF", base: "PETG" });
+    expect((await lib.listMaterials()).map((m) => m.name)).toEqual(["PETG-CF"]);
     lib.close();
   });
 });

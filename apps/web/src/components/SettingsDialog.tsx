@@ -8,6 +8,7 @@ import { library, type RestoreResult } from "../library/api";
 import { downloadLibraryBackup, restoreLibraryFile } from "../library/backup";
 import { toast } from "../toast";
 import { PrintersSection } from "./PrintersSection";
+import { MaterialsSection, type MaterialsProps } from "./MaterialsSection";
 import { CostsSection } from "./CostsSection";
 import { usePrinterSpec } from "../printers";
 import { AmsSection } from "./AmsSection";
@@ -20,9 +21,11 @@ import { Icon } from "./Icon";
 
 type Phase = "idle" | "pulling" | "restarting" | "done" | "failed";
 
+export type SettingsFocus = "costs" | "materials";
+
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export function SettingsDialog({ info, onInfo, onClose, printer, onPrinter, onRenamePrinter, focus }: { info?: SystemInfo; onInfo: (i: SystemInfo) => void; onClose: () => void; printer: string; onPrinter: (name: string) => void; onRenamePrinter: (from: string, to: string) => Promise<void>; focus?: "costs" | undefined }) {
+export function SettingsDialog({ info, onInfo, onClose, printer, onPrinter, onRenamePrinter, materials, focus }: { info?: SystemInfo; onInfo: (i: SystemInfo) => void; onClose: () => void; printer: string; onPrinter: (name: string) => void; onRenamePrinter: (from: string, to: string) => Promise<void>; materials: Omit<MaterialsProps, "focus">; focus?: SettingsFocus | undefined }) {
   const { t, i18n } = useTranslation();
   const ref = useRef<HTMLDialogElement>(null);
   const [phase, setPhase] = useState<Phase>("idle");
@@ -34,7 +37,9 @@ export function SettingsDialog({ info, onInfo, onClose, printer, onPrinter, onRe
 
   useEffect(() => {
     ref.current?.showModal();
-    if (focus === "costs") ref.current?.querySelector("#settings-costs")?.scrollIntoView({ block: "start" });
+    if (focus) ref.current?.querySelector(`#settings-${focus}`)?.scrollIntoView({ block: "start" });
+    // Opened to add a material: its name comes first.
+    if (focus === "materials") ref.current?.querySelector<HTMLInputElement>("#settings-materials input")?.focus({ preventScroll: true });
   }, [focus]);
 
   async function check() {
@@ -119,6 +124,7 @@ export function SettingsDialog({ info, onInfo, onClose, printer, onPrinter, onRe
 
       <AppearanceSection />
       <PrintersSection printer={printer} onPrinter={onPrinter} onRename={onRenamePrinter} />
+      <MaterialsSection {...materials} startNew={focus === "materials"} />
       <CostsSection printer={spec} />
       {!STATIC && <AmsSection printer={printer} />}
       {!STATIC && <McpSection />}

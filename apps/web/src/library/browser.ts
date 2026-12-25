@@ -2,7 +2,7 @@
  * The part library in the browser's IndexedDB, for running Partailor without a server. Same
  * behaviour as the server's SQLite store: both pass the contract in `@partailor/core/library-contract`.
  *
- * Object stores: `profiles` (by id), `printers` (the user's own, by name), `parts` (by id; `seq` orders parts changed in the same
+ * Object stores: `profiles` (by id), `printers` (the user's own, by name), `materials` (own ones, by `materialKey`), `parts` (by id; `seq` orders parts changed in the same
  * millisecond), `versions` (by [partId, n]; the preview is kept as a PNG data URL) and `feedback`
  * (auto-increment id, indexed by part), `settings` (app-wide settings by key, e.g. "costs").
  */
@@ -18,6 +18,8 @@ import {
   checkName,
   checkTags,
   checkVersion,
+  materialKey,
+  normalizeOwnMaterial,
   normalizePrinter,
   normalizeProfile,
   parseBackup,
@@ -26,6 +28,7 @@ import {
   type Backup,
   type BackupFeedback,
   type CustomPrinter,
+  type OwnMaterial,
   type Feedback,
   type FitProfile,
   type LibraryStore,
@@ -39,8 +42,8 @@ import {
 } from "@partailor/core";
 
 export const DB_NAME = "partailor-library";
-const DB_VERSION = 3;
-const ALL = ["profiles", "parts", "versions", "feedback", "printers", "settings"] as const;
+const DB_VERSION = 4;
+const ALL = ["profiles", "parts", "versions", "feedback", "printers", "materials", "settings"] as const;
 type StoreName = (typeof ALL)[number];
 
 interface PartRow {
@@ -93,6 +96,8 @@ export function openLibraryDb(name = DB_NAME, factory: IDBFactory = indexedDB): 
     if (event.oldVersion < 2) db.createObjectStore("printers", { keyPath: "name" });
     // Version 3: app-wide settings such as the print costs.
     if (event.oldVersion < 3) db.createObjectStore("settings", { keyPath: "key" });
+    // Version 4: the user's own materials.
+    if (event.oldVersion < 4) db.createObjectStore("materials");
   };
   // Let a newer tab upgrade, or "delete all data" remove, the database instead of being blocked by this one.
   return req(open).then((db) => {
@@ -196,6 +201,27 @@ export class BrowserLibrary implements LibraryStore {
     });
   }
 
+  // --- Materials ------------------------------------------------------------
+
+  async listMaterials(): Promise<OwnMaterial[]> {
+    return this.run(["materials"], "readonly", (tx) => req(tx.objectStore("materials").getAll() as IDBRequest<OwnMaterial[]>));
+  }
+
+  async putMaterial(input: unknown): Promise<OwnMaterial> {
+    const m = normalizeOwnMaterial({ ...(input as object), updatedAt: undefined });
+    await this.run(["materials"], "readwrite", (tx) => req(tx.objectStore("materials").put(m, materialKey(m.name))));
+    return m;
+  }
+
+  async deleteMaterial(name: string): Promise<boolean> {
+    return this.run(["materials"], "readwrite", async (tx) => {
+      const s = tx.objectStore("materials");
+      if ((await req(s.getKey(materialKey(name)))) === undefined) return false;
+      await req(s.delete(materialKey(name)));
+      return true;
+    });
+  }
+
   // --- Parts ----------------------------------------------------------------
 
   async listParts(query = ""): Promise<PartSummary[]> {
@@ -215,7 +241,7 @@ export class BrowserLibrary implements LibraryStore {
           createdAt: p.createdAt,
           updatedAt: p.updatedAt,
           versions: latest.n,
-          latest: { n: latest.n, material: latest.material, hasThumbnail: latest.thumbnail !== null },
+          latest: { n: latest.n, material: latest.material, ...(latest.profile.ownMaterial === undefined ? {} : { ownMaterial: latest.profile.ownMaterial }), hasThumbnail: latest.thumbnail !== null },
           lastRating: (await this.lastFeedback(tx, p.id))?.rating ?? null,
         });
       }
@@ -408,9 +434,10 @@ export class BrowserLibrary implements LibraryStore {
     return this.run(ALL, "readonly", async (tx) => {
       const profiles = (await req(tx.objectStore("profiles").getAll())) as FitProfile[];
       const printers = (await req(tx.objectStore("printers").getAll())) as CustomPrinter[];
+      const materials = (await req(tx.objectStore("materials").getAll())) as OwnMaterial[];
       const parts = ((await req(tx.objectStore("parts").getAll())) as PartRow[]).sort((a, b) => (a.createdAt === b.createdAt ? a.seq - b.seq : a.createdAt < b.createdAt ? -1 : 1));
       const costs = ((await req(tx.objectStore("settings").get("costs"))) as { data: CostSettings } | undefined)?.data;
-      const out: Backup = { format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: new Date().toISOString(), profiles, printers, ...(costs && { costs }), parts: [] };
+      const out: Backup = { format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: new Date().toISOString(), profiles, printers, materials, ...(costs && { costs }), parts: [] };
       for (const p of parts) {
         const versions = (await req(tx.objectStore("versions").getAll(versionRange(p.id)))) as VersionRow[];
         const feedback = await this.feedbackFor(tx, p.id);
@@ -440,8 +467,8 @@ export class BrowserLibrary implements LibraryStore {
   }
 
   async restoreBackup(input: unknown): Promise<RestoreResult> {
-    const { profiles, parts, printers, costs } = parseBackup(input);
-    const result: RestoreResult = { profilesAdded: 0, profilesKept: 0, partsAdded: 0, partsKept: 0, printersAdded: 0, printersKept: 0, costsAdded: false };
+    const { profiles, parts, printers, materials, costs } = parseBackup(input);
+    const result: RestoreResult = { profilesAdded: 0, profilesKept: 0, partsAdded: 0, partsKept: 0, printersAdded: 0, printersKept: 0, materialsAdded: 0, materialsKept: 0, costsAdded: false };
     const ratings: FeedbackRow[] = [];
     await this.run(ALL, "readwrite", async (tx) => {
       if (costs && !(await req(tx.objectStore("settings").getKey("costs")))) {
@@ -455,6 +482,14 @@ export class BrowserLibrary implements LibraryStore {
         }
         await req(tx.objectStore("printers").add(p));
         result.printersAdded++;
+      }
+      for (const m of materials) {
+        if ((await req(tx.objectStore("materials").getKey(materialKey(m.name)))) !== undefined) {
+          result.materialsKept++;
+          continue;
+        }
+        await req(tx.objectStore("materials").add(m, materialKey(m.name)));
+        result.materialsAdded++;
       }
       for (const p of profiles) {
         if (await req(tx.objectStore("profiles").getKey(p.id))) {
@@ -504,6 +539,7 @@ function summary(r: VersionRow, feedback: Feedback[]): VersionSummary {
   return {
     n: r.n,
     material: r.material,
+    ...(r.profile.ownMaterial === undefined ? {} : { ownMaterial: r.profile.ownMaterial }),
     profileName: profileName(r.profile),
     calibrated: calibrationLabel(r.profile),
     note: r.note,

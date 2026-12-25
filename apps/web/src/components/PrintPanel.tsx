@@ -1,5 +1,6 @@
-import { BRIMS, costRates, formatDuration, hasNoCosts, printCost, layersFor, PATTERNS, SUPPORTS, type FilamentEstimate, type Material, type Nozzle, type PrintSettings } from "@partailor/core";
+import { findOwnMaterial, BRIMS, costRates, formatDuration, hasNoCosts, printCost, layersFor, PATTERNS, SUPPORTS, type FilamentEstimate, type Material, type Nozzle, type PrintSettings } from "@partailor/core";
 import { useCosts } from "../costs";
+import { useOwnMaterials } from "../materials";
 import { useTranslation } from "react-i18next";
 import { NumField } from "./NumField";
 
@@ -13,6 +14,8 @@ interface Props {
   /** Estimated print time (s). */
   time?: number;
   material: Material;
+  /** The user's own material, when one is chosen. */
+  ownMaterial?: string;
   nozzle: Nozzle;
   /** The chosen printer, named in the time estimate's note. */
   printer?: string;
@@ -23,14 +26,15 @@ interface Props {
 }
 
 /** Print settings that go into the 3MF for Bambu Studio. */
-export function PrintPanel({ settings: s, fromCode, onChange, estimate, time, material, nozzle, printer, watts, onCosts }: Props) {
+export function PrintPanel({ settings: s, fromCode, onChange, estimate, time, material, ownMaterial, nozzle, printer, watts, onCosts }: Props) {
   const { t, i18n } = useTranslation();
   const costs = useCosts();
   const num = (n: number, digits: number) => n.toLocaleString(i18n.language, { minimumFractionDigits: digits, maximumFractionDigits: digits });
   const money = (n: number) => `${num(n, 2)} ${costs.currency}`.trim();
-  const noCosts = hasNoCosts(costs);
+  const ownPrice = findOwnMaterial(useOwnMaterials(), ownMaterial)?.pricePerKg;
+  const noCosts = hasNoCosts(costs) && ownPrice === undefined;
   // Power and wear need the time; without it only the filament counts.
-  const rates = costRates(costs, material, watts);
+  const rates = costRates(costs, material, watts, ownPrice);
   const cost = estimate ? printCost(estimate.grams, time ?? 0, time === undefined ? { ...(rates.perKg !== undefined && { perKg: rates.perKg }) } : rates) : undefined;
   const usage = estimate
     ? [
@@ -98,7 +102,7 @@ export function PrintPanel({ settings: s, fromCode, onChange, estimate, time, ma
         ) : (
           <>
             {parts.length > 0 && <span data-testid="cost-parts">{parts.join(" · ")}</span>}
-            {costs.perKg[material] === undefined && <span className="muted" data-testid="cost-no-price">{t("print.cost.noPrice", { material })}</span>}
+            {rates.perKg === undefined && <span className="muted" data-testid="cost-no-price">{t("print.cost.noPrice", { material: ownMaterial ?? material })}</span>}
           </>
         )}
         <button type="button" className="link" onClick={onCosts} data-testid="cost-setup">{t(noCosts ? "print.cost.setup" : "print.cost.change")}</button>

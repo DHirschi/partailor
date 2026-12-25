@@ -7,6 +7,7 @@
 import { MATES, type FeedbackRating, type Mate, type Severity } from "./feedback.js";
 import { DEFAULT_NOZZLE, FITS, isNozzle, HOLE_TYPES, MATERIALS, MAX_HISTORY, MAX_PRINTER_NAME, SCREW_HOLES, validateProfile, type ProfileChange, type Fit, type FitProfile, type HoleType, type Material } from "./profile.js";
 import { normalizePrinter, type CustomPrinter } from "./printers.js";
+import { checkMaterialName, normalizeOwnMaterial, type OwnMaterial } from "./materials.js";
 import { normalizeCosts, type CostSettings } from "./costs.js";
 
 /** How a printed part fitted (not to be confused with the calibration plate's `RATINGS`). */
@@ -27,6 +28,8 @@ export interface VersionInput {
 export interface VersionSummary {
   n: number;
   material: Material;
+  /** Missing for a built-in material. */
+  ownMaterial?: string;
   profileName: string;
   calibrated: Calibrated;
   note: string | null;
@@ -84,7 +87,8 @@ export interface PartSummary {
   createdAt: string;
   updatedAt: string;
   versions: number;
-  latest: { n: number; material: Material; hasThumbnail: boolean };
+  /** `ownMaterial` is missing for a built-in material. */
+  latest: { n: number; material: Material; ownMaterial?: string; hasThumbnail: boolean };
   lastRating: Rating | null;
   /** Labels for sorting the library, e.g. "Kitchen", "Garden"; see `checkTags`. */
   tags: string[];
@@ -141,6 +145,8 @@ export interface Backup {
   parts: BackupPart[];
   /** The user's own printers; added after format version 1 was released, older files have none. */
   printers?: CustomPrinter[];
+  /** The user's own materials; added after format version 1 was released, older files have none. */
+  materials?: OwnMaterial[];
   /** Print cost settings; added after format version 1 was released, older files have none. */
   costs?: CostSettings;
 }
@@ -152,6 +158,8 @@ export interface RestoreResult {
   partsKept: number;
   printersAdded: number;
   printersKept: number;
+  materialsAdded: number;
+  materialsKept: number;
   /** The backup's cost settings were taken because none had been saved here. */
   costsAdded: boolean;
 }
@@ -172,6 +180,12 @@ export interface LibraryStore {
   /** Adds or replaces a printer by name (cleaned with `normalizePrinter`). */
   putPrinter(printer: unknown): Promise<CustomPrinter>;
   deletePrinter(name: string): Promise<boolean>;
+
+  /** The user's own materials, by name. */
+  listMaterials(): Promise<OwnMaterial[]>;
+  /** Adds or replaces a material by name (cleaned with `normalizeOwnMaterial`); capitals do not count. */
+  putMaterial(material: unknown): Promise<OwnMaterial>;
+  deleteMaterial(name: string): Promise<boolean>;
 
   /** Print cost settings; empty ones (without `updatedAt`) until the user saves any. */
   getCosts(): Promise<CostSettings>;
@@ -198,7 +212,7 @@ export interface LibraryStore {
 
   exportBackup(): Promise<Backup>;
   /**
-   * Adds what is missing; a part or profile whose id, or a printer whose name, exists stays as it is. Cost settings
+   * Adds what is missing; a part or profile whose id, or a printer or material whose name, exists stays as it is. Cost settings
    * are taken only while none were saved.
    */
   restoreBackup(backup: unknown): Promise<RestoreResult>;
@@ -261,12 +275,14 @@ export function normalizeProfile(input: unknown): FitProfile {
   }
   if (!p.printer.trim() || p.printer.length > MAX_PRINTER_NAME) throw new InputError("profile: printer name empty or too long");
   if (!(MATERIALS as readonly string[]).includes(p.material)) throw new InputError(`profile: unknown material ${p.material}`);
+  const ownMaterial = p.ownMaterial === undefined || p.ownMaterial === null ? undefined : checkMaterialName(p.ownMaterial);
   const nozzle: unknown = p.nozzle ?? DEFAULT_NOZZLE;
   if (!isNozzle(nozzle)) throw new InputError(`profile: unknown nozzle ${String(nozzle)}`);
   const profile: FitProfile = {
     id: p.id,
     printer: p.printer,
     material: p.material,
+    ...(ownMaterial === undefined ? {} : { ownMaterial }),
     ...(nozzle === DEFAULT_NOZZLE ? {} : { nozzle }),
     printed: { loose: strict(p.printed?.loose), slide: strict(p.printed?.slide), press: strict(p.printed?.press) },
     external: { loose: strict(p.external?.loose), slide: strict(p.external?.slide), press: strict(p.external?.press) },
@@ -394,15 +410,17 @@ const isText = (v: unknown, max = 1000): v is string => typeof v === "string" &&
 const iso = (v: unknown) => (typeof v === "string" && !Number.isNaN(Date.parse(v)) ? v : new Date().toISOString());
 
 /** Checks a whole backup file before anything is restored. */
-export function parseBackup(input: unknown): { profiles: FitProfile[]; parts: BackupPart[]; printers: CustomPrinter[]; costs?: CostSettings } {
+export function parseBackup(input: unknown): { profiles: FitProfile[]; parts: BackupPart[]; printers: CustomPrinter[]; materials: OwnMaterial[]; costs?: CostSettings } {
   const b = input as Partial<Backup> | null;
   if (!b || typeof b !== "object" || (b.format !== BACKUP_FORMAT && b.format !== LEGACY_BACKUP_FORMAT)) throw new InputError("not a Partailor backup file");
   if (typeof b.version !== "number" || b.version > BACKUP_VERSION) throw new InputError("backup is from a newer Partailor: update first");
   if (!Array.isArray(b.profiles) || !Array.isArray(b.parts)) throw new InputError("backup: profiles and parts missing");
   if (b.printers !== undefined && !Array.isArray(b.printers)) throw new InputError("backup: printers must be a list");
   const printers = (b.printers ?? []).map((p, i) => within(`backup printer ${i + 1}`, () => normalizePrinter(p)));
+  if (b.materials !== undefined && !Array.isArray(b.materials)) throw new InputError("backup: materials must be a list");
+  const materials = (b.materials ?? []).map((m, i) => within(`backup material ${i + 1}`, () => normalizeOwnMaterial(m)));
   const costs = b.costs === undefined || b.costs === null ? undefined : within("backup costs", () => normalizeCosts(b.costs));
-  return { profiles: b.profiles.map((p) => normalizeProfile(p)), parts: b.parts.map((p, i) => checkBackupPart(p, i)), printers, ...(costs && { costs }) };
+  return { profiles: b.profiles.map((p) => normalizeProfile(p)), parts: b.parts.map((p, i) => checkBackupPart(p, i)), printers, materials, ...(costs && { costs }) };
 }
 
 /** Runs a check and names where in the backup it failed. */

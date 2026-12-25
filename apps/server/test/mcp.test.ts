@@ -55,6 +55,23 @@ describe("MCP helpers", () => {
     await expect(nozzle({ nozzle: 0.5 })).rejects.toThrow("nozzle must be one of 0.2, 0.4, 0.6, 0.8");
   });
 
+  it("knows the user's own materials by name", async () => {
+    const store = new Store(":memory:");
+    const none = async () => undefined;
+    store.putMaterial({ name: "PETG-CF", base: "PETG", density: 1.3 });
+    const petg = { ...defaultProfile("PETG"), calibratedAt: { printed: "2026-12-01T00:00:00Z" } };
+    store.putProfile(petg);
+    const cf = await chooseProfile(store, { material: "petg-cf" }, none);
+    expect(cf.profile).toMatchObject({ material: "PETG", ownMaterial: "PETG-CF" });
+    expect(cf.source).toBe("estimated from the calibrated PETG profile of this printer");
+    store.putProfile({ ...cf.profile, calibratedAt: petg.calibratedAt });
+    expect(await chooseProfile(store, { material: "PETG-CF" }, none)).toMatchObject({ source: "calibrated", profile: { ownMaterial: "PETG-CF" } });
+    expect((await chooseProfile(store, { material: "PETG" }, none)).profile).toEqual(petg);
+    await expect(chooseProfile(store, { material: "Nylon" }, none)).rejects.toThrow("material must be one of PLA, PETG, ABS/ASA, TPU, PETG-CF");
+    const answer = (await handleRpc({ store, amsMaterial: none }, rpc("tools/call", { name: "get_fit_profile", arguments: { material: "PETG-CF" } }))) as { result: { content: { text: string }[] } };
+    expect(JSON.parse(answer.result.content[0]!.text)).toMatchObject({ material: "PETG-CF", behaves_like: "PETG", own_materials: [{ name: "PETG-CF", behaves_like: "PETG" }] });
+  });
+
   it("checks values against the parameters", () => {
     const params = parseCustomizer('d = 5; // [1:1:10]\nm = "a"; // [a:Round, b:Square]\non = true;\nsize = [1, 2];\nlabel = "x";\n');
     expect(cleanValues(params, { d: "8", m: "b", on: "false", size: [3, "4"], label: 7 })).toEqual({ values: { d: 8, m: "b", on: false, size: [3, 4], label: "7" }, notes: [] });

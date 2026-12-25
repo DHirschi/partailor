@@ -25,6 +25,7 @@ import {
   type HoleRow,
   type Rating,
   threadFits,
+  materialName,
 } from "@partailor/core";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { ProfileUpdate } from "../profiles";
@@ -235,7 +236,7 @@ function FitPanel({ setup, onSetup, profile, onSave, onClose, exportSlot, kind }
             disabled={!result.fits || saved || saving}
             onClick={() => save((current) => applyCalibration(current, kind, result))}
           >
-            {saved ? t("calibration.saved") : t("calibration.save", { profile: profile.material })}
+            {saved ? t("calibration.saved") : t("calibration.save", { profile: materialName(profile) })}
           </button>
           {error && <p className="chat-note error" role="alert" data-testid="calibration-error">{t("calibration.saveFailed", { error })}</p>}
           <button className={`back${saved ? " primary" : ""}`} onClick={onClose} data-testid="calibration-done">
@@ -384,7 +385,7 @@ function HolePanel({ setup, onSetup, profile, onSave, onClose, exportSlot, kind 
             disabled={result.values.length === 0 || saved || saving}
             onClick={() => save((current) => applyHoleTest(current, kind, result))}
           >
-            {saved ? t("calibration.saved") : t("calibration.save", { profile: profile.material })}
+            {saved ? t("calibration.saved") : t("calibration.save", { profile: materialName(profile) })}
           </button>
           {error && <p className="chat-note error" role="alert" data-testid="calibration-error">{t("calibration.saveFailed", { error })}</p>}
           <button className={`back${saved ? " primary" : ""}`} onClick={onClose} data-testid="calibration-done">

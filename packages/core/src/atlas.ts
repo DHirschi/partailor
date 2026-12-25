@@ -60,10 +60,10 @@ export function checkAtlasEntry(input: unknown): AtlasEntry | string {
   };
 }
 
-/** What a calibrated profile can share: only the calibrated tests, and only the month. */
+/** What a calibrated profile can share: only the calibrated tests, and only the month. Own materials stay out: the atlas compares built-in ones. */
 export function atlasEntryFromProfile(p: FitProfile): AtlasEntry | undefined {
   const at = p.calibratedAt.external ?? p.calibratedAt.printed;
-  if (!at) return undefined;
+  if (!at || p.ownMaterial !== undefined) return undefined;
   return {
     printer: p.printer,
     material: p.material,

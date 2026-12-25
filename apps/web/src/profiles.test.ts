@@ -1,6 +1,6 @@
-import { defaultProfile, findProfile } from "@partailor/core";
+import { defaultProfile, findProfile, startingProfileInfo } from "@partailor/core";
 import { expect, it } from "vitest";
-import { currentProfile, madeForOther, movedProfiles, nozzleOfPrinter, withNozzle } from "./profiles";
+import { currentProfile, madeForOther, movedProfiles, renamedMaterial, nozzleOfPrinter, withNozzle } from "./profiles";
 
 it("takes a renamed printer's profiles along under their old ids", () => {
   const pla = { ...defaultProfile("PLA", "Old"), holeComp: 0.3 };
@@ -53,4 +53,25 @@ it("finds today's profile for what a part was made with", () => {
   // Never saved: the values a new profile would start with, for the same printer, material and nozzle.
   const fresh = currentProfile([], made);
   expect([fresh.printer, fresh.material, fresh.nozzle]).toEqual(["A", "PLA", 0.6]);
+});
+
+const cf = (printer = "A", nozzle: 0.4 | 0.6 = 0.4) => startingProfileInfo("PETG", printer, [], [], nozzle, "PETG-CF").profile;
+
+it("takes the profiles of a renamed own material along, of every printer, and replaces none", () => {
+  const all = [cf(), cf("B"), cf("A", 0.6), defaultProfile("PETG", "A"), { ...cf("B"), id: "x", ownMaterial: "Carbon" }];
+  const moved = renamedMaterial(all, "petg-cf", "Carbon");
+  expect(moved.map((p) => [p.id, p.ownMaterial])).toEqual([[cf().id, "Carbon"], [cf("A", 0.6).id, "Carbon"]]);
+  expect(renamedMaterial([cf()], "PETG-CF", "Petg-CF").map((p) => p.ownMaterial)).toEqual(["Petg-CF"]);
+});
+
+it("moves own materials with a renamed printer beside the plain ones", () => {
+  expect(movedProfiles([cf("Old"), defaultProfile("PETG", "New")], "Old", "New").map((p) => p.ownMaterial)).toEqual(["PETG-CF"]);
+});
+
+it("finds today's profile and printer of a part in an own material", () => {
+  const now = { ...cf(), ownMaterial: "Carbon", holeComp: 0.4 };
+  const list = [{ name: "Carbon", base: "ABS/ASA" as const }];
+  expect(currentProfile([defaultProfile("PETG", "A"), now], cf(), list)).toEqual({ ...now, material: "ABS/ASA" });
+  expect(currentProfile([defaultProfile("PETG", "A")], cf(), [])).toMatchObject({ material: "PETG", ownMaterial: "PETG-CF" });
+  expect(madeForOther(cf(), [{ ...cf(), printer: "B" }], "B", 0.4)).toBeUndefined();
 });

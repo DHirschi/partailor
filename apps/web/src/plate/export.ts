@@ -1,5 +1,5 @@
 /** Builds the 3MF for the print plate: every piece as often as asked, arranged on as many plates of the chosen printer as needed. */
-import { arrange, bambuObjectSettings, costRates, DEFAULT_WATTS, estimateFilament, estimatePrintTime, footprint, P2S_BED, placeMesh, plateOrigin, printCost, WARM_UP, write3mf, type Bed, type CostSettings, type PrintCost } from "@partailor/core";
+import { arrange, bambuObjectSettings, costRates, DEFAULT_WATTS, estimateFilament, estimatePrintTime, footprint, P2S_BED, placeMesh, plateOrigin, printCost, WARM_UP, write3mf, type Bed, type CostSettings, findOwnMaterial, materialName, type OwnMaterial, type PrintCost } from "@partailor/core";
 import type { PlateItem } from "./store";
 
 export interface PlateLayout {
@@ -67,9 +67,10 @@ export function plateSeconds(items: PlateItem[], plates: number, speedFactor = 1
  * Cost of the plate on a printer drawing `watts`: filament per piece at its material's price, power and wear for the
  * whole time. No filament cost when a spool price is missing, so the total never silently leaves out a material.
  */
-export function plateCost(items: PlateItem[], seconds: number, costs: CostSettings, watts = DEFAULT_WATTS): PrintCost & { missing: string[] } {
-  const missing = [...new Set(items.filter((i) => costs.perKg[i.material] === undefined).map((i) => i.material))];
-  const filament = missing.length ? undefined : items.reduce((sum, i) => sum + (i.grams * i.count * costs.perKg[i.material]!) / 1000, 0);
+export function plateCost(items: PlateItem[], seconds: number, costs: CostSettings, watts = DEFAULT_WATTS, own: readonly OwnMaterial[] = []): PrintCost & { missing: string[] } {
+  const price = (i: PlateItem) => costRates(costs, i.material, watts, findOwnMaterial(own, i.ownMaterial)?.pricePerKg).perKg;
+  const missing = [...new Set(items.filter((i) => price(i) === undefined).map(materialName))];
+  const filament = missing.length ? undefined : items.reduce((sum, i) => sum + (i.grams * i.count * price(i)!) / 1000, 0);
   const { perKg: _, ...rest } = costRates(costs, items[0]?.material ?? "PLA", watts);
   const c = printCost(0, seconds, rest);
   const out: PrintCost & { missing: string[] } = { ...c, missing };

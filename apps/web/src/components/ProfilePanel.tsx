@@ -1,5 +1,5 @@
 import { useCustomPrinters } from "../printers";
-import { DEFAULT_NOZZLE, NOZZLES, nozzleOf, type Nozzle, HOLE_TYPES, atlasEntryFromProfile, atlasIsWide, type Drift, type Mate, type StartInfo, atlasIssueUrl, calibrationState, encodeFitCode, FITS, type ProfileChange, MATERIALS, MAX_PRINTER_NAME, PRINTER_GROUPS, PRINTERS, type Fit, type FitChange, type FitProfile, type Material, threadFits } from "@partailor/core";
+import { DEFAULT_NOZZLE, NOZZLES, nozzleOf, type Nozzle, HOLE_TYPES, atlasEntryFromProfile, atlasIsWide, type Drift, type Mate, type StartInfo, atlasIssueUrl, calibrationState, encodeFitCode, FITS, type ProfileChange, MATERIALS, MAX_PRINTER_NAME, PRINTER_GROUPS, PRINTERS, type Fit, type FitChange, type FitProfile, type Material, materialName, type OwnMaterial, sameMaterialName, threadFits } from "@partailor/core";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SOURCE_URL } from "../mode";
@@ -10,7 +10,10 @@ import { fixed, signedMm } from "../num";
 interface Props {
   profile: FitProfile;
   material: Material;
-  onMaterial: (m: Material) => void;
+  onMaterial: (m: Material, own?: string) => void;
+  ownMaterials: readonly OwnMaterial[];
+  /** Opens the own materials in the settings; absent while calibrating. */
+  onOwnMaterial?: () => void;
   /** Absent while calibrating: the printer stays fixed then. */
   onPrinter?: (name: string) => void;
   /** Absent while calibrating, like the printer. */
@@ -33,13 +36,21 @@ interface Props {
   suggestion?: { changes: FitChange[]; drift?: Drift[]; onApply: () => void; onDismiss: () => void };
 }
 
-export function ProfilePanel({ profile, material, onMaterial, onPrinter, onNozzle, savedPrinters = [], rated, counts, start, onUndo, onReset, onCalibrate, suggestion }: Props) {
+/** Values of the material picker besides the built-in materials. */
+const OWN = "own:";
+const ADD_OWN = "+own";
+
+export function ProfilePanel({ profile, material, onMaterial, ownMaterials, onOwnMaterial, onPrinter, onNozzle, savedPrinters = [], rated, counts, start, onUndo, onReset, onCalibrate, suggestion }: Props) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const mm = signedMm;
   const holeLabel = useHoleLabel();
   const state = calibrationState(profile);
   const badge = { none: "badge-warn", partial: "badge-info", full: "badge-ok" }[state];
+
+  // A part may bring a material that is no longer in the list.
+  const listed = profile.ownMaterial === undefined || ownMaterials.some((m) => sameMaterialName(m.name, profile.ownMaterial));
+  const shownOwn: Pick<OwnMaterial, "name" | "base">[] = listed ? [...ownMaterials] : [...ownMaterials, { name: profile.ownMaterial!, base: material }];
 
   return (
     <section className="profile">
@@ -61,10 +72,26 @@ export function ProfilePanel({ profile, material, onMaterial, onPrinter, onNozzl
         )}
         <div className="field">
           <label htmlFor="material">{t("profile.material")}</label>
-          <select id="material" value={material} onChange={(e) => onMaterial(e.target.value as Material)}>
+          <select
+            id="material"
+            value={profile.ownMaterial === undefined ? material : `${OWN}${profile.ownMaterial}`}
+            onChange={(e) => {
+              const v = e.target.value;
+              if (v === ADD_OWN) return onOwnMaterial?.();
+              if (!v.startsWith(OWN)) return onMaterial(v as Material);
+              const own = shownOwn.find((m) => m.name === v.slice(OWN.length));
+              if (own) onMaterial(own.base, own.name);
+            }}
+          >
             {MATERIALS.map((m) => (
               <option key={m} value={m}>{m}</option>
             ))}
+            {shownOwn.length > 0 && (
+              <optgroup label={t("materials.own")}>
+                {shownOwn.map((m) => <option key={m.name} value={`${OWN}${m.name}`}>{m.name}</option>)}
+              </optgroup>
+            )}
+            {onOwnMaterial && <option value={ADD_OWN}>{t("materials.addOption")}</option>}
           </select>
         </div>
         {onNozzle && (
@@ -76,6 +103,7 @@ export function ProfilePanel({ profile, material, onMaterial, onPrinter, onNozzl
           </div>
         )}
       </div>
+      {profile.ownMaterial !== undefined && <p className="small muted" data-testid="material-hint">{t("materials.behavesLike", { material: profile.material })}</p>}
       {nozzleOf(profile) !== DEFAULT_NOZZLE && <p className="small muted" data-testid="nozzle-hint">{t("profile.nozzleHint", { mm: fixed(nozzleOf(profile), 1) })}</p>}
       <Learned rated={rated} improved={(profile.history ?? []).filter((h) => h.source === "feedback").length} />
       <Start profile={profile} start={start} />
@@ -294,7 +322,7 @@ function Start({ profile, start }: { profile: FitProfile; start?: StartInfo }) {
     );
   }
   if (start?.kind === "own" && start.from) {
-    return <p className="atlas small muted" data-testid="profile-start">{start.fromNozzle ? t("profile.startNozzle", { from: fixed(start.fromNozzle, 1) }) : t("profile.startOwn", { from: start.from, material: profile.material })}</p>;
+    return <p className="atlas small muted" data-testid="profile-start">{start.fromNozzle ? t("profile.startNozzle", { from: fixed(start.fromNozzle, 1) }) : t("profile.startOwn", { from: start.from, material: materialName(profile) })}</p>;
   }
   if (start?.kind === "atlas" && start.atlas) {
     const a = start.atlas;

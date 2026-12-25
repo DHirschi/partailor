@@ -42,4 +42,12 @@ describe("plate time and cost", () => {
     expect(without.filament).toBeUndefined();
     expect(without.total).toBeCloseTo(0.54, 6);
   });
+
+  it("takes an own material's price, else the one of the material it behaves like", () => {
+    const cf = { ...item("a", box(20, 20, 10)), material: "PETG" as const, ownMaterial: "PETG-CF", grams: 100 };
+    const costs = { perKg: { PETG: 30 }, currency: "€" };
+    expect(plateCost([cf], 0, costs, 100, [{ name: "PETG-CF", base: "PETG", pricePerKg: 50 }]).filament).toBeCloseTo(5);
+    expect(plateCost([cf], 0, costs, 100, [{ name: "PETG-CF", base: "PETG" }]).filament).toBeCloseTo(3);
+    expect(plateCost([cf], 0, { ...costs, perKg: {} }, 100, []).missing).toEqual(["PETG-CF"]);
+  });
 });

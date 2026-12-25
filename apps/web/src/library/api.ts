@@ -4,7 +4,7 @@
  * same `LibraryStore` interface from @partailor/core. The browser-only build always uses IndexedDB.
  */
 import { STATIC } from "../mode";
-import type { Backup, CostSettings, CustomPrinter, Feedback, FitProfile, LibraryStore, Part, PartSummary, ProfileFeedback, RestoreResult, Version, VersionInput } from "@partailor/core";
+import type { Backup, CostSettings, CustomPrinter, Feedback, FitProfile, LibraryStore, OwnMaterial, Part, PartSummary, ProfileFeedback, RestoreResult, Version, VersionInput } from "@partailor/core";
 
 export { PRINT_RATINGS as RATINGS } from "@partailor/core";
 export type {
@@ -69,6 +69,9 @@ export const serverLibrary: AppLibrary = {
   listPrinters: () => call<CustomPrinter[]>("api/printers"),
   putPrinter: (p) => call<CustomPrinter>(`api/printers/${enc((p as CustomPrinter).name)}`, { method: "PUT", body: p }),
   deletePrinter: (name) => orMissing(call<void>(`api/printers/${enc(name)}`, { method: "DELETE" }).then(() => true), false),
+  listMaterials: () => call<OwnMaterial[]>("api/materials"),
+  putMaterial: (m) => call<OwnMaterial>(`api/materials/${enc((m as OwnMaterial).name)}`, { method: "PUT", body: m }),
+  deleteMaterial: (name) => orMissing(call<void>(`api/materials/${enc(name)}`, { method: "DELETE" }).then(() => true), false),
   getCosts: () => call<CostSettings>("api/costs"),
   putCosts: (c) => call<CostSettings>("api/costs", { method: "PUT", body: c }),
 
@@ -129,6 +132,9 @@ function browserLibrary(): AppLibrary {
     listPrinters: use("listPrinters"),
     putPrinter: use("putPrinter"),
     deletePrinter: use("deletePrinter"),
+    listMaterials: use("listMaterials"),
+    putMaterial: use("putMaterial"),
+    deleteMaterial: use("deleteMaterial"),
     getCosts: use("getCosts"),
     putCosts: use("putCosts"),
     listParts: use("listParts"),

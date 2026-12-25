@@ -9,8 +9,12 @@
  */
 import {
   cleanPrinterName,
+  currentMaterial,
   DEFAULT_PRINTER,
+  findOwnMaterial,
   findProfile,
+  materialName,
+  sameMaterialName,
   MATERIALS,
   PRINTERS,
   TRACE_DEFINES,
@@ -36,6 +40,7 @@ import {
   checkName,
   type FitProfile,
   type Material,
+  type MaterialChoice,
   type Param,
   type ScadValue,
 } from "@partailor/core";
@@ -166,9 +171,20 @@ export interface ProfileChoice {
 export async function chooseProfile(store: Store, args: { printer?: unknown; material?: unknown; nozzle?: unknown }, amsMaterial: (printer: string) => Promise<Material | undefined>): Promise<ProfileChoice> {
   const saved = store.listProfiles();
   const printer = typeof args.printer === "string" && args.printer.trim() ? resolvePrinter(store, args.printer) : defaultPrinter(saved);
-  if (args.material !== undefined && !isMaterial(args.material)) throw new ToolError(`material must be one of ${MATERIALS.join(", ")}`);
-  const material = (args.material as Material | undefined) ?? (await amsMaterial(printer)) ?? "PLA";
+  const material = args.material === undefined ? { material: (await amsMaterial(printer)) ?? "PLA" } : askedMaterial(store, saved, args.material);
   return profileOf(saved, printer, material, askedNozzle(args.nozzle) ?? usualNozzle(saved, printer));
+}
+
+/** A built-in material, or an own one: from the user's list, or deleted there but still with a profile. */
+function askedMaterial(store: Store, saved: FitProfile[], asked: unknown): MaterialChoice {
+  if (isMaterial(asked)) return { material: asked };
+  const list = store.listMaterials();
+  const name = typeof asked === "string" ? asked : undefined;
+  const own = findOwnMaterial(list, name);
+  if (own) return { material: own.base, ownMaterial: own.name };
+  const profile = name === undefined ? undefined : saved.find((p) => p.ownMaterial !== undefined && sameMaterialName(p.ownMaterial, name));
+  if (profile) return { material: profile.material, ownMaterial: profile.ownMaterial! };
+  throw new ToolError(`material must be one of ${[...MATERIALS, ...list.map((m) => m.name)].join(", ")}`);
 }
 
 function askedNozzle(asked: unknown): Nozzle | undefined {
@@ -178,35 +194,39 @@ function askedNozzle(asked: unknown): Nozzle | undefined {
   return n;
 }
 
-function profileOf(saved: FitProfile[], printer: string, material: Material, nozzle: Nozzle): ProfileChoice {
-  const own = findProfile(saved, printer, material, nozzle);
+function profileOf(saved: FitProfile[], printer: string, { material, ownMaterial }: MaterialChoice, nozzle: Nozzle): ProfileChoice {
+  const own = findProfile(saved, printer, material, nozzle, ownMaterial);
   if (own) return { profile: own, source: own.calibratedAt.printed || own.calibratedAt.external ? "calibrated" : "saved, not calibrated" };
-  const { profile, start } = startingProfileInfo(material, printer, saved, undefined, nozzle);
+  const { profile, start } = startingProfileInfo(material, printer, saved, undefined, nozzle, ownMaterial);
   const source = start.kind === "own" ? `estimated from the calibrated ${start.fromNozzle ? `${start.fromNozzle} mm nozzle` : start.from} profile of this printer` : start.kind === "atlas" ? `tolerance atlas median (${start.atlas?.count} prints)` : "generic starting values";
   return { profile, source };
 }
 
 /** The profile for a new version: the part's own printer and material (as calibrated today) where none is asked for. */
-async function profileForVersion(ctx: McpContext, last: FitProfile, args: Record<string, unknown>, ams: (printer: string) => Promise<Material | undefined>): Promise<ProfileChoice> {
-  const material = args.material === undefined ? last.material : args.material;
+function profileForVersion(ctx: McpContext, last: FitProfile, args: Record<string, unknown>): ProfileChoice {
+  const saved = ctx.store.listProfiles();
+  const lasts = currentMaterial(last, saved, ctx.store.listMaterials());
+  const same = args.material === undefined || (typeof args.material === "string" && [materialName(lasts), materialName(last)].some((name) => sameMaterialName(name, args.material as string)));
+  const material = same ? lasts : askedMaterial(ctx.store, saved, args.material);
   if (typeof args.printer === "string" && args.printer.trim()) {
-    const same = samePrinter(resolvePrinter(ctx.store, args.printer), last.printer);
-    return chooseProfile(ctx.store, { ...args, material, nozzle: args.nozzle ?? (same ? nozzleOf(last) : undefined) }, ams);
+    const printer = resolvePrinter(ctx.store, args.printer);
+    return profileOf(saved, printer, material, askedNozzle(args.nozzle) ?? (samePrinter(printer, last.printer) ? nozzleOf(last) : usualNozzle(saved, printer)));
   }
   const nozzle = askedNozzle(args.nozzle) ?? nozzleOf(last);
-  if (!isMaterial(material)) throw new ToolError(`material must be one of ${MATERIALS.join(", ")}`);
-  const saved = ctx.store.listProfiles();
   // A calibrated profile that is gone from the library lives on in the version.
   const calibrated = last.calibratedAt.printed || last.calibratedAt.external;
-  if (calibrated && material === last.material && nozzle === nozzleOf(last) && !findProfile(saved, last.printer, material, nozzle)) return { profile: last, source: "from the part's last version" };
+  if (calibrated && same && nozzle === nozzleOf(last) && !findProfile(saved, last.printer, material.material, nozzle, material.ownMaterial)) return { profile: last, source: "from the part's last version" };
   return profileOf(saved, last.printer, material, nozzle);
 }
+
+/** The material as the user calls it, and for an own one what it behaves like. */
+const materialReport = (p: FitProfile) => ({ material: materialName(p), ...(p.ownMaterial === undefined ? {} : { behaves_like: p.material }) });
 
 function profileSummary({ profile, source }: ProfileChoice) {
   return {
     name: profileName(profile),
     printer: profile.printer,
-    material: profile.material,
+    ...materialReport(profile),
     nozzle_mm: nozzleOf(profile),
     ...(profile.nozzle ? { layer_heights_mm: layersFor(profile.nozzle), min_wall_mm: minWall(profile.nozzle) } : {}),
     source,
@@ -225,7 +245,7 @@ type Content = { type: "text"; text: string } | { type: "image"; data: string; m
 
 const PROFILE_ARGS = {
   printer: { type: "string", description: "Printer name as in Partailor, e.g. \"Bambu Lab P2S\". Default: the printer calibrated last." },
-  material: { type: "string", enum: [...MATERIALS], description: "Default: the filament loaded in that printer's AMS (Home Assistant add-on), else PLA." },
+  material: { type: "string", description: `${MATERIALS.join(", ")}, or the name of one of the user's own materials (listed by get_fit_profile). Default: the filament loaded in that printer's AMS (Home Assistant add-on), else PLA.` },
   nozzle: { type: "number", enum: [...NOZZLES], description: "Nozzle diameter in mm. Default: 0.4, or the only one the printer has profiles for; for a new version, the part's own." },
 };
 
@@ -460,8 +480,9 @@ export async function callTool(ctx: McpContext, name: string, args: Record<strin
   switch (name) {
     case "get_fit_profile": {
       const choice = await chooseProfile(ctx.store, args, ams);
+      const own = ctx.store.listMaterials();
       const others = ctx.store.listProfiles().map((p) => profileName(p));
-      return { content: [{ type: "text", text: JSON.stringify({ ...profileSummary(choice), saved_profiles: others }, null, 1) }] };
+      return { content: [{ type: "text", text: JSON.stringify({ ...profileSummary(choice), saved_profiles: others, ...(own.length ? { own_materials: own.map((m) => ({ name: m.name, behaves_like: m.base })) } : {}) }, null, 1) }] };
     }
     case "design_guide": {
       const guide = systemPrompt(librarySource())
@@ -502,7 +523,7 @@ export async function callTool(ctx: McpContext, name: string, args: Record<strin
       const n = asNumber(limit);
       if (n === undefined || n < 1) throw new ToolError("limit must be a number from 1 to 200");
       const found = ctx.store.listParts(query.trim());
-      const parts = found.slice(0, Math.min(200, Math.floor(n))).map((p) => ({ part_id: p.id, name: p.name, tags: p.tags, material: p.latest.material, versions: p.versions, last_rating: p.lastRating, updated_at: p.updatedAt }));
+      const parts = found.slice(0, Math.min(200, Math.floor(n))).map((p) => ({ part_id: p.id, name: p.name, tags: p.tags, material: materialName(p.latest), versions: p.versions, last_rating: p.lastRating, updated_at: p.updatedAt }));
       return { content: [{ type: "text", text: JSON.stringify({ total: found.length, parts }) }] };
     }
     case "get_part": {
@@ -520,13 +541,13 @@ export async function callTool(ctx: McpContext, name: string, args: Record<strin
         tags: part.tags,
         version: v.n,
         printer: v.profile.printer,
-        material: v.profile.material,
+        ...materialReport(v.profile),
         nozzle_mm: nozzleOf(v.profile),
         values: v.values,
         history: part.history.map((h) => ({
           version: h.n,
           created_at: h.createdAt,
-          material: h.material,
+          material: materialName(h),
           profile: h.profileName,
           note: h.note,
           ratings: h.feedback.map(({ rating, mate, fit, severity, note, createdAt }) => ({ rating, mate, fit, severity, note, created_at: createdAt })),
@@ -539,7 +560,7 @@ export async function callTool(ctx: McpContext, name: string, args: Record<strin
       const partId = typeof args.part_id === "string" && args.part_id ? args.part_id : undefined;
       const last = partId ? ctx.store.getPart(partId)?.history[0]?.n : undefined;
       if (partId && last === undefined) throw new ToolError(`unknown part ${partId}`);
-      const choice = partId ? await profileForVersion(ctx, ctx.store.getVersion(partId, last!)!.profile, args, ams) : await chooseProfile(ctx.store, args, ams);
+      const choice = partId ? profileForVersion(ctx, ctx.store.getVersion(partId, last!)!.profile, args) : await chooseProfile(ctx.store, args, ams);
       const code = args.code;
       if (typeof code !== "string" || !code.trim()) throw new ToolError("code is empty");
       const params = parseCustomizer(code);

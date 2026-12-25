@@ -2,8 +2,9 @@ import i18n from "i18next";
 import { errorText } from "./errorText";
 import { storageKey } from "./mode";
 import { readJson, readTabText, writeJson, writeTabText, writeText } from "./storage";
-import { isNozzle, nozzleOf, usualNozzle, type Nozzle, cleanPrinterName, detectDrift, findProfile, MATERIALS, DEFAULT_PRINTER, ratedCounts, resetToStart, samePrinter, startingProfileInfo, suggestProfile, type FitProfile, type Material, type StartInfo } from "@partailor/core";
+import { isNozzle, nozzleOf, usualNozzle, type Nozzle, cleanPrinterName, detectDrift, currentMaterial, findOwnMaterial, findProfile, materialName, sameMaterialName, MATERIALS, DEFAULT_PRINTER, ratedCounts, resetToStart, samePrinter, startingProfileInfo, suggestProfile, type FitProfile, type Material, type MaterialChoice, type OwnMaterial, type StartInfo } from "@partailor/core";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useOwnMaterials } from "./materials";
 import { library, LOCAL_FALLBACK, RETRY_MS, type ProfileFeedback } from "./library/api";
 
 // Profiles live in the library (the server's SQLite database, or IndexedDB in a
@@ -14,6 +15,8 @@ import { library, LOCAL_FALLBACK, RETRY_MS, type ProfileFeedback } from "./libra
 // parts would not fit, and what is calibrated meanwhile would be lost.
 const LEGACY_KEY = storageKey("profiles");
 const ACTIVE_KEY = storageKey("material");
+/** Name of the own material in use; ACTIVE_KEY then holds the one it behaves like. */
+const OWN_KEY = storageKey("ownMaterial");
 const PRINTER_KEY = storageKey("printer");
 /** Which nozzle is in which printer: { "bambu lab p2s": 0.6 }. */
 const NOZZLES_KEY = storageKey("nozzles");
@@ -32,18 +35,20 @@ export function nozzleOfPrinter(map: NozzleMap, printer: string, profiles: reado
 export function madeForOther(made: FitProfile, profiles: readonly FitProfile[], printer: string, nozzle: Nozzle): { printer: string; nozzle: Nozzle } | undefined {
   const wanted = nozzleOf(made);
   // A renamed printer keeps its profiles' ids: then it is the same one.
-  const same = samePrinter(made.printer, printer) || findProfile(profiles, printer, made.material, wanted)?.id === made.id;
+  const same = samePrinter(made.printer, printer) || findProfile(profiles, printer, made.material, wanted, made.ownMaterial)?.id === made.id;
   return same && wanted === nozzle ? undefined : { printer: same ? printer : made.printer, nozzle: wanted };
 }
 
-/** Today's profile for the printer, material and nozzle a part was made with. */
-export function currentProfile(profiles: readonly FitProfile[], made: FitProfile): FitProfile {
+/** Today's profile for the printer, material and nozzle a part was made with; `list` holds the own materials. */
+export function currentProfile(profiles: readonly FitProfile[], made: FitProfile, list: readonly OwnMaterial[] = []): FitProfile {
   const nozzle = nozzleOf(made);
+  const { material, ownMaterial } = currentMaterial(made, profiles, list);
+  const kept = profiles.find((p) => p.id === made.id && sameMaterialName(p.ownMaterial, ownMaterial) && (ownMaterial !== undefined || p.material === material) && nozzleOf(p) === nozzle);
   // A renamed printer's profile keeps its id.
   return (
-    profiles.find((p) => p.id === made.id && p.material === made.material && nozzleOf(p) === nozzle) ??
-    findProfile(profiles, made.printer, made.material, nozzle) ??
-    startingProfileInfo(made.material, made.printer, profiles, undefined, nozzle).profile
+    (kept && kept.material !== material ? { ...kept, material } : kept) ??
+    findProfile(profiles, made.printer, material, nozzle, ownMaterial) ??
+    startingProfileInfo(material, made.printer, profiles, undefined, nozzle, ownMaterial).profile
   );
 }
 
@@ -71,7 +76,15 @@ async function loadFromLibrary(): Promise<Record<string, FitProfile>> {
 /** The profiles of printer `from` under its new name `to`, without those `to` already has. */
 export function movedProfiles(all: readonly FitProfile[], from: string, to: string): FitProfile[] {
   const moving = all.filter((p) => samePrinter(p.printer, from));
-  return moving.filter((p) => !all.some((o) => !moving.includes(o) && o.material === p.material && nozzleOf(o) === nozzleOf(p) && samePrinter(o.printer, to))).map((p) => ({ ...p, printer: cleanPrinterName(to) }));
+  return moving.filter((p) => !all.some((o) => !moving.includes(o) && sameMaterialName(materialName(o), materialName(p)) && nozzleOf(o) === nozzleOf(p) && samePrinter(o.printer, to))).map((p) => ({ ...p, printer: cleanPrinterName(to) }));
+}
+
+/** The profiles of the own material `from` under its new name `to`, without those `to` already has. */
+export function renamedMaterial(all: readonly FitProfile[], from: string, to: string): FitProfile[] {
+  const moving = all.filter((p) => p.ownMaterial !== undefined && sameMaterialName(p.ownMaterial, from));
+  return moving
+    .filter((p) => !all.some((o) => !moving.includes(o) && o.ownMaterial !== undefined && sameMaterialName(o.ownMaterial, to) && nozzleOf(o) === nozzleOf(p) && samePrinter(o.printer, p.printer)))
+    .map((p) => ({ ...p, ownMaterial: to }));
 }
 
 export function useProfiles() {
@@ -83,10 +96,17 @@ export function useProfiles() {
   }, []);
   const [store, setStore] = useState<ProfileStore>("loading");
   const [error, setError] = useState<string>();
-  const [material, setMaterial] = useState<Material>(() => {
+  const [chosen, setChosen] = useState<MaterialChoice>(() => {
     const m = readTabText(ACTIVE_KEY);
-    return (MATERIALS as readonly string[]).includes(m ?? "") ? (m as Material) : "PLA";
+    const own = readTabText(OWN_KEY);
+    return { material: (MATERIALS as readonly string[]).includes(m ?? "") ? (m as Material) : "PLA", ...(own ? { ownMaterial: own } : {}) };
   });
+  const setMaterial = useCallback((material: Material, ownMaterial?: string) => setChosen({ material, ...(ownMaterial === undefined ? {} : { ownMaterial }) }), []);
+  const ownMaterials = useOwnMaterials();
+  const listed = findOwnMaterial(ownMaterials, chosen.ownMaterial);
+  // What it behaves like may have been changed since it was chosen.
+  const material = listed?.base ?? chosen.material;
+  const ownMaterial = listed?.name ?? chosen.ownMaterial;
 
   useEffect(() => {
     let cancelled = false;
@@ -118,6 +138,7 @@ export function useProfiles() {
   }, []);
 
   useEffect(() => void writeTabText(ACTIVE_KEY, material), [material]);
+  useEffect(() => void writeTabText(OWN_KEY, ownMaterial ?? ""), [ownMaterial]);
   useEffect(() => void writeTabText(PRINTER_KEY, printer), [printer]);
   /** Printers with saved (e.g. calibrated) profiles, so typed-in names stay in the picker. */
   const savedPrinters = useMemo(() => [...new Set(Object.values(stored).map((p) => p.printer))], [stored]);
@@ -137,9 +158,9 @@ export function useProfiles() {
     [printer],
   );
   const nozzle = nozzleOfPrinter(nozzles, printer, Object.values(stored));
-  const saved = findProfile(Object.values(stored), printer, material, nozzle);
+  const saved = useMemo(() => findProfile(Object.values(stored), printer, material, nozzle, ownMaterial), [stored, printer, material, nozzle, ownMaterial]);
   // An unsaved profile starts from another material calibrated on this printer, the atlas, or generic values.
-  const starting = useMemo(() => (saved ? undefined : startingProfileInfo(material, printer, Object.values(stored), undefined, nozzle)), [saved, material, printer, nozzle, stored]);
+  const starting = useMemo(() => (saved ? undefined : startingProfileInfo(material, printer, Object.values(stored), undefined, nozzle, ownMaterial)), [saved, material, ownMaterial, printer, nozzle, stored]);
   const profile = saved ?? starting!.profile;
   /** Where the values of an unsaved profile come from; undefined once it is saved. */
   const start: StartInfo | undefined = starting?.start;
@@ -176,20 +197,21 @@ export function useProfiles() {
   const resetProfile = useCallback(async () => {
     if (store === "loading") throw new Error(i18n.t("error.offline"));
     const all = store === "local" ? Object.values(stored) : await library.listProfiles();
-    const current = all.find((p) => p.id === profile.id);
-    if (!current) return;
+    const found = all.find((p) => p.id === profile.id);
+    if (!found) return;
+    const current = { ...found, material: profile.material };
     const others = all.filter((p) => p.id !== current.id);
     const fresh = resetToStart(current, others);
     // Without a saved profile the panel also tells where the values come from. A renamed printer's profile keeps
     // its entry instead: its id leads to its ratings.
-    if (startingProfileInfo(current.material, current.printer, others, undefined, nozzleOf(current)).profile.id === current.id) {
+    if (startingProfileInfo(current.material, current.printer, others, undefined, nozzleOf(current), current.ownMaterial).profile.id === current.id) {
       if (store === "library") await library.deleteProfile(current.id);
       setStored((s) => Object.fromEntries(Object.entries(s).filter(([id]) => id !== current.id)));
     } else {
       if (store === "library") await library.putProfile(fresh);
       setStored((s) => ({ ...s, [fresh.id]: fresh }));
     }
-  }, [store, stored, profile.id]);
+  }, [store, stored, profile.id, profile.material]);
   /**
    * Takes the profiles of a renamed printer along. They keep their ids, so the ratings of its parts still count. A
    * material the new name already has a profile for stays with the old name: nothing is overwritten.
@@ -206,7 +228,19 @@ export function useProfiles() {
     [store, stored, nozzles, setNozzle],
   );
 
-  return { profile, start, printer, setPrinter, savedPrinters, nozzle, setNozzle, material, setMaterial, saved: !!saved, profiles: stored, saveProfile, resetProfile, renamePrinter, store, error };
+  /** Takes the profiles of a renamed own material along, for every printer; they keep their ids like above. */
+  const renameMaterial = useCallback(
+    async (from: string, to: string) => {
+      if (store === "loading") throw new Error(i18n.t("error.offline"));
+      const next = renamedMaterial(store === "local" ? Object.values(stored) : await library.listProfiles(), from, to);
+      for (const p of next) if (store === "library") await library.putProfile(p);
+      setStored((s) => ({ ...s, ...Object.fromEntries(next.map((p) => [p.id, p])) }));
+      setChosen((c) => (c.ownMaterial !== undefined && sameMaterialName(c.ownMaterial, from) ? { ...c, ownMaterial: to } : c));
+    },
+    [store, stored],
+  );
+
+  return { profile, start, printer, setPrinter, savedPrinters, nozzle, setNozzle, material, ownMaterial, setMaterial, ownMaterials, renameMaterial, saved: !!saved, profiles: stored, saveProfile, resetProfile, renamePrinter, store, error };
 }
 
 const DISMISSED_KEY = storageKey("dismissedSuggestions");

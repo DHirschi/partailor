@@ -1,8 +1,9 @@
 import { useTranslation } from "react-i18next";
 import { downloadBlob } from "../download";
 import { useCosts } from "../costs";
+import { useOwnMaterials } from "../materials";
 import { useMemo } from "react";
-import { formatDuration, nozzleOf, oversize, SPEED_FACTOR, type PrinterSpec } from "@partailor/core";
+import { formatDuration, materialName, nozzleOf, oversize, SPEED_FACTOR, type PrinterSpec } from "@partailor/core";
 import { buildPlate3mf, pieceSize, plateCost, plateCount, plateGrams, plateLayout, plateSeconds } from "../plate/export";
 import { clearPlate, platePrints, type PlatePrint, removeFromPlate, setPlateCount, setPlateView, usePlate, usePlateView } from "../plate/store";
 import { fixed } from "../num";
@@ -14,18 +15,19 @@ export function PlateBar({ printer, onDownloaded }: { printer: PrinterSpec; onDo
   const { t, i18n } = useTranslation();
   const items = usePlate();
   const costs = useCosts();
+  const ownMaterials = useOwnMaterials();
   const view = usePlateView();
   const plates = useMemo(() => plateLayout(items, printer.volume).plates, [items, printer.volume]);
   const seconds = useMemo(() => plateSeconds(items, plates, SPEED_FACTOR[printer.speed]), [items, plates, printer.speed]);
   const tooBig = useMemo(() => new Set(items.filter((i) => oversize(pieceSize(i.positions), printer.volume).length > 0).map((i) => i.id)), [items, printer.volume]);
   if (items.length === 0) return null;
-  const materials = [...new Set(items.map((i) => i.material))];
+  const materials = [...new Set(items.map(materialName))];
   const nozzles = [...new Set(items.map(nozzleOf))].sort();
   const count = plateCount(items);
   const grams = plateGrams(items);
   const num = (n: number, digits: number) => n.toLocaleString(i18n.language, { minimumFractionDigits: digits, maximumFractionDigits: digits });
   const money = (n: number) => `${num(n, 2)} ${costs.currency}`.trim();
-  const cost = plateCost(items, seconds, costs, printer.watts);
+  const cost = plateCost(items, seconds, costs, printer.watts, ownMaterials);
   const summary = [
     plates > 1 ? t("plate.piecesOnPlates", { count, plates }) : t("plate.pieces", { count }),
     `≈ ${num(grams, grams < 10 ? 1 : 0)} g`,
@@ -62,7 +64,7 @@ export function PlateBar({ printer, onDownloaded }: { printer: PrinterSpec; onDo
           <li key={i.id}>
             <span className="plate-name">
               <span className="plate-title">{i.name}</span>
-              <span className="muted small">{i.material}{i.nozzle ? ` · ${fixed(i.nozzle, 1)} mm` : ""}</span>
+              <span className="muted small">{materialName(i)}{i.nozzle ? ` · ${fixed(i.nozzle, 1)} mm` : ""}</span>
               {tooBig.has(i.id) && <span className="plate-warn" data-testid="plate-too-big">⚠ {t("plate.tooBig")}</span>}
             </span>
             <span className="plate-count">

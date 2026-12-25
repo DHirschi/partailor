@@ -18,6 +18,7 @@ export * from "./inspect.js";
 export * from "./probe.js";
 export * from "./plate.js";
 export * from "./printers.js";
+export * from "./materials.js";
 export * from "./random.js";
 export * from "./start.js";
 export * from "./confidence.js";

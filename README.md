@@ -151,6 +151,9 @@ Mac Safari → File → *Add to Dock*; Chrome/Edge: install icon in the address 
   printers, or other sizes for a listed one, are added there with a rough speed class. The grid under the part has
   the plate's size, the plate bar arranges for it, and parts too large or too high for the printer get a warning
   under the preview and in the plate bar. Own printers are in the backup.
+- **Own materials** (⚙︎ → *Materials*, or *Own material …* in the material list): a name such as PETG-CF and the
+  material it behaves like, which gives the starting values. Each has its own fits and calibration; density and price
+  per kg are optional. They are in the backup.
 - **Filament and time estimate** under *Print settings*: grams, metres, cost and a rough print time (by the
   printer's speed class) of the rendered part from its shape and the
   print settings (walls, top and bottom solid, the rest at the infill density; brim and supports left out, so the

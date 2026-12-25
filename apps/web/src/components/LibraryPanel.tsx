@@ -1,3 +1,4 @@
+import { materialName } from "@partailor/core";
 import { errorText } from "../errorText";
 import { focusHeading } from "../focus";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -187,7 +188,7 @@ export function LibraryPanel({ openPartId, revision, canOpen, onOpen, onShare, o
               <Thumb id={p.id} n={p.latest.n} has={p.latest.hasThumbnail} />
               <span className="part-name">{p.name}</span>
               <span className="muted small">
-                v{p.latest.n} · {p.latest.material}
+                v{p.latest.n} · {materialName(p.latest)}
                 {p.lastRating && <span className={`rating rating-${p.lastRating}`}> {ICON[p.lastRating]}</span>}
               </span>
               {p.tags.length > 0 && <span className="part-tags small">{p.tags.join(" · ")}</span>}

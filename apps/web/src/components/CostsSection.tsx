@@ -66,6 +66,8 @@ export function CostsSection({ printer }: { printer: PrinterSpec }) {
         </label>
       </div>
 
+      <p className="muted small">{t("costs.ownMaterials")}</p>
+
       <h4>{t("costs.power")}</h4>
       <div className="cost-grid">
         <label className="field">

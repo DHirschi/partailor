@@ -63,10 +63,11 @@ export function wearPerHour(c: CostSettings): number | undefined {
   return (c.printerPrice ?? 0) / (c.lifeHours ?? DEFAULT_LIFE_HOURS) + (c.upkeepPerHour ?? 0);
 }
 
-/** The rates for a print in `material` on a printer drawing `watts`, for `printCost`. */
-export function costRates(c: CostSettings, material: Material, watts = DEFAULT_WATTS): CostRates {
+/** The rates for a print in `material` on a printer drawing `watts`, for `printCost`; an own material may have its own price. */
+export function costRates(c: CostSettings, material: Material, watts = DEFAULT_WATTS, ownPrice?: number): CostRates {
   const rates: CostRates = { watts };
-  if (c.perKg[material] !== undefined) rates.perKg = c.perKg[material];
+  const perKg = ownPrice ?? c.perKg[material];
+  if (perKg !== undefined) rates.perKg = perKg;
   if (c.perKwh !== undefined) rates.perKwh = c.perKwh;
   const wear = wearPerHour(c);
   if (wear !== undefined) rates.perHour = wear;

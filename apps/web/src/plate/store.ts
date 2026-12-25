@@ -13,6 +13,8 @@ export interface PlateItem {
   positions: Float32Array;
   settings: PrintSettings;
   material: Material;
+  /** Missing for a built-in material. */
+  ownMaterial?: string;
   /** Missing for 0.4 mm. */
   nozzle?: Nozzle;
   /** Filament for one piece (g). */

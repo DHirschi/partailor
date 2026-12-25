@@ -90,7 +90,7 @@ describe("Store", () => {
     // roll back to the v1 schema of the feedback table
     s1.db.exec(`CREATE TABLE fb1 AS SELECT id, part_id, version, rating, note, created_at FROM feedback;
       DROP TABLE feedback; ALTER TABLE fb1 RENAME TO feedback;
-      ALTER TABLE parts DROP COLUMN tags; DROP TABLE printers; DROP TABLE settings; PRAGMA user_version = 1;`);
+      ALTER TABLE parts DROP COLUMN tags; DROP TABLE printers; DROP TABLE settings; DROP TABLE materials; PRAGMA user_version = 1;`);
     s1.close();
     const s2 = new Store(file);
     expect(s2.getPart(id)!.history[0]!.feedback).toMatchObject([{ rating: "fits", mate: null, fit: null, severity: 1 }]);
@@ -99,6 +99,8 @@ describe("Store", () => {
     expect(s2.listParts("alt")[0]!.tags).toEqual(["Alt"]);
     expect(s2.listPrinters()).toEqual([]);
     expect(s2.putPrinter({ name: "Ender 5", volume: [220, 220, 300], speed: "slow" }).name).toBe("Ender 5");
+    expect(s2.listMaterials()).toEqual([]);
+    expect(s2.putMaterial({ name: "PETG-CF", base: "PETG" }).name).toBe("PETG-CF");
     expect(s2.getCosts()).toEqual({ currency: "€", perKg: {} });
     expect(s2.putCosts({ perKg: { PLA: 20 } }).perKg.PLA).toBe(20);
     s2.close();
@@ -117,7 +119,7 @@ describe("Store", () => {
         mate TEXT CHECK (mate IN ('external', 'printed')), fit TEXT CHECK (fit IN ('loose', 'slide', 'press')),
         severity INTEGER NOT NULL DEFAULT 1 CHECK (severity IN (1, 2)),
         FOREIGN KEY (part_id, version) REFERENCES versions(part_id, n) ON DELETE CASCADE);
-      PRAGMA user_version = 5;`);
+      DROP TABLE materials; PRAGMA user_version = 5;`);
     s1.addFeedback(id, 1, { rating: "fits", note: "gut" });
     s1.addFeedback(id, 1, { rating: "tight", mate: "printed", fit: "slide", severity: 2 });
     const before = s1.getPart(id)!.history[0]!.feedback;

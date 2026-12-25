@@ -229,6 +229,35 @@ export function libraryContract(name: string, make: () => Promise<LibraryStore>)
       await expect(store.putPrinter({ name: "X", volume: [220, 220, 220], watts: 99999 })).rejects.toThrow(/power/);
     });
 
+    it("stores the user's own materials by name, whatever the spelling", async () => {
+      expect(await store.listMaterials()).toEqual([]);
+      const cf = await store.putMaterial({ name: " PETG-CF ", base: "PETG", density: 1.3, extra: 1 });
+      expect(cf).toMatchObject({ name: "PETG-CF", base: "PETG", density: 1.3 });
+      expect(cf).not.toHaveProperty("extra");
+      await store.putMaterial({ name: "Holz-PLA", base: "PLA" });
+      await store.putMaterial({ name: "petg-cf", base: "PETG", pricePerKg: 35 });
+      expect((await store.listMaterials()).map((m) => [m.name, m.base, m.density, m.pricePerKg])).toEqual([
+        ["Holz-PLA", "PLA", undefined, undefined],
+        ["petg-cf", "PETG", undefined, 35],
+      ]);
+      await expect(store.putMaterial({ name: "X", base: "Nylon" })).rejects.toThrow(/material/);
+      expect(await store.deleteMaterial("PETG-CF")).toBe(true);
+      expect(await store.deleteMaterial("PETG-CF")).toBe(false);
+      expect((await store.listMaterials()).map((m) => m.name)).toEqual(["Holz-PLA"]);
+    });
+
+    it("keeps the own material of profiles and parts", async () => {
+      const profile = { ...PETG, id: "a::petg-cf", ownMaterial: "PETG-CF" };
+      expect(await store.putProfile(profile)).toEqual(profile);
+      expect(await store.listProfiles()).toEqual([profile]);
+      const { id } = await store.createPart("Clip", { ...v(), profile });
+      expect((await store.listParts())[0]!.latest).toMatchObject({ material: "PETG", ownMaterial: "PETG-CF" });
+      expect((await store.getPart(id))!.history[0]!.profileName).toContain("PETG-CF");
+      expect((await store.getVersion(id, 1))!.profile.ownMaterial).toBe("PETG-CF");
+      await store.addVersion(id, v());
+      expect((await store.listParts())[0]!.latest).not.toHaveProperty("ownMaterial");
+    });
+
     it("stores cost settings", async () => {
       expect(await store.getCosts()).toEqual({ currency: "€", perKg: {} });
       const saved = await store.putCosts({ currency: "CHF", perKg: { PLA: 18, PETG: 21 }, perKwh: 0.3, printerPrice: 900, extra: 1 });
@@ -250,6 +279,7 @@ export function libraryContract(name: string, make: () => Promise<LibraryStore>)
         await s.createPart("Haken", v());
         await s.setTags(p.id, ["Garten", "Rohr"]);
         await s.putPrinter({ name: "Ender 5", volume: [220, 220, 300], speed: "slow" });
+        await s.putMaterial({ name: "PETG-CF", base: "PETG", pricePerKg: 35 });
         await s.putCosts({ currency: "€", perKg: { PLA: 20 }, perKwh: 0.35 });
         return p.id;
       }
@@ -261,10 +291,11 @@ export function libraryContract(name: string, make: () => Promise<LibraryStore>)
         expect(file.parts.map((p: { name: string }) => p.name)).toEqual(["Rohrschelle", "Haken"]);
 
         const other = await make();
-        expect(await other.restoreBackup(file)).toEqual({ profilesAdded: 1, profilesKept: 0, partsAdded: 2, partsKept: 0, printersAdded: 1, printersKept: 0, costsAdded: true });
+        expect(await other.restoreBackup(file)).toEqual({ profilesAdded: 1, profilesKept: 0, partsAdded: 2, partsKept: 0, printersAdded: 1, printersKept: 0, materialsAdded: 1, materialsKept: 0, costsAdded: true });
         expect(await other.getCosts()).toEqual(await store.getCosts());
         expect(await other.listProfiles()).toEqual(await store.listProfiles());
         expect(await other.listPrinters()).toEqual(await store.listPrinters());
+        expect(await other.listMaterials()).toEqual(await store.listMaterials());
         expect(await other.listParts()).toEqual(await store.listParts());
         expect(await other.getPart(id)).toEqual(await store.getPart(id));
         expect(await other.getVersion(id, 1)).toEqual(await store.getVersion(id, 1));
@@ -295,10 +326,12 @@ export function libraryContract(name: string, make: () => Promise<LibraryStore>)
         await store.renamePart(id, "Umbenannt");
         await store.putProfile({ ...PLA, printed: { ...PLA.printed, slide: 0.3 } });
         await store.putPrinter({ name: "Ender 5", volume: [235, 235, 300], speed: "slow" });
+        await store.putMaterial({ name: "Petg-CF", base: "PETG", pricePerKg: 40 });
         await store.putCosts({ currency: "€", perKg: { PLA: 25 } });
-        expect(await store.restoreBackup(file)).toEqual({ profilesAdded: 0, profilesKept: 1, partsAdded: 0, partsKept: 2, printersAdded: 0, printersKept: 1, costsAdded: false });
+        expect(await store.restoreBackup(file)).toEqual({ profilesAdded: 0, profilesKept: 1, partsAdded: 0, partsKept: 2, printersAdded: 0, printersKept: 1, materialsAdded: 0, materialsKept: 1, costsAdded: false });
         expect((await store.getCosts()).perKg.PLA).toBe(25);
         expect((await store.listPrinters())[0]!.volume[0]).toBe(235);
+        expect((await store.listMaterials()).map((m) => [m.name, m.pricePerKg])).toEqual([["Petg-CF", 40]]);
         expect((await store.getPart(id))!.name).toBe("Umbenannt");
         expect((await store.listProfiles())[0]!.printed.slide).toBe(0.3);
       });
@@ -315,9 +348,11 @@ export function libraryContract(name: string, make: () => Promise<LibraryStore>)
         await expect(other.restoreBackup(file)).rejects.toThrow(/version 1: code required/);
         await expect(other.restoreBackup({ ...file, parts: [{ ...file.parts[0]!, tags: "Garten" }] })).rejects.toThrow(/tags/);
         await expect(other.restoreBackup({ ...file, printers: [{ name: "X", volume: [1, 1, 1] }] })).rejects.toThrow(/backup printer 1/);
+        await expect(other.restoreBackup({ ...file, materials: [{ name: "X" }] })).rejects.toThrow(/backup material 1/);
         await expect(other.restoreBackup({ ...file, costs: { perKg: { PLA: "x" } } })).rejects.toThrow(/backup costs/);
         expect((await other.getCosts()).updatedAt).toBeUndefined();
         expect(await other.listPrinters()).toEqual([]);
+        expect(await other.listMaterials()).toEqual([]);
         expect(await other.listParts()).toEqual([]);
         expect(await other.listProfiles()).toEqual([]);
       });

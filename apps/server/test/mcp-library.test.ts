@@ -54,6 +54,26 @@ describe("the library for AI assistants", () => {
     expect((await call("list_parts")).isError).toBeUndefined();
   });
 
+  it("keeps a part's own material for its next version, also once renamed or deleted", async () => {
+    updateMcp({ library: true });
+    const profile = { ...P1S, id: "p1s::cf", ownMaterial: "PETG-CF" };
+    store.putMaterial({ name: "PETG-CF", base: "PETG" });
+    const clip = store.createPart("Clip", { code: CODE, values: {}, profile }).id;
+    expect(json(await call("list_parts", { query: "Clip" })).parts[0].material).toBe("PETG-CF");
+    expect(json(await call("get_part", { part_id: clip }))).toMatchObject({ material: "PETG-CF", behaves_like: "PETG", history: [{ material: "PETG-CF" }] });
+    const next = async () => {
+      expect((await call("save_part", { part_id: clip, code: CODE })).isError).toBeUndefined();
+      return store.getVersion(clip, store.getPart(clip)!.history[0]!.n)!.profile;
+    };
+    expect(await next()).toMatchObject({ material: "PETG", ownMaterial: "PETG-CF" });
+    store.putProfile({ ...profile, ownMaterial: "Carbon" });
+    store.deleteMaterial("PETG-CF");
+    store.putMaterial({ name: "Carbon", base: "ABS/ASA" });
+    expect(await next()).toMatchObject({ id: profile.id, material: "ABS/ASA", ownMaterial: "Carbon" });
+    store.deleteMaterial("Carbon");
+    expect(await next()).toMatchObject({ ownMaterial: "Carbon" });
+  });
+
   it("lists parts, newest first, and finds them by name or tag", async () => {
     updateMcp({ library: true });
     const all = json(await call("list_parts"));

@@ -10,7 +10,7 @@ interface VersionParams extends PartParams {
   n: string;
 }
 
-/** REST routes for profiles, printers, print costs, parts, versions and print feedback. */
+/** REST routes for profiles, printers, materials, print costs, parts, versions and print feedback. */
 export async function registerLibraryRoutes(app: FastifyInstance, store: Store) {
   const notFound = (reply: FastifyReply) => reply.code(404).send({ error: "not_found" });
   const versionNo = (n: string) => (/^\d+$/.test(n) ? Number(n) : NaN);
@@ -34,6 +34,16 @@ export async function registerLibraryRoutes(app: FastifyInstance, store: Store) 
   });
   app.delete<{ Params: { name: string } }>("/api/printers/:name", async (req, reply) =>
     store.deletePrinter(req.params.name) ? reply.code(204).send() : notFound(reply),
+  );
+
+  app.get("/api/materials", async () => store.listMaterials());
+  app.put<{ Params: { name: string }; Body: unknown }>("/api/materials/:name", async (req, reply) => {
+    const body = req.body as { name?: string } | undefined;
+    if (body?.name !== req.params.name) return reply.code(400).send({ error: "name_mismatch" });
+    return store.putMaterial(body);
+  });
+  app.delete<{ Params: { name: string } }>("/api/materials/:name", async (req, reply) =>
+    store.deleteMaterial(req.params.name) ? reply.code(204).send() : notFound(reply),
   );
 
   app.get("/api/costs", async () => store.getCosts());
