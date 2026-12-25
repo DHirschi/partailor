@@ -1,9 +1,9 @@
 import { useCustomPrinters } from "../printers";
-import { DEFAULT_NOZZLE, NOZZLES, nozzleOf, type Nozzle, HOLE_TYPES, type HoleType, atlasEntryFromProfile, atlasIsWide, type Drift, type Mate, type StartInfo, atlasIssueUrl, calibrationState, encodeFitCode, FITS, type ClearanceChange, type ProfileChange, MATERIALS, MAX_PRINTER_NAME, PRINTER_GROUPS, PRINTERS, type Fit, type FitChange, type FitProfile, type Material, threadFits } from "@partailor/core";
+import { DEFAULT_NOZZLE, NOZZLES, nozzleOf, type Nozzle, HOLE_TYPES, atlasEntryFromProfile, atlasIsWide, type Drift, type Mate, type StartInfo, atlasIssueUrl, calibrationState, encodeFitCode, FITS, type ProfileChange, MATERIALS, MAX_PRINTER_NAME, PRINTER_GROUPS, PRINTERS, type Fit, type FitChange, type FitProfile, type Material, threadFits } from "@partailor/core";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SOURCE_URL } from "../mode";
-import { useHoleLabel } from "./holeLabel";
+import { useClearanceLabel, useHoleLabel } from "./holeLabel";
 import { Icon } from "./Icon";
 import { fixed, signedMm } from "../num";
 
@@ -344,12 +344,7 @@ function Learned({ rated, improved }: { rated: number | undefined; improved: num
 /** Calibrations and applied suggestions, newest first. */
 function History({ history }: { history: ProfileChange[] }) {
   const { t, i18n } = useTranslation();
-  const holeLabel = useHoleLabel();
-  const label = (c: ClearanceChange) => {
-    if (c.what === "holeComp") return t("profile.holeComp");
-    const [table, fit, ...rest] = c.what.split(".");
-    return table === "hole" ? holeLabel(fit as HoleType, rest.join(".")) : `${t(`fit.${fit}`)} · ${t(`profile.${table}`)}`;
-  };
+  const label = useClearanceLabel();
   return (
     <div className="profile-history" data-testid="profile-history">
       <strong className="small">{t("profile.history")}</strong>
@@ -363,7 +358,7 @@ function History({ history }: { history: ProfileChange[] }) {
               <ul>
                 {h.changes.map((c) => (
                   <li key={c.what}>
-                    {label(c)}: {fixed(c.from, 2)} → <strong>{fixed(c.to, 2)}</strong> mm
+                    {label(c.what)}: {fixed(c.from, 2)} → <strong>{fixed(c.to, 2)}</strong> mm
                   </li>
                 ))}
               </ul>

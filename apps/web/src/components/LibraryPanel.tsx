@@ -6,14 +6,16 @@ import {
   library,
   type Part,
   type PartSummary,
-  type Feedback,
   type VersionSummary,
 } from "../library/api";
+import { RatingText } from "./RatingText";
 import { RateVersion, RATING_ICON } from "./RateVersion";
 import { versionChanges, type VersionChanges } from "../part/changes";
 import { copyName, duplicatePart, loadSort, renameTag, saveSort, SORTS, sortParts, type Sort } from "../library/actions";
 import { allTags, filterByTags, loadSelected, saveSelected, tagChips } from "../library/tags";
 import { Icon } from "./Icon";
+import { Thumb } from "./Thumb";
+import { VersionCompare } from "./VersionCompare";
 
 interface Props {
   openPartId: string | undefined;
@@ -167,25 +169,6 @@ export function LibraryPanel({ openPartId, revision, canOpen, onOpen, onShare, o
         ))}
       </ul>
     </div>
-  );
-}
-
-function Thumb({ id, n, has, small }: { id: string; n: number; has: boolean; small?: boolean }) {
-  const [src, setSrc] = useState<string>();
-  useEffect(() => {
-    if (!has) return;
-    const s = library.thumbnailSrc(id, n);
-    if (typeof s === "string") return setSrc(s);
-    let live = true;
-    s.then((url) => live && setSrc(url), () => {});
-    return () => {
-      live = false;
-    };
-  }, [id, n, has]);
-  return has && src ? (
-    <img className={small ? "thumb thumb-small" : "thumb"} src={src} alt="" loading="lazy" />
-  ) : (
-    <span className={small ? "thumb thumb-small thumb-none" : "thumb thumb-none"} />
   );
 }
 
@@ -368,6 +351,8 @@ function PartDetail({ id, revision, canOpen, onBack, onOpen, onShare, onDeleted,
       />
       {error && <p className="chat-note error">{error}</p>}
 
+      {part.history.length > 1 && <VersionCompare part={part} />}
+
       <ol className="versions">
         {part.history.map((v) => (
           <VersionRow
@@ -495,9 +480,7 @@ function VersionRow({ partId, v, changes, date, canOpen, onOpen, onShare, onChan
         <ul className="feedback">
           {v.feedback.map((f) => (
             <li key={f.id} className={`rating rating-${f.rating}`}>
-              {ICON[f.rating]} {t(`feedback.${f.rating}`)}
-              {f.rating !== "fits" && f.severity === 2 && ` (${t("feedback.clearly")})`}
-              <FitLabel f={f} />
+              <RatingText f={f} />
               {f.note && <span className="muted"> – {f.note}</span>}
               <button className="link" aria-label={t("library.removeFeedback")} onClick={() => library.deleteFeedback(partId, f.id).then(onChanged, onError)}><Icon name="x" /></button>
             </li>
@@ -508,11 +491,4 @@ function VersionRow({ partId, v, changes, date, canOpen, onOpen, onShare, onChan
       <RateVersion partId={partId} n={v.n} onSaved={onChanged} onError={onError} />
     </li>
   );
-}
-
-
-function FitLabel({ f }: { f: Feedback }) {
-  const { t } = useTranslation();
-  if (!f.fit || !f.mate) return null;
-  return <span className="muted"> · {t(`fit.${f.fit}`)}, {t(`feedback.mateShort.${f.mate}`)}</span>;
 }

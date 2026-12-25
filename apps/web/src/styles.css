@@ -545,6 +545,17 @@ button.tag-remove:hover:not(:disabled) { background: none; }
 .tag-add input { flex: 1; min-width: 0; padding: 4px 8px; }
 .tag-add button { padding: 4px 10px; }
 .part-tags { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.compare-toggle { align-self: flex-start; }
+.compare { display: flex; flex-direction: column; gap: 8px; }
+.compare-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 13px; }
+.compare-table th, .compare-table td { padding: 5px 6px; text-align: left; vertical-align: top; overflow-wrap: anywhere; border-bottom: 1px solid var(--border); }
+.compare-table thead th, .compare-table thead td { border-bottom: 0; }
+.compare-table thead .thumb { max-width: 160px; margin-bottom: 6px; }
+.compare-date { display: block; margin-top: 4px; font-weight: 400; }
+.compare-table select { width: 100%; font: inherit; font-weight: 500; padding: 7px 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--panel); color: inherit; }
+.compare-table tbody th { hyphens: auto; font-weight: 400; color: var(--muted); }
+.compare-table .compare-group th { padding-top: 12px; font-weight: 500; color: var(--text); }
+.compare-table ul { list-style: none; margin: 0; padding: 0; }
 .versions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .version { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 12px; display: flex; flex-direction: column; gap: 6px; }
 .version-head { display: flex; gap: 10px; align-items: center; }
@@ -967,7 +978,7 @@ dialog.share-dialog { width: min(420px, calc(100vw - 24px)); }
   .plate-count button { min-width: 40px; min-height: 40px; }
   .group-toggle, .group-toggle:hover:not(:disabled) { min-height: 40px; }
   .probe > summary, .plate-bar > summary { padding-block: 9px; }
-  .profile-actions button:not(.link), .probe-actions button, .plate-actions button, .version-actions button,
+  .profile-actions button:not(.link), .probe-actions button, .plate-actions button, .version-actions button, .compare-toggle, .compare-table select,
   .viewer-tools button, .segmented button { min-height: 40px; }
   :where(button.link, .header-actions button) { position: relative; }
   button.link::after, .header-actions button::after { content: ""; position: absolute; inset: -5px -2px; }

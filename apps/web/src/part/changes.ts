@@ -28,12 +28,12 @@ export function versionChanges(prev: VersionData, cur: VersionData, lang: string
     const a = prev.values[p.name] ?? before.default;
     const b = cur.values[p.name] ?? p.default;
     if (JSON.stringify(a) === JSON.stringify(b)) continue;
-    changes.push({ label: tr[p.name] ?? humanize(p.name), from: show(p, a, tr, lang), to: show(p, b, tr, lang) });
+    changes.push({ label: tr[p.name] ?? humanize(p.name), from: showValue(p, a, tr, lang), to: showValue(p, b, tr, lang) });
   }
   return { changes, codeChanged: normalize(prev.code) !== normalize(cur.code) };
 }
 
-function show(p: Param, v: unknown, tr: Record<string, string>, lang: string): string {
+export function showValue(p: Param, v: unknown, tr: Record<string, string>, lang: string): string {
   if (p.type === "enum") {
     const label = p.options.find((o) => o.value === v)?.label ?? String(v);
     return tr[label] ?? label;
@@ -44,7 +44,7 @@ function show(p: Param, v: unknown, tr: Record<string, string>, lang: string): s
   return String(v);
 }
 
-function humanize(name: string) {
+export function humanize(name: string) {
   const s = name.replace(/_/g, " ");
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
