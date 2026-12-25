@@ -17,11 +17,11 @@
   },
   "dependencies": {
     "fflate": "^0.8.4",
-    "@anthropic-ai/sdk": "^1.18.0"
+    "@anthropic-ai/sdk": "^1.22.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "typescript": "^7.0.2",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   }
 }
