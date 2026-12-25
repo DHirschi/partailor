@@ -1,4 +1,5 @@
 /** Client for the server's settings and design (SSE) endpoints; in the browser-only build, the local stand-ins. */
+import { ownLibsPrompt } from "../scadLibs";
 import { designContext, manualPrompt as buildManualPrompt, type FitProfile, type RenderReport } from "@partailor/core";
 import partailorLib from "@partailor/scad-lib/partailor.scad?raw";
 import { STATIC } from "../mode";
@@ -188,7 +189,7 @@ export interface ManualPromptRequest extends Omit<DesignRequest, "history" | "im
 
 /** Copy mode: the text to paste into the AI chat. */
 export async function manualPrompt(req: ManualPromptRequest): Promise<string> {
-  if (STATIC) return buildManualPrompt(partailorLib, designContext(req), req.first);
+  if (STATIC) return buildManualPrompt(partailorLib, designContext(req), req.first, req.first ? await ownLibsPrompt() : "");
   const res = await fetch("api/design/manual-prompt", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(req) });
   return (await json<{ text: string }>(res)).text;
 }

@@ -9,6 +9,7 @@ import { downloadLibraryBackup, restoreLibraryFile } from "../library/backup";
 import { toast } from "../toast";
 import { PrintersSection } from "./PrintersSection";
 import { MaterialsSection, type MaterialsProps } from "./MaterialsSection";
+import { ScadLibsSection } from "./ScadLibsSection";
 import { CostsSection } from "./CostsSection";
 import { usePrinterSpec } from "../printers";
 import { AmsSection } from "./AmsSection";
@@ -126,6 +127,7 @@ export function SettingsDialog({ info, onInfo, onClose, printer, onPrinter, onRe
       <PrintersSection printer={printer} onPrinter={onPrinter} onRename={onRenamePrinter} />
       <MaterialsSection {...materials} startNew={focus === "materials"} />
       <CostsSection printer={spec} />
+      <ScadLibsSection />
       {!STATIC && <AmsSection printer={printer} />}
       {!STATIC && <McpSection />}
 

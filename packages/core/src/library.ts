@@ -8,6 +8,7 @@ import { MATES, type FeedbackRating, type Mate, type Severity } from "./feedback
 import { DEFAULT_NOZZLE, FITS, isNozzle, HOLE_TYPES, MATERIALS, MAX_HISTORY, MAX_PRINTER_NAME, SCREW_HOLES, validateProfile, type ProfileChange, type Fit, type FitProfile, type HoleType, type Material } from "./profile.js";
 import { normalizePrinter, type CustomPrinter } from "./printers.js";
 import { checkMaterialName, normalizeOwnMaterial, type OwnMaterial } from "./materials.js";
+import { normalizeScadLib, type ScadLib, type ScadLibSummary } from "./scadlibs.js";
 import { normalizeCosts, type CostSettings } from "./costs.js";
 
 /** How a printed part fitted (not to be confused with the calibration plate's `RATINGS`). */
@@ -147,6 +148,8 @@ export interface Backup {
   printers?: CustomPrinter[];
   /** The user's own materials; added after format version 1 was released, older files have none. */
   materials?: OwnMaterial[];
+  /** The user's own OpenSCAD libraries; older files have none. */
+  scadLibs?: ScadLib[];
   /** Print cost settings; added after format version 1 was released, older files have none. */
   costs?: CostSettings;
 }
@@ -160,6 +163,8 @@ export interface RestoreResult {
   printersKept: number;
   materialsAdded: number;
   materialsKept: number;
+  scadLibsAdded: number;
+  scadLibsKept: number;
   /** The backup's cost settings were taken because none had been saved here. */
   costsAdded: boolean;
 }
@@ -186,6 +191,17 @@ export interface LibraryStore {
   /** Adds or replaces a material by name (cleaned with `normalizeOwnMaterial`); capitals do not count. */
   putMaterial(material: unknown): Promise<OwnMaterial>;
   deleteMaterial(name: string): Promise<boolean>;
+
+  /** The user's own OpenSCAD libraries, by name, without their files. */
+  listScadLibs(): Promise<ScadLibSummary[]>;
+  getScadLib(name: string): Promise<ScadLib | undefined>;
+  /** Adds a library or replaces the one of that name. */
+  putScadLib(lib: unknown): Promise<ScadLibSummary>;
+  /** Whether the AI may know and use it. */
+  setScadLibAi(name: string, ai: boolean): Promise<boolean>;
+  deleteScadLib(name: string): Promise<boolean>;
+  /** Saved parts with a version that uses the library, directly or through another one; by name. */
+  partsUsingScadLib(name: string): Promise<{ id: string; name: string }[]>;
 
   /** Print cost settings; empty ones (without `updatedAt`) until the user saves any. */
   getCosts(): Promise<CostSettings>;
@@ -410,7 +426,7 @@ const isText = (v: unknown, max = 1000): v is string => typeof v === "string" &&
 const iso = (v: unknown) => (typeof v === "string" && !Number.isNaN(Date.parse(v)) ? v : new Date().toISOString());
 
 /** Checks a whole backup file before anything is restored. */
-export function parseBackup(input: unknown): { profiles: FitProfile[]; parts: BackupPart[]; printers: CustomPrinter[]; materials: OwnMaterial[]; costs?: CostSettings } {
+export function parseBackup(input: unknown): { profiles: FitProfile[]; parts: BackupPart[]; printers: CustomPrinter[]; materials: OwnMaterial[]; scadLibs: ScadLib[]; costs?: CostSettings } {
   const b = input as Partial<Backup> | null;
   if (!b || typeof b !== "object" || (b.format !== BACKUP_FORMAT && b.format !== LEGACY_BACKUP_FORMAT)) throw new InputError("not a Partailor backup file");
   if (typeof b.version !== "number" || b.version > BACKUP_VERSION) throw new InputError("backup is from a newer Partailor: update first");
@@ -419,8 +435,10 @@ export function parseBackup(input: unknown): { profiles: FitProfile[]; parts: Ba
   const printers = (b.printers ?? []).map((p, i) => within(`backup printer ${i + 1}`, () => normalizePrinter(p)));
   if (b.materials !== undefined && !Array.isArray(b.materials)) throw new InputError("backup: materials must be a list");
   const materials = (b.materials ?? []).map((m, i) => within(`backup material ${i + 1}`, () => normalizeOwnMaterial(m)));
+  if (b.scadLibs !== undefined && !Array.isArray(b.scadLibs)) throw new InputError("backup: scadLibs must be a list");
+  const scadLibs = (b.scadLibs ?? []).map((l, i) => within(`backup library ${i + 1}`, () => normalizeScadLib(l)));
   const costs = b.costs === undefined || b.costs === null ? undefined : within("backup costs", () => normalizeCosts(b.costs));
-  return { profiles: b.profiles.map((p) => normalizeProfile(p)), parts: b.parts.map((p, i) => checkBackupPart(p, i)), printers, materials, ...(costs && { costs }) };
+  return { profiles: b.profiles.map((p) => normalizeProfile(p)), parts: b.parts.map((p, i) => checkBackupPart(p, i)), printers, materials, scadLibs, ...(costs && { costs }) };
 }
 
 /** Runs a check and names where in the backup it failed. */

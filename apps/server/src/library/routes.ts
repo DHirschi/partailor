@@ -10,7 +10,7 @@ interface VersionParams extends PartParams {
   n: string;
 }
 
-/** REST routes for profiles, printers, materials, print costs, parts, versions and print feedback. */
+/** REST routes for profiles, printers, materials, OpenSCAD libraries, print costs, parts, versions and print feedback. */
 export async function registerLibraryRoutes(app: FastifyInstance, store: Store) {
   const notFound = (reply: FastifyReply) => reply.code(404).send({ error: "not_found" });
   const versionNo = (n: string) => (/^\d+$/.test(n) ? Number(n) : NaN);
@@ -44,6 +44,22 @@ export async function registerLibraryRoutes(app: FastifyInstance, store: Store) 
   });
   app.delete<{ Params: { name: string } }>("/api/materials/:name", async (req, reply) =>
     store.deleteMaterial(req.params.name) ? reply.code(204).send() : notFound(reply),
+  );
+
+  app.get("/api/scad-libs", async () => store.listScadLibs());
+  app.get<{ Params: { name: string } }>("/api/scad-libs/:name", async (req, reply) => store.getScadLib(req.params.name) ?? notFound(reply));
+  app.get<{ Params: { name: string } }>("/api/scad-libs/:name/parts", async (req) => store.partsUsingScadLib(req.params.name));
+  app.put<{ Params: { name: string }; Body: unknown }>("/api/scad-libs/:name", { bodyLimit: 24 * 1024 * 1024 }, async (req, reply) => {
+    const body = req.body as { name?: string } | undefined;
+    if (body?.name !== req.params.name) return reply.code(400).send({ error: "name_mismatch" });
+    return store.putScadLib(body);
+  });
+  app.patch<{ Params: { name: string }; Body: { ai?: unknown } }>("/api/scad-libs/:name", async (req, reply) => {
+    if (typeof req.body?.ai !== "boolean") return reply.code(400).send({ error: "ai required" });
+    return store.setScadLibAi(req.params.name, req.body.ai) ? reply.code(204).send() : notFound(reply);
+  });
+  app.delete<{ Params: { name: string } }>("/api/scad-libs/:name", async (req, reply) =>
+    store.deleteScadLib(req.params.name) ? reply.code(204).send() : notFound(reply),
   );
 
   app.get("/api/costs", async () => store.getCosts());

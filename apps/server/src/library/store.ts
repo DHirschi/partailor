@@ -10,7 +10,17 @@ import {
   checkVersion,
   emptyCosts,
   mateFits,
+  loadUsedLibs,
   materialKey,
+  mountedFiles,
+  namedLibs,
+  normalizeScadLib,
+  partsByName,
+  reachesLib,
+  scadLibKey,
+  scadLibSummary,
+  type ScadLib,
+  type ScadLibSummary,
   normalizeCosts,
   normalizeOwnMaterial,
   normalizePrinter,
@@ -121,6 +131,12 @@ const SCHEMA = [
      data TEXT NOT NULL,
      updated_at TEXT NOT NULL
    );`,
+  // v8: the user's own OpenSCAD libraries (key: the name in small letters)
+  `CREATE TABLE scad_libs (
+     key TEXT PRIMARY KEY,
+     data TEXT NOT NULL,
+     updated_at TEXT NOT NULL
+   );`,
 ];
 
 const toPng = (dataUrl: string | null) => (dataUrl ? Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64") : null);
@@ -223,6 +239,57 @@ export class Store {
 
   deleteMaterial(name: string): boolean {
     return this.db.prepare("DELETE FROM materials WHERE key = ?").run(materialKey(name)).changes > 0;
+  }
+
+  // --- OpenSCAD libraries ---------------------------------------------------
+
+  /** With their files, by name. */
+  scadLibs(): ScadLib[] {
+    const rows = this.db.prepare("SELECT data FROM scad_libs ORDER BY key").all() as { data: string }[];
+    return rows.map((r) => JSON.parse(r.data) as ScadLib);
+  }
+
+  listScadLibs(): ScadLibSummary[] {
+    return this.scadLibs().map(scadLibSummary);
+  }
+
+  getScadLib(name: string): ScadLib | undefined {
+    const row = this.db.prepare("SELECT data FROM scad_libs WHERE key = ?").get(scadLibKey(name)) as { data: string } | undefined;
+    return row && (JSON.parse(row.data) as ScadLib);
+  }
+
+  putScadLib(input: unknown): ScadLibSummary {
+    const l = normalizeScadLib({ ...(input as object), updatedAt: undefined });
+    this.db
+      .prepare("INSERT INTO scad_libs (key, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at")
+      .run(scadLibKey(l.name), JSON.stringify(l), l.updatedAt!);
+    return scadLibSummary(l);
+  }
+
+  setScadLibAi(name: string, ai: boolean): boolean {
+    const l = this.getScadLib(name);
+    if (l) this.putScadLib({ ...l, ai });
+    return !!l;
+  }
+
+  deleteScadLib(name: string): boolean {
+    return this.db.prepare("DELETE FROM scad_libs WHERE key = ?").run(scadLibKey(name)).changes > 0;
+  }
+
+  partsUsingScadLib(name: string): { id: string; name: string }[] {
+    const names = reachesLib(this.scadLibs(), this.getScadLib(name)?.name ?? name);
+    const out = new Map<string, string>();
+    for (const n of names) {
+      const rows = this.db.prepare("SELECT p.id, p.name, v.code FROM parts p JOIN versions v ON v.part_id = p.id WHERE instr(v.code, ?) > 0").iterate(n) as Iterable<{ id: string; name: string; code: string }>;
+      for (const r of rows) if (!out.has(r.id) && namedLibs(r.code, names).length) out.set(r.id, r.name);
+    }
+    return partsByName(out);
+  }
+
+  /** The files of the own libraries this code needs, as they lie next to partailor.scad. */
+  async scadFilesFor(code: string): Promise<Record<string, string>> {
+    const names = (this.db.prepare("SELECT json_extract(data, '$.name') AS name FROM scad_libs").all() as { name: string }[]).map((r) => r.name);
+    return names.length ? mountedFiles(await loadUsedLibs(code, names, (n) => this.getScadLib(n))) : {};
   }
 
   // --- Print costs ----------------------------------------------------------
@@ -456,6 +523,12 @@ export function asLibraryStore(store: Store): LibraryStore {
     listMaterials: later(() => store.listMaterials()),
     putMaterial: later((m: unknown) => store.putMaterial(m)),
     deleteMaterial: later((name: string) => store.deleteMaterial(name)),
+    listScadLibs: later(() => store.listScadLibs()),
+    getScadLib: later((name: string) => store.getScadLib(name)),
+    putScadLib: later((l: unknown) => store.putScadLib(l)),
+    setScadLibAi: later((name: string, ai: boolean) => store.setScadLibAi(name, ai)),
+    deleteScadLib: later((name: string) => store.deleteScadLib(name)),
+    partsUsingScadLib: later((name: string) => store.partsUsingScadLib(name)),
     getCosts: later(() => store.getCosts()),
     putCosts: later((c: unknown) => store.putCosts(c)),
     listParts: later((q?: string) => store.listParts(q)),

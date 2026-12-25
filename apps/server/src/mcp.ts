@@ -34,6 +34,7 @@ import {
   samePrinter,
   usualNozzle,
   type Nozzle,
+  libsPrompt,
   systemPrompt,
   toDefineArgs,
   toProfileScad,
@@ -429,7 +430,7 @@ async function renderReport(ctx: McpContext, code: string, valuesIn: unknown, ch
   if (code.length > 4 * 1024 * 1024) throw new ToolError("code is too large");
   const params = parseCustomizer(code);
   const { values, notes } = cleanValues(params, valuesIn);
-  const result = await (ctx.render ?? renderScad)(code, toProfileScad(choice.profile), [...toDefineArgs(params, values), ...TRACE_DEFINES], undefined, ctx.signal);
+  const result = await (ctx.render ?? renderScad)(code, toProfileScad(choice.profile), [...toDefineArgs(params, values), ...TRACE_DEFINES], undefined, ctx.signal, await ctx.store.scadFilesFor(code));
   const fits = parseFitEchoes(result.echoes).map((u) => ({
     ...u,
     clearance_mm: mateFits(choice.profile, u.mate)[u.fit],
@@ -485,7 +486,7 @@ export async function callTool(ctx: McpContext, name: string, args: Record<strin
       return { content: [{ type: "text", text: JSON.stringify({ ...profileSummary(choice), saved_profiles: others, ...(own.length ? { own_materials: own.map((m) => ({ name: m.name, behaves_like: m.base })) } : {}) }, null, 1) }] };
     }
     case "design_guide": {
-      const guide = systemPrompt(librarySource())
+      const guide = systemPrompt(librarySource(), "api", libsPrompt(ctx.store.scadLibs()))
         .replace(/inside Partailor\./, "inside Partailor, through MCP.")
         .replace(/render_part/g, "render_code")
         .concat("\n\n## Through MCP\nRender with the render_code tool and look at the preview it returns. Save the result with save_part so the user finds it in Partailor's library.\n");
@@ -569,7 +570,7 @@ export async function callTool(ctx: McpContext, name: string, args: Record<strin
       const name = partId ? "" : checkName(args.name);
       const note = typeof args.note === "string" && args.note.trim() ? args.note.trim().slice(0, 200) : "Saved by an AI assistant (MCP)";
       // Saved either way (a draft may be worth keeping), but the assistant has to know when it does not render.
-      const r = await (ctx.render ?? renderScad)(code, toProfileScad(choice.profile), toDefineArgs(params, values), undefined, ctx.signal).catch((e: Error) => ({ ok: false as const, errors: [e.message], positions: undefined, bbox: undefined }));
+      const r = await (ctx.render ?? renderScad)(code, toProfileScad(choice.profile), toDefineArgs(params, values), undefined, ctx.signal, await ctx.store.scadFilesFor(code)).catch((e: Error) => ({ ok: false as const, errors: [e.message], positions: undefined, bbox: undefined }));
       const thumbnail = r.ok && r.positions && r.bbox ? `data:image/png;base64,${toBase64(renderThumbnail(r.positions, r.bbox))}` : undefined;
       const version = { code, values, profile: choice.profile, note, ...(thumbnail ? { thumbnail } : {}) };
       let saved: { part_id: string; version: number };

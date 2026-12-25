@@ -1,10 +1,10 @@
 /**
  * Backup file of the whole library: profiles, parts with every version (code, values, profile,
- * conversation, preview image, note), print feedback, the user's own printers and materials, and the print costs. Secrets (API key, password) are not part
+ * conversation, preview image, note), print feedback, the user's own printers, materials and OpenSCAD libraries, and the print costs. Secrets (API key, password) are not part
  * of it. Restoring adds what is missing and never overwrites: a part or profile whose id exists stays.
  * The file format and its checks live in @partailor/core, so a browser-only library reads the same files.
  */
-import { BACKUP_FORMAT, BACKUP_VERSION, materialKey, parseBackup, type Backup, type BackupFeedback, type FitProfile, type RestoreResult } from "@partailor/core";
+import { BACKUP_FORMAT, BACKUP_VERSION, materialKey, parseBackup, scadLibKey, type Backup, type BackupFeedback, type FitProfile, type RestoreResult } from "@partailor/core";
 import type { Store } from "./store.js";
 
 export { BACKUP_FORMAT, BACKUP_VERSION } from "@partailor/core";
@@ -23,6 +23,7 @@ export function exportBackup(store: Store): Backup {
     profiles: store.listProfiles(),
     printers: store.listPrinters(),
     materials: store.listMaterials(),
+    scadLibs: store.scadLibs(),
     ...(costs.updatedAt && { costs }),
     parts: parts.map((p) => {
       const feedback = feedbackOf.all(p.id!) as Record<string, string | number | null>[];
@@ -62,10 +63,10 @@ export function exportBackup(store: Store): Backup {
 
 /** Checks the whole file first, then adds everything missing in one transaction. */
 export function restoreBackup(store: Store, input: unknown): RestoreResult {
-  const { profiles, parts, printers, materials, costs } = parseBackup(input);
+  const { profiles, parts, printers, materials, scadLibs, costs } = parseBackup(input);
 
   const db = store.db;
-  const result: RestoreResult = { profilesAdded: 0, profilesKept: 0, partsAdded: 0, partsKept: 0, printersAdded: 0, printersKept: 0, materialsAdded: 0, materialsKept: 0, costsAdded: false };
+  const result: RestoreResult = { profilesAdded: 0, profilesKept: 0, partsAdded: 0, partsKept: 0, printersAdded: 0, printersKept: 0, materialsAdded: 0, materialsKept: 0, scadLibsAdded: 0, scadLibsKept: 0, costsAdded: false };
   db.exec("BEGIN");
   try {
     if (costs) {
@@ -79,6 +80,10 @@ export function restoreBackup(store: Store, input: unknown): RestoreResult {
     for (const m of materials) {
       if (db.prepare("INSERT INTO materials (key, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO NOTHING").run(materialKey(m.name), JSON.stringify(m), m.updatedAt!).changes) result.materialsAdded++;
       else result.materialsKept++;
+    }
+    for (const l of scadLibs) {
+      if (db.prepare("INSERT INTO scad_libs (key, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO NOTHING").run(scadLibKey(l.name), JSON.stringify(l), l.updatedAt!).changes) result.scadLibsAdded++;
+      else result.scadLibsKept++;
     }
     for (const p of profiles) {
       const added = db.prepare("INSERT INTO profiles (id, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING").run(p.id, JSON.stringify(p), new Date().toISOString()).changes;

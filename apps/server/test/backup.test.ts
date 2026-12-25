@@ -31,7 +31,7 @@ describe("backup", () => {
     const file = JSON.parse(JSON.stringify(exportBackup(a)));
     expect(file).toMatchObject({ format: "partailor-backup", version: 1, parts: [{ id, name: "Rohrschelle" }] });
 
-    expect(restoreBackup(b, file)).toEqual({ profilesAdded: 1, profilesKept: 0, partsAdded: 1, partsKept: 0, printersAdded: 0, printersKept: 0, materialsAdded: 0, materialsKept: 0, costsAdded: false });
+    expect(restoreBackup(b, file)).toEqual({ profilesAdded: 1, profilesKept: 0, partsAdded: 1, partsKept: 0, printersAdded: 0, printersKept: 0, materialsAdded: 0, materialsKept: 0, scadLibsAdded: 0, scadLibsKept: 0, costsAdded: false });
     expect(b.listProfiles()).toEqual(a.listProfiles());
     expect(b.getPart(id)).toEqual(a.getPart(id));
     expect(b.getVersion(id, 1)).toEqual(a.getVersion(id, 1));
@@ -45,7 +45,7 @@ describe("backup", () => {
     const file = exportBackup(a);
     a.renamePart(id, "Umbenannt");
     a.putProfile({ ...PLA, printed: { ...PLA.printed, slide: 0.3 } });
-    expect(restoreBackup(a, file)).toEqual({ profilesAdded: 0, profilesKept: 1, partsAdded: 0, partsKept: 1, printersAdded: 0, printersKept: 0, materialsAdded: 0, materialsKept: 0, costsAdded: false });
+    expect(restoreBackup(a, file)).toEqual({ profilesAdded: 0, profilesKept: 1, partsAdded: 0, partsKept: 1, printersAdded: 0, printersKept: 0, materialsAdded: 0, materialsKept: 0, scadLibsAdded: 0, scadLibsKept: 0, costsAdded: false });
     expect(a.getPart(id)!.name).toBe("Umbenannt");
     expect(a.listProfiles()[0]!.printed.slide).toBe(0.3);
   });
@@ -74,7 +74,7 @@ describe("backup routes", () => {
     expect(res.statusCode).toBe(200);
     expect(res.headers["content-disposition"]).toMatch(/attachment; filename="partailor-backup-\d{4}-\d{2}-\d{2}\.json"/);
     const restored = await dst.inject({ method: "POST", url: "/api/backup", payload: res.json() });
-    expect(restored.json()).toEqual({ profilesAdded: 0, profilesKept: 0, partsAdded: 1, partsKept: 0, printersAdded: 0, printersKept: 0, materialsAdded: 0, materialsKept: 0, costsAdded: false });
+    expect(restored.json()).toEqual({ profilesAdded: 0, profilesKept: 0, partsAdded: 1, partsKept: 0, printersAdded: 0, printersKept: 0, materialsAdded: 0, materialsKept: 0, scadLibsAdded: 0, scadLibsKept: 0, costsAdded: false });
     expect((await dst.inject("/api/parts")).json()).toMatchObject([{ name: "Haken" }]);
     const bad = await dst.inject({ method: "POST", url: "/api/backup", payload: { format: "nope" } });
     expect(bad.statusCode).toBe(400);

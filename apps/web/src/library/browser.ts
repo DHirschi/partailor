@@ -2,7 +2,7 @@
  * The part library in the browser's IndexedDB, for running Partailor without a server. Same
  * behaviour as the server's SQLite store: both pass the contract in `@partailor/core/library-contract`.
  *
- * Object stores: `profiles` (by id), `printers` (the user's own, by name), `materials` (own ones, by `materialKey`), `parts` (by id; `seq` orders parts changed in the same
+ * Object stores: `profiles` (by id), `printers` (the user's own, by name), `materials` (own ones, by `materialKey`), `scadLibs` (OpenSCAD libraries, by `scadLibKey`), `parts` (by id; `seq` orders parts changed in the same
  * millisecond), `versions` (by [partId, n]; the preview is kept as a PNG data URL) and `feedback`
  * (auto-increment id, indexed by part), `settings` (app-wide settings by key, e.g. "costs").
  */
@@ -19,6 +19,14 @@ import {
   checkTags,
   checkVersion,
   materialKey,
+  namedLibs,
+  normalizeScadLib,
+  partsByName,
+  reachesLib,
+  scadLibKey,
+  scadLibSummary,
+  type ScadLib,
+  type ScadLibSummary,
   normalizeOwnMaterial,
   normalizePrinter,
   normalizeProfile,
@@ -42,8 +50,8 @@ import {
 } from "@partailor/core";
 
 export const DB_NAME = "partailor-library";
-const DB_VERSION = 4;
-const ALL = ["profiles", "parts", "versions", "feedback", "printers", "materials", "settings"] as const;
+const DB_VERSION = 5;
+const ALL = ["profiles", "parts", "versions", "feedback", "printers", "materials", "scadLibs", "settings"] as const;
 type StoreName = (typeof ALL)[number];
 
 interface PartRow {
@@ -98,6 +106,8 @@ export function openLibraryDb(name = DB_NAME, factory: IDBFactory = indexedDB): 
     if (event.oldVersion < 3) db.createObjectStore("settings", { keyPath: "key" });
     // Version 4: the user's own materials.
     if (event.oldVersion < 4) db.createObjectStore("materials");
+    // Version 5: the user's own OpenSCAD libraries.
+    if (event.oldVersion < 5) db.createObjectStore("scadLibs");
   };
   // Let a newer tab upgrade, or "delete all data" remove, the database instead of being blocked by this one.
   return req(open).then((db) => {
@@ -422,6 +432,54 @@ export class BrowserLibrary implements LibraryStore {
     return row ? row.data : emptyCosts();
   }
 
+  // --- OpenSCAD libraries ---------------------------------------------------
+
+  private scadLibs(tx: IDBTransaction): Promise<ScadLib[]> {
+    return req(tx.objectStore("scadLibs").getAll()) as Promise<ScadLib[]>;
+  }
+
+  async listScadLibs(): Promise<ScadLibSummary[]> {
+    return (await this.run(["scadLibs"], "readonly", (tx) => this.scadLibs(tx))).map(scadLibSummary);
+  }
+
+  async getScadLib(name: string): Promise<ScadLib | undefined> {
+    return this.run(["scadLibs"], "readonly", (tx) => req(tx.objectStore("scadLibs").get(scadLibKey(name))) as Promise<ScadLib | undefined>);
+  }
+
+  async putScadLib(input: unknown): Promise<ScadLibSummary> {
+    const l = normalizeScadLib({ ...(input as object), updatedAt: undefined });
+    await this.run(["scadLibs"], "readwrite", (tx) => req(tx.objectStore("scadLibs").put(l, scadLibKey(l.name))));
+    return scadLibSummary(l);
+  }
+
+  async setScadLibAi(name: string, ai: boolean): Promise<boolean> {
+    const l = await this.getScadLib(name);
+    if (l) await this.putScadLib({ ...l, ai });
+    return !!l;
+  }
+
+  async deleteScadLib(name: string): Promise<boolean> {
+    return this.run(["scadLibs"], "readwrite", async (tx) => {
+      const store = tx.objectStore("scadLibs");
+      if ((await req(store.getKey(scadLibKey(name)))) === undefined) return false;
+      await req(store.delete(scadLibKey(name)));
+      return true;
+    });
+  }
+
+  async partsUsingScadLib(name: string): Promise<{ id: string; name: string }[]> {
+    return this.run(["scadLibs", "parts", "versions"], "readonly", async (tx) => {
+      const libs = await this.scadLibs(tx);
+      const names = reachesLib(libs, libs.find((l) => scadLibKey(l.name) === scadLibKey(name))?.name ?? name);
+      const out = new Map<string, string>();
+      for (const p of (await req(tx.objectStore("parts").getAll())) as PartRow[]) {
+        const versions = (await req(tx.objectStore("versions").getAll(versionRange(p.id)))) as VersionRow[];
+        if (versions.some((v) => namedLibs(v.code, names).length)) out.set(p.id, p.name);
+      }
+      return partsByName(out);
+    });
+  }
+
   async putCosts(input: unknown): Promise<CostSettings> {
     const data = { ...normalizeCosts(input), updatedAt: new Date().toISOString() };
     await this.run(["settings"], "readwrite", (tx) => req(tx.objectStore("settings").put({ key: "costs", data })));
@@ -435,9 +493,10 @@ export class BrowserLibrary implements LibraryStore {
       const profiles = (await req(tx.objectStore("profiles").getAll())) as FitProfile[];
       const printers = (await req(tx.objectStore("printers").getAll())) as CustomPrinter[];
       const materials = (await req(tx.objectStore("materials").getAll())) as OwnMaterial[];
+      const scadLibs = await this.scadLibs(tx);
       const parts = ((await req(tx.objectStore("parts").getAll())) as PartRow[]).sort((a, b) => (a.createdAt === b.createdAt ? a.seq - b.seq : a.createdAt < b.createdAt ? -1 : 1));
       const costs = ((await req(tx.objectStore("settings").get("costs"))) as { data: CostSettings } | undefined)?.data;
-      const out: Backup = { format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: new Date().toISOString(), profiles, printers, materials, ...(costs && { costs }), parts: [] };
+      const out: Backup = { format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: new Date().toISOString(), profiles, printers, materials, scadLibs, ...(costs && { costs }), parts: [] };
       for (const p of parts) {
         const versions = (await req(tx.objectStore("versions").getAll(versionRange(p.id)))) as VersionRow[];
         const feedback = await this.feedbackFor(tx, p.id);
@@ -467,8 +526,8 @@ export class BrowserLibrary implements LibraryStore {
   }
 
   async restoreBackup(input: unknown): Promise<RestoreResult> {
-    const { profiles, parts, printers, materials, costs } = parseBackup(input);
-    const result: RestoreResult = { profilesAdded: 0, profilesKept: 0, partsAdded: 0, partsKept: 0, printersAdded: 0, printersKept: 0, materialsAdded: 0, materialsKept: 0, costsAdded: false };
+    const { profiles, parts, printers, materials, scadLibs, costs } = parseBackup(input);
+    const result: RestoreResult = { profilesAdded: 0, profilesKept: 0, partsAdded: 0, partsKept: 0, printersAdded: 0, printersKept: 0, materialsAdded: 0, materialsKept: 0, scadLibsAdded: 0, scadLibsKept: 0, costsAdded: false };
     const ratings: FeedbackRow[] = [];
     await this.run(ALL, "readwrite", async (tx) => {
       if (costs && !(await req(tx.objectStore("settings").getKey("costs")))) {
@@ -490,6 +549,14 @@ export class BrowserLibrary implements LibraryStore {
         }
         await req(tx.objectStore("materials").add(m, materialKey(m.name)));
         result.materialsAdded++;
+      }
+      for (const l of scadLibs) {
+        if ((await req(tx.objectStore("scadLibs").getKey(scadLibKey(l.name)))) !== undefined) {
+          result.scadLibsKept++;
+          continue;
+        }
+        await req(tx.objectStore("scadLibs").add(l, scadLibKey(l.name)));
+        result.scadLibsAdded++;
       }
       for (const p of profiles) {
         if (await req(tx.objectStore("profiles").getKey(p.id))) {

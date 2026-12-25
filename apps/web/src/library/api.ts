@@ -4,7 +4,7 @@
  * same `LibraryStore` interface from @partailor/core. The browser-only build always uses IndexedDB.
  */
 import { STATIC } from "../mode";
-import type { Backup, CostSettings, CustomPrinter, Feedback, FitProfile, LibraryStore, OwnMaterial, Part, PartSummary, ProfileFeedback, RestoreResult, Version, VersionInput } from "@partailor/core";
+import type { Backup, CostSettings, CustomPrinter, Feedback, FitProfile, LibraryStore, OwnMaterial, Part, PartSummary, ProfileFeedback, RestoreResult, ScadLib, ScadLibSummary, Version, VersionInput } from "@partailor/core";
 
 export { PRINT_RATINGS as RATINGS } from "@partailor/core";
 export type {
@@ -72,6 +72,12 @@ export const serverLibrary: AppLibrary = {
   listMaterials: () => call<OwnMaterial[]>("api/materials"),
   putMaterial: (m) => call<OwnMaterial>(`api/materials/${enc((m as OwnMaterial).name)}`, { method: "PUT", body: m }),
   deleteMaterial: (name) => orMissing(call<void>(`api/materials/${enc(name)}`, { method: "DELETE" }).then(() => true), false),
+  listScadLibs: () => call<ScadLibSummary[]>("api/scad-libs"),
+  getScadLib: (name) => orMissing(call<ScadLib>(`api/scad-libs/${enc(name)}`), undefined),
+  putScadLib: (l) => call<ScadLibSummary>(`api/scad-libs/${enc((l as ScadLib).name)}`, { method: "PUT", body: l }),
+  setScadLibAi: (name, ai) => orMissing(call<void>(`api/scad-libs/${enc(name)}`, { method: "PATCH", body: { ai } }).then(() => true), false),
+  deleteScadLib: (name) => orMissing(call<void>(`api/scad-libs/${enc(name)}`, { method: "DELETE" }).then(() => true), false),
+  partsUsingScadLib: (name) => call<{ id: string; name: string }[]>(`api/scad-libs/${enc(name)}/parts`),
   getCosts: () => call<CostSettings>("api/costs"),
   putCosts: (c) => call<CostSettings>("api/costs", { method: "PUT", body: c }),
 
@@ -135,6 +141,12 @@ function browserLibrary(): AppLibrary {
     listMaterials: use("listMaterials"),
     putMaterial: use("putMaterial"),
     deleteMaterial: use("deleteMaterial"),
+    listScadLibs: use("listScadLibs"),
+    getScadLib: use("getScadLib"),
+    putScadLib: use("putScadLib"),
+    setScadLibAi: use("setScadLibAi"),
+    deleteScadLib: use("deleteScadLib"),
+    partsUsingScadLib: use("partsUsingScadLib"),
     getCosts: use("getCosts"),
     putCosts: use("putCosts"),
     listParts: use("listParts"),

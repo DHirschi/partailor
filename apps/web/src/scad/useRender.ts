@@ -5,6 +5,7 @@
 import { boundingBox, LEGACY_LIBRARY, parseStl, type BoundingBox } from "@partailor/core";
 import p2fLib from "@partailor/scad-lib/partailor.scad?raw";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { scadFilesFor } from "../scadLibs";
 import type { RenderResult } from "./protocol";
 import { ScadRenderer } from "./renderer";
 
@@ -22,6 +23,8 @@ export interface Rendered {
 export interface RenderSource {
   code: string;
   defines: string[];
+  /** Another number when an own library the code uses changed, so it is rendered again. */
+  libs?: number;
 }
 
 export type RenderStatus = "loading" | "ready" | "error" | "rendering";
@@ -67,12 +70,15 @@ export function useRender(source: RenderSource | undefined, profileScad: string)
     const renderer = rendererRef.current;
     if (!renderer || !job) return;
     setStopped(undefined);
+    let outdated = false;
     const handle = setTimeout(async () => {
+      const own = await scadFilesFor(job.code);
+      if (outdated) return;
       setBusy(true);
       const result = await renderer.render({
         code: job.code,
         defines: job.defines,
-        libraries: { "partailor.scad": p2fLib, "partailor_profile.scad": profileScad, ...LEGACY_LIBRARY },
+        libraries: { ...own, "partailor.scad": p2fLib, "partailor_profile.scad": profileScad, ...LEGACY_LIBRARY },
       });
       if (!result) return; // superseded by a newer render
       setBusy(false);
@@ -87,7 +93,10 @@ export function useRender(source: RenderSource | undefined, profileScad: string)
         setRendered((prev) => ({ ...prev, result, code: job.code, source: job.source, profileScad }));
       }
     }, 120);
-    return () => clearTimeout(handle);
+    return () => {
+      outdated = true;
+      clearTimeout(handle);
+    };
   }, [job, profileScad]);
 
   const latest = useRef({ rendered, source, profileScad, stopped });
@@ -120,12 +129,13 @@ export function useRender(source: RenderSource | undefined, profileScad: string)
   /** Renders other code once, with the current profile unless another is given, without replacing the shown model. */
   const renderOnce = useCallback(
     async (code: string, own?: { defines: string[]; profileScad: string }) => {
+      const files = await scadFilesFor(code);
       const renderer = rendererRef.current;
       if (!renderer) return undefined;
       return renderer.renderAlways({
         code,
         defines: own?.defines ?? [],
-        libraries: { "partailor.scad": p2fLib, "partailor_profile.scad": own?.profileScad ?? profileScad, ...LEGACY_LIBRARY },
+        libraries: { ...files, "partailor.scad": p2fLib, "partailor_profile.scad": own?.profileScad ?? profileScad, ...LEGACY_LIBRARY },
       });
     },
     [profileScad],

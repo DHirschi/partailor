@@ -14,6 +14,8 @@ interface Toast {
 }
 
 const SHOW_MS = 2600;
+/** Long texts stay until they can be read. */
+const READ_MS_PER_CHAR = 65;
 /** Longer, to leave time for the tap. */
 const SHOW_TAP_MS = 5000;
 /** Longer still: read what happened, then decide. */
@@ -34,7 +36,7 @@ export function toast(text: string, onTap?: () => void, action?: string) {
   const others = onTap ? toasts.filter((t) => !t.onTap || t.action !== action) : toasts;
   toasts = [...others.slice(-2), { id, text, ...(onTap ? { onTap } : {}), ...(action ? { action } : {}) }]; // at most three at once
   emit();
-  setTimeout(() => remove(id), action ? SHOW_ACTION_MS : onTap ? SHOW_TAP_MS : SHOW_MS);
+  setTimeout(() => remove(id), action ? SHOW_ACTION_MS : Math.max(onTap ? SHOW_TAP_MS : SHOW_MS, text.length * READ_MS_PER_CHAR));
 }
 
 const subscribe = (l: () => void) => {

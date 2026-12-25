@@ -9,6 +9,7 @@ export * from "./filament.js";
 export * from "./costs.js";
 export * from "./translations.js";
 export * from "./scadfile.js";
+export * from "./scadlibs.js";
 export * from "./zip.js";
 export * from "./library.js";
 export * from "./prompt.js";

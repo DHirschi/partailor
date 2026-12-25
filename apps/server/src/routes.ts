@@ -1,9 +1,10 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { designContext, joinMesh, manualPrompt, splitMesh, systemPrompt, toProfileScad, userMessage, type FitProfile, type RenderReport } from "@partailor/core";
+import { designContext, joinMesh, libsPrompt, manualPrompt, splitMesh, systemPrompt, toProfileScad, userMessage, type FitProfile, type RenderReport } from "@partailor/core";
 import type { FastifyInstance } from "fastify";
 import { classifyError, cleanBaseUrl, cleanLimit, listModels, openaiStreamFactory, overDailyLimit, pricedModel, renderPreview, runDesignTurn, sdkStreamFactory, spentToday, type StreamFactory, type UserImage } from "@partailor/core/design";
 import { readSpend, recordSpend } from "./spend.js";
 import { JobStore } from "./design/jobs.js";
+import type { Store } from "./library/store.js";
 import { librarySource, renderScad } from "./scad.js";
 import {
   apiKey,
@@ -65,7 +66,7 @@ export interface RouteOptions {
 
 const MAX_MODEL_NAME = 200;
 
-export async function registerRoutes(app: FastifyInstance, opts: RouteOptions = {}) {
+export async function registerRoutes(app: FastifyInstance, store: Store, opts: RouteOptions = {}) {
   const jobs = opts.jobs ?? new JobStore();
   const view = () => {
     const { source } = apiKey();
@@ -184,7 +185,7 @@ export async function registerRoutes(app: FastifyInstance, opts: RouteOptions = 
     } catch (e) {
       return reply.code(400).send({ error: "bad_profile", message: (e as Error).message });
     }
-    return { text: manualPrompt(librarySource(), designContext(body), body.first === true) };
+    return { text: manualPrompt(librarySource(), designContext(body), body.first === true, libsPrompt(store.scadLibs())) };
   });
 
   app.post<{ Body: DesignBody }>("/api/design", { bodyLimit: 32 * 1024 * 1024 }, async (req, reply) => {
@@ -230,10 +231,10 @@ export async function registerRoutes(app: FastifyInstance, opts: RouteOptions = 
         const result = await runDesignTurn({
           stream,
           render: async (code) => {
-            const r = await renderScad(joinMesh(code, mesh), profileScad, [], undefined, signal);
+            const r = await renderScad(joinMesh(code, mesh), profileScad, [], undefined, signal, await store.scadFilesFor(code));
             return previews && r.ok && r.positions && r.bbox ? { ...r, preview: renderPreview(r.positions, r.bbox) } : r;
           },
-          system: systemPrompt(librarySource()),
+          system: systemPrompt(librarySource(), "api", libsPrompt(store.scadLibs())),
           history: body.history,
           userText: userMessage(ctx),
           ...(images ? { userImages: images } : {}),

@@ -11,7 +11,7 @@ import { Icon } from "./Icon";
  * shown: on a screenshot, iOS Photos reads a cut-off address as a link of its own, which then opens broken.
  * Only when copying fails does the whole address appear, wrapped, to select by hand.
  */
-export function ShareDialog({ url, title, onClose }: { url: string; title: string; onClose: () => void }) {
+export function ShareDialog({ url, title, libraries, onClose }: { url: string; title: string; libraries: string[]; onClose: () => void }) {
   const { t } = useTranslation();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -41,6 +41,7 @@ export function ShareDialog({ url, title, onClose }: { url: string; title: strin
         <button className="link" onClick={() => ref.current?.close()} aria-label={t("shareLink.close")}><Icon name="x" /></button>
       </div>
       <div className="share-body">
+        {libraries.length > 0 && <p className="chat-note" data-testid="share-libs">{t("scadLibs.notInLink", { names: libraries.join(", ") })}</p>}
         {tooLong ? (
           <p className="chat-note error">{t("shareLink.tooLong")}</p>
         ) : (

@@ -4,7 +4,7 @@
  * worker thread, so a heavy or endless model cannot block the server: after
  * the time limit the worker is stopped.
  */
-import { boundingBox, exitError, floatingBodies, floatingReport, LEGACY_LIBRARY, parseCustomizer, parseStl, type BoundingBox, type Param } from "@partailor/core";
+import { boundingBox, exitError, foldersOf, floatingBodies, floatingReport, LEGACY_LIBRARY, parseCustomizer, parseStl, type BoundingBox, type Param } from "@partailor/core";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -69,6 +69,8 @@ export interface RenderJob {
   code: string;
   profileScad: string;
   defines: string[];
+  /** Files of the user's own libraries the code needs, by path next to partailor.scad. */
+  libraries: Record<string, string>;
 }
 
 /** The worker script next to this module: built JS in production, TypeScript (through tsx) in development and tests. */
@@ -109,16 +111,16 @@ export async function withRenderSlot<T>(task: () => Promise<T>, signal?: AbortSi
 }
 
 /** With a signal, a render nobody waits for any more is stopped (or never started) and rejects: it would block others. */
-export async function renderScad(code: string, profileScad: string, defines: string[] = [], timeoutMs = renderTimeoutMs(), signal?: AbortSignal): Promise<NodeRenderResult> {
+export async function renderScad(code: string, profileScad: string, defines: string[] = [], timeoutMs = renderTimeoutMs(), signal?: AbortSignal, libraries: Record<string, string> = {}): Promise<NodeRenderResult> {
   signal?.throwIfAborted();
-  return withRenderSlot(() => renderInWorker(code, profileScad, defines, timeoutMs, signal), signal);
+  return withRenderSlot(() => renderInWorker({ code, profileScad, defines, libraries }, timeoutMs, signal), signal);
 }
 
-function renderInWorker(code: string, profileScad: string, defines: string[], timeoutMs: number, signal?: AbortSignal): Promise<NodeRenderResult> {
+function renderInWorker(job: RenderJob, timeoutMs: number, signal?: AbortSignal): Promise<NodeRenderResult> {
   const started = performance.now();
   const failed = (error: string): NodeRenderResult => ({
     ok: false,
-    params: parseCustomizer(code),
+    params: parseCustomizer(job.code),
     echoes: [],
     warnings: [],
     errors: [error],
@@ -127,7 +129,6 @@ function renderInWorker(code: string, profileScad: string, defines: string[], ti
   });
   return new Promise((resolve, reject) => {
     const { url, execArgv } = workerFile();
-    const job: RenderJob = { code, profileScad, defines };
     const worker = new Worker(url, { workerData: job, execArgv });
     let done = false;
     const cancel = () => {
@@ -157,7 +158,7 @@ function renderInWorker(code: string, profileScad: string, defines: string[], ti
 }
 
 /** Renders in the calling thread; only the worker calls this. */
-export async function renderInThread({ code, profileScad, defines }: RenderJob): Promise<NodeRenderResult> {
+export async function renderInThread({ code, profileScad, defines, libraries }: RenderJob): Promise<NodeRenderResult> {
   const started = performance.now();
   const { p2f, bosl2 } = loadLibs();
   const log: string[] = [];
@@ -166,6 +167,8 @@ export async function renderInThread({ code, profileScad, defines }: RenderJob):
   inst.FS.mkdir("/libraries");
   inst.FS.mkdir("/libraries/BOSL2");
   for (const [name, content] of Object.entries(bosl2)) inst.FS.writeFile(`/libraries/BOSL2/${name}`, content);
+  for (const dir of foldersOf(Object.keys(libraries))) inst.FS.mkdir(`/libraries/${dir}`);
+  for (const [name, content] of Object.entries(libraries)) inst.FS.writeFile(`/libraries/${name}`, content);
   inst.FS.writeFile("/libraries/partailor.scad", p2f);
   inst.FS.writeFile("/libraries/partailor_profile.scad", profileScad);
   for (const [name, content] of Object.entries(LEGACY_LIBRARY)) inst.FS.writeFile(`/libraries/${name}`, content);

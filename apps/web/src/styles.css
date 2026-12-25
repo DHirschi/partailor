@@ -536,8 +536,8 @@ textarea.code {
 .api-key form.openai-form { display: flex; flex-direction: column; gap: 0; }
 .openai-form .field { font-size: 13px; }
 .openai-form .field input, .openai-form .field select { font: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
-.openai-form .check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; margin: 2px 0 10px; }
-.openai-form .check input { flex: none; width: 16px; height: 16px; padding: 0; margin-top: 2px; accent-color: var(--accent); }
+.openai-form .check, #settings-libraries .check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; margin: 2px 0 10px; }
+.openai-form .check input, #settings-libraries .check input { flex: none; width: 16px; height: 16px; padding: 0; margin-top: 2px; accent-color: var(--accent); }
 .openai-form > p:first-child { margin-bottom: 10px; }
 .openai-check { display: flex; gap: 10px; align-items: center; margin: 0 0 10px; }
 .openai-form > button.primary { align-self: flex-start; }
@@ -982,13 +982,17 @@ dialog.share-dialog { width: min(420px, calc(100vw - 24px)); }
 .printer-form { display: grid; gap: 8px; margin: 8px 0; }
 .printer-sizes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .printer-sizes input { width: 100%; box-sizing: border-box; }
-#settings-costs, #settings-materials, #settings-printers { scroll-margin-top: 72px; }
+#settings-costs, #settings-libraries, #settings-materials, #settings-printers { scroll-margin-top: 72px; }
 .cost-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; }
 .cost-grid input { width: 100%; box-sizing: border-box; }
 .print-costs { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 6px 0; }
 .printer-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
 .printer-list li { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; border-top: 1px solid var(--border); padding-top: 6px; }
 .printer-info { display: grid; min-width: 0; }
+.printer-info strong, .printer-info code { overflow-wrap: anywhere; }
+#settings-libraries .printer-list { margin-top: 12px; }
+#settings-libraries .printer-info { flex: 1 1 100%; }
+#settings-libraries .printer-info .check { margin: 4px 0 0; }
 .printer-buttons { display: flex; gap: 6px; flex-wrap: wrap; }
 .plate-warn { color: var(--warn); font-size: 12px; }
 .overlay .warning { color: var(--warn); }

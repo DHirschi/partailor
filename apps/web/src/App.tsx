@@ -65,6 +65,7 @@ import { plateCount, plateLayout, platePositions } from "./plate/export";
 import { oversize, SPEED_FACTOR } from "@partailor/core";
 import { usePrinterSpec } from "./printers";
 import { adoptLegacyWatts, useCosts } from "./costs";
+import { compareScadLibs, saveScadLib, usedScadLibs, useScadLibsRevision } from "./scadLibs";
 import { isPhone } from "./phone";
 import { problemsOf } from "./editor/problems";
 import { CodeEditor, type CodeEditorHandle } from "./components/CodeEditor";
@@ -412,17 +413,20 @@ export function App() {
   }
 
   // Share links: the part travels in the URL after "#".
-  const [sharing, setSharing] = useState<{ url: string; title: string }>();
-  const openShare = (part: SharedPart, title: string) => setSharing({ url: shareUrl(window.location, part, STATIC ? undefined : __SHARE_BASE__ || undefined), title });
+  const [sharing, setSharing] = useState<{ url: string; title: string; libraries: string[] }>();
+  const openShare = async (part: SharedPart, title: string) => {
+    const libraries = (await usedScadLibs(part.code ?? "")).map((l) => l.name);
+    setSharing({ url: shareUrl(window.location, part, STATIC ? undefined : __SHARE_BASE__ || undefined), title, libraries });
+  };
   function shareCurrent() {
     const name = openPart?.name ?? autoName();
-    openShare(sharedPart(code, values, TEMPLATES, openPart?.name ?? importName), name);
+    void openShare(sharedPart(code, values, TEMPLATES, openPart?.name ?? importName), name);
   }
   async function shareVersion(part: Part, n: number) {
     try {
       const v = await library.getVersion(part.id, n);
       if (!v) throw new Error(t("library.missing"));
-      openShare(sharedPart(v.code, v.values as Record<string, ScadValue>, TEMPLATES, part.name), part.name);
+      await openShare(sharedPart(v.code, v.values as Record<string, ScadValue>, TEMPLATES, part.name), part.name);
     } catch (e) {
       toast(errorText(e));
     }
@@ -457,6 +461,13 @@ export function App() {
     showPart();
   }
 
+  /** Offers the libraries that came with a part; those already there stay as they are. */
+  async function importLibraries(found: NonNullable<ReturnType<typeof readShareFile>["libraries"]>) {
+    const { missing, different } = await compareScadLibs(found);
+    if (missing.length && window.confirm(t("scadLibs.importAsk", { names: missing.map((l) => l.name).join(", ") }))) for (const lib of missing) await saveScadLib({ ...lib, ai: false });
+    if (different.length) toast(t("scadLibs.importKept", { names: different.join(", ") }));
+  }
+
   /** Opens a .scad file or a zip holding one as a new, unsaved part; an .stl file becomes an adapted STL. */
   async function importFile(file: File) {
     setImportError(undefined);
@@ -478,7 +489,9 @@ export function App() {
         return;
       }
       const part = readShareFile(file.name, new Uint8Array(await file.arrayBuffer()));
-      if (discardOk()) switchPart({ code: part.code, importName: part.name });
+      if (!discardOk()) return;
+      if (part.libraries) await importLibraries(part.libraries);
+      switchPart({ code: part.code, importName: part.name });
       showPart();
     } catch (e) {
       const code = (e as Error).message;
@@ -489,16 +502,18 @@ export function App() {
   }
 
   /** Downloads the code with the current slider values; with the library and profile as a zip if it uses them. */
-  function exportFile() {
+  async function exportFile() {
     const withValues = applyValues(code, params, effectiveValues);
-    const file = shareFile(fileName(openPart?.name ?? autoName()), withValues, { lib: p2fLib, profile: profileScad });
+    const file = shareFile(fileName(openPart?.name ?? autoName()), withValues, { lib: p2fLib, profile: profileScad }, await usedScadLibs(code));
     const blob = new Blob([file.data as BlobPart], { type: file.kind === "zip" ? "application/zip" : "text/plain" });
     downloadBlob(blob, file.name);
   }
 
   /** One self-contained .scad for MakerWorld's customizer: library built in, generic fits with a tighter/looser choice. */
-  function exportMakerworld() {
+  async function exportMakerworld() {
     try {
+      const own = await usedScadLibs(code);
+      if (own.length && !window.confirm(t("scadLibs.notOnMakerworld", { names: own.map((l) => l.name).join(", ") }))) return;
       const scad = makerworldScad(applyValues(code, params, effectiveValues), p2fLib, { material: profile.material });
       downloadBlob(new Blob([scad], { type: "text/plain" }), `${fileName(openPart?.name ?? autoName())}-makerworld.scad`);
       toast(t("share.makerworldDone"));
@@ -541,15 +556,16 @@ export function App() {
     : undefined;
 
   // In calibration mode the test piece is rendered instead of the part.
+  const libs = useScadLibsRevision(code);
   const source = useMemo(() => {
     // The fit trace tells which fits the part uses, for its test pieces.
-    if (!calibration) return { code, defines: [...defines, ...TRACE_DEFINES] };
+    if (!calibration) return { code, defines: [...defines, ...TRACE_DEFINES], libs };
     try {
       return { code: calibrationScad, defines: calibrationDefines(calibration) };
     } catch {
       return undefined; // e.g. a half-typed diameter
     }
-  }, [calibration, code, defines]);
+  }, [calibration, code, defines, libs]);
   const { rendered, busy, status, engineError, renderOnce, dropOnce, whenRendered, slow, stopped, stop, again } = useRender(source, profileScad);
   // What rendered last without errors, to go back to when a change breaks the part.
   const [lastGood, setLastGood] = useState(draft?.good);
@@ -912,7 +928,7 @@ export function App() {
       {/* On phones the sidebar sits far down, so the welcome card shows under the header instead. */}
       {welcomeCard("welcome-top")}
       <Toasts />
-      {sharing && <ShareDialog url={sharing.url} title={sharing.title} onClose={() => setSharing(undefined)} />}
+      {sharing && <ShareDialog url={sharing.url} title={sharing.title} libraries={sharing.libraries} onClose={() => setSharing(undefined)} />}
       {STATIC && <UpdateReady />}
       {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
       {news.length > 0 && !welcome && (
@@ -1133,8 +1149,8 @@ export function App() {
                 <div className="code-actions">
                   <button onClick={() => editorRef.current?.toggleSearch()} data-testid="code-search">{t("code.search")}</button>
                   <button onClick={() => importRef.current?.click()} disabled={chatBusy} data-testid="share-import">{t("share.import")}</button>
-                  <button onClick={exportFile} disabled={!code.trim()} data-testid="share-export">{t("share.export")}</button>
-                  <button onClick={exportMakerworld} disabled={!code.trim() || !!stlPart} title={t("share.makerworldTitle")} data-testid="share-makerworld">{t("share.makerworld")}</button>
+                  <button onClick={() => void exportFile()} disabled={!code.trim()} data-testid="share-export">{t("share.export")}</button>
+                  <button onClick={() => void exportMakerworld()} disabled={!code.trim() || !!stlPart} title={t("share.makerworldTitle")} data-testid="share-makerworld">{t("share.makerworld")}</button>
                 </div>
               </div>
               <p className="muted share-hint">{t("share.hint")}</p>

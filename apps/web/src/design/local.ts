@@ -4,6 +4,7 @@
  * Only providers that allow calls from a web page are offered, and the site's Content-Security-Policy lists them.
  */
 import Anthropic from "@anthropic-ai/sdk";
+import { ownLibsPrompt, scadFilesFor } from "../scadLibs";
 import { designContext, joinMesh, LEGACY_LIBRARY, parseCustomizer, parseStl, boundingBox, splitMesh, systemPrompt, toProfileScad, userMessage } from "@partailor/core";
 import {
   addSpend,
@@ -189,7 +190,7 @@ function designRenderer(profileScad: string) {
   const renderer = new ScadRenderer();
   const render = async (code: string): Promise<RenderOutcome> => {
     // Nobody else can stop this renderer, so there is always a result.
-    const r = (await renderer.renderAlways({ code, defines: [], libraries: { "partailor.scad": partailorLib, "partailor_profile.scad": profileScad, ...LEGACY_LIBRARY } }))!;
+    const r = (await renderer.renderAlways({ code, defines: [], libraries: { ...(await scadFilesFor(code)), "partailor.scad": partailorLib, "partailor_profile.scad": profileScad, ...LEGACY_LIBRARY } }))!;
     const params = parseCustomizer(code);
     if (!r.ok || !r.stl) return { ok: false, params, echoes: r.echoes, warnings: r.warnings, errors: r.errors, triangles: 0 };
     const { positions } = parseStl(r.stl);
@@ -237,7 +238,7 @@ export async function localStartDesign(req: DesignRequest): Promise<{ jobId: str
           const r = await renderer.render(joinMesh(code, mesh));
           return previews && r.ok && r.positions && r.bbox ? { ...r, preview: renderPreview(r.positions, r.bbox) } : r;
         },
-        system: systemPrompt(partailorLib),
+        system: systemPrompt(partailorLib, "api", await ownLibsPrompt()),
         history: req.history as Parameters<typeof runDesignTurn>[0]["history"],
         userText: userMessage(ctx),
         ...(images.length ? { userImages: images } : {}),

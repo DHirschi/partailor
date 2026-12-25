@@ -12,9 +12,10 @@ export type PromptMode = "api" | "manual";
 
 /**
  * "api": Partailor runs the design loop with the render_part tool.
+ * `ownLibs` tells about the user's own libraries (`libsPrompt`).
  * "manual": the user pastes the prompt into claude.ai (their own subscription) and pastes the answer back.
  */
-export function systemPrompt(libSource: string, mode: PromptMode = "api"): string {
+export function systemPrompt(libSource: string, mode: PromptMode = "api", ownLibs = ""): string {
   return `You design functional parts for FDM 3D printing as parametric OpenSCAD code, inside Partailor.
 The user prints on an FDM printer with a 0.4 mm nozzle unless the request names another (each request names the printer with the profile); they describe a part in
 words, often with measurements taken with calipers.
@@ -88,7 +89,7 @@ ${mode === "api" ? API_FINISH : MANUAL_FINISH}## partailor.scad (available as <p
 \`\`\`openscad
 ${libSource.trim()}
 \`\`\`
-`;
+${ownLibs && `\n${ownLibs}`}`;
 }
 
 const API_WORKING = `## Working method
@@ -188,10 +189,10 @@ export function userMessage(ctx: DesignRequestContext): string {
  * Copy mode: the text the user pastes into claude.ai. The first message of a conversation carries the instructions,
  * later ones only the request.
  */
-export function manualPrompt(libSource: string, ctx: DesignRequestContext, first: boolean): string {
+export function manualPrompt(libSource: string, ctx: DesignRequestContext, first: boolean, ownLibs = ""): string {
   const request = userMessage(ctx);
   if (!first) return request;
-  return `<instructions>\n${systemPrompt(libSource, "manual").trim()}\n</instructions>\n\n${request}`;
+  return `<instructions>\n${systemPrompt(libSource, "manual", ownLibs).trim()}\n</instructions>\n\n${request}`;
 }
 
 /** What the app sends to build a request (the server gets it as JSON, so every field is checked). */

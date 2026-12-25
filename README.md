@@ -154,6 +154,10 @@ Mac Safari → File → *Add to Dock*; Chrome/Edge: install icon in the address 
 - **Own materials** (⚙︎ → *Materials*, or *Own material …* in the material list): a name such as PETG-CF and the
   material it behaves like, which gives the starting values. Each has its own fits and calibration; density and price
   per kg are optional. They are in the backup.
+- **Own OpenSCAD libraries** (⚙︎ → *OpenSCAD libraries*): a `.scad` file or a whole library as a zip (up to 10 MB
+  of code), there for `include <…>` and `use <…>` in every part, for AI designs and MCP renders. *Export* packs the ones a
+  part uses, *Import* offers those that come with a part, and the backup holds them. The AI learns a library's modules
+  only when you allow it.
 - **Filament and time estimate** under *Print settings*: grams, metres, cost and a rough print time (by the
   printer's speed class) of the rendered part from its shape and the
   print settings (walls, top and bottom solid, the rest at the infill density; brim and supports left out, so the

@@ -87,7 +87,7 @@ export async function buildApp(opts: AppOptions = {}): Promise<FastifyInstance> 
   });
   await registerLibraryRoutes(app, store);
   await registerSafetyRoutes(app, store, updater);
-  await registerRoutes(app, opts);
+  await registerRoutes(app, store, opts);
   await registerAmsRoutes(app);
   await registerMcpRoutes(app, store);
 

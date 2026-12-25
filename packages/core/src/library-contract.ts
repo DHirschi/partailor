@@ -251,6 +251,33 @@ export function libraryContract(name: string, make: () => Promise<LibraryStore>)
       expect((await store.listMaterials()).map((m) => m.name)).toEqual(["Holz-PLA"]);
     });
 
+    it("stores the user's own OpenSCAD libraries and knows which parts use them", async () => {
+      expect(await store.listScadLibs()).toEqual([]);
+      const saved = await store.putScadLib({ name: "threads.scad", files: { "threads.scad": "module t() {}" } });
+      expect(saved).toMatchObject({ name: "threads.scad", ai: false, paths: ["threads.scad"], size: 13 });
+      expect(saved).not.toHaveProperty("files");
+      await store.putScadLib({ name: "Nop", ai: true, files: { "core.scad": "use <threads.scad>", "a/b.scad": "" } });
+      expect((await store.listScadLibs()).map((l) => [l.name, l.ai])).toEqual([["Nop", true], ["threads.scad", false]]);
+      expect(await store.getScadLib("nop")).toMatchObject({ name: "Nop", files: { "core.scad": "use <threads.scad>", "a/b.scad": "" } });
+      expect(await store.getScadLib("x")).toBeUndefined();
+
+      const direct = await store.createPart("Direkt", v("use <threads.scad>\ncube(1);"));
+      await store.addVersion(direct.id, v("cube(1);"));
+      const through = await store.createPart("Über Nop", v("include <Nop/core.scad>\ncube(1);"));
+      await store.createPart("Ohne", v("// use <threads.scad>\ncube(1);"));
+      expect(await store.partsUsingScadLib("threads.scad")).toEqual([{ id: direct.id, name: "Direkt" }, { id: through.id, name: "Über Nop" }]);
+      expect(await store.partsUsingScadLib("Nop")).toEqual([{ id: through.id, name: "Über Nop" }]);
+
+      expect(await store.setScadLibAi("Threads.scad", true)).toBe(true);
+      expect(await store.getScadLib("threads.scad")).toMatchObject({ ai: true, files: { "threads.scad": "module t() {}" } });
+      expect(await store.setScadLibAi("x", true)).toBe(false);
+      await store.putScadLib({ name: "NOP", files: { "c.scad": "" } });
+      expect((await store.listScadLibs()).map((l) => l.name)).toEqual(["NOP", "threads.scad"]);
+      await expect(store.putScadLib({ name: "BOSL2", files: { "a.scad": "" } })).rejects.toThrow(/library/);
+      expect(await store.deleteScadLib("nop")).toBe(true);
+      expect(await store.deleteScadLib("nop")).toBe(false);
+    });
+
     it("keeps the own material of profiles and parts", async () => {
       const profile = { ...PETG, id: "a::petg-cf", ownMaterial: "PETG-CF" };
       expect(await store.putProfile(profile)).toEqual(profile);
@@ -285,6 +312,7 @@ export function libraryContract(name: string, make: () => Promise<LibraryStore>)
         await s.setTags(p.id, ["Garten", "Rohr"]);
         await s.putPrinter({ name: "Ender 5", volume: [220, 220, 300], speed: "slow" });
         await s.putMaterial({ name: "PETG-CF", base: "PETG", pricePerKg: 35 });
+        await s.putScadLib({ name: "Nop", ai: true, files: { "core.scad": "x = 1;" } });
         await s.putCosts({ currency: "€", perKg: { PLA: 20 }, perKwh: 0.35 });
         return p.id;
       }
@@ -296,7 +324,7 @@ export function libraryContract(name: string, make: () => Promise<LibraryStore>)
         expect(file.parts.map((p: { name: string }) => p.name)).toEqual(["Rohrschelle", "Haken"]);
 
         const other = await make();
-        expect(await other.restoreBackup(file)).toEqual({ profilesAdded: 1, profilesKept: 0, partsAdded: 2, partsKept: 0, printersAdded: 1, printersKept: 0, materialsAdded: 1, materialsKept: 0, costsAdded: true });
+        expect(await other.restoreBackup(file)).toEqual({ profilesAdded: 1, profilesKept: 0, partsAdded: 2, partsKept: 0, printersAdded: 1, printersKept: 0, materialsAdded: 1, materialsKept: 0, scadLibsAdded: 1, scadLibsKept: 0, costsAdded: true });
         expect(await other.getCosts()).toEqual(await store.getCosts());
         expect(await other.listProfiles()).toEqual(await store.listProfiles());
         expect(await other.listPrinters()).toEqual(await store.listPrinters());
@@ -332,8 +360,9 @@ export function libraryContract(name: string, make: () => Promise<LibraryStore>)
         await store.putProfile({ ...PLA, printed: { ...PLA.printed, slide: 0.3 } });
         await store.putPrinter({ name: "Ender 5", volume: [235, 235, 300], speed: "slow" });
         await store.putMaterial({ name: "Petg-CF", base: "PETG", pricePerKg: 40 });
+        await store.putScadLib({ name: "Nop", files: { "core.scad": "x = 2;" } });
         await store.putCosts({ currency: "€", perKg: { PLA: 25 } });
-        expect(await store.restoreBackup(file)).toEqual({ profilesAdded: 0, profilesKept: 1, partsAdded: 0, partsKept: 2, printersAdded: 0, printersKept: 1, materialsAdded: 0, materialsKept: 1, costsAdded: false });
+        expect(await store.restoreBackup(file)).toEqual({ profilesAdded: 0, profilesKept: 1, partsAdded: 0, partsKept: 2, printersAdded: 0, printersKept: 1, materialsAdded: 0, materialsKept: 1, scadLibsAdded: 0, scadLibsKept: 1, costsAdded: false });
         expect((await store.getCosts()).perKg.PLA).toBe(25);
         expect((await store.listPrinters())[0]!.volume[0]).toBe(235);
         expect((await store.listMaterials()).map((m) => [m.name, m.pricePerKg])).toEqual([["Petg-CF", 40]]);

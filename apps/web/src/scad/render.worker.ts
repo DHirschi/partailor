@@ -4,7 +4,7 @@
  * once per instance, so every render gets a fresh instance; the libraries are
  * fetched once and written into each instance's in-memory filesystem.
  */
-import { exitError, floatingBodies, floatingReport, parseStl } from "@partailor/core";
+import { exitError, floatingBodies, floatingReport, foldersOf, parseStl } from "@partailor/core";
 import { createOpenSCAD } from "openscad-wasm-prebuilt";
 import type { RenderRequest, RenderResult, WorkerMessage } from "./protocol";
 
@@ -58,6 +58,7 @@ async function render(req: RenderRequest): Promise<RenderResult> {
   fs.mkdir("/libraries");
   fs.mkdir("/libraries/BOSL2");
   for (const [name, content] of Object.entries(lib.files)) fs.writeFile(`/libraries/BOSL2/${name}`, content);
+  for (const dir of foldersOf(Object.keys(req.libraries ?? {}))) fs.mkdir(`/libraries/${dir}`);
   for (const [name, content] of Object.entries(req.libraries ?? {})) fs.writeFile(`/libraries/${name}`, content);
   fs.mkdir("/work");
   fs.writeFile("/work/input.scad", req.code);
