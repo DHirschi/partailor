@@ -67,7 +67,8 @@ Home Assistant's remote access (it then goes through the Home Assistant login) o
 ## Data and backups
 
 Profiles, the part library and settings are kept in the add-on's data folder and are part of Home Assistant
-backups. Inside Partailor, ⚙︎ → *Download backup* writes everything to one file that any Partailor (also Partailor
+backups. Home Assistant stops Partailor for the moment of a backup and starts it again, so the copy is complete; an AI
+request running at that moment is cut off. Inside Partailor, ⚙︎ → *Download backup* writes everything to one file that any Partailor (also Partailor
 Online) can restore.
 
 ## Updates

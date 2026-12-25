@@ -29,6 +29,10 @@ describe("Home Assistant add-on", () => {
     expect(read("config.yaml")).toMatch(/^environment:\n {2}PARTAILOR_HOME_ASSISTANT: "true"$/m);
   });
 
+  it("is stopped while Home Assistant backs it up, or the copy of the running database can be broken", () => {
+    expect(field("backup")).toBe("cold");
+  });
+
   it("documents the current version and ships icon, logo and translations", () => {
     expect(read("CHANGELOG.md")).toContain(`## ${field("version")}`);
     for (const file of ["icon.png", "logo.png", "DOCS.md", "README.md", "translations/en.yaml", "translations/de.yaml"])

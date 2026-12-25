@@ -24,5 +24,8 @@ ports:
 # Partailor only reads states from Home Assistant's API: the filament loaded in a Bambu Lab printer (ha-bambulab)
 # sets the material.
 homeassistant_api: true
+# Stops the add-on for the moment of a Home Assistant backup. The database is written to while it runs, and a copy
+# taken during a write can be unreadable.
+backup: cold
 environment:
   PARTAILOR_HOME_ASSISTANT: "true"
