@@ -8,6 +8,7 @@ import type { Store } from "./library/store.js";
 import { librarySource, renderScad } from "./scad.js";
 import {
   apiKey,
+  currentModel,
   DESIGN_MODELS,
   designConfig,
   EFFORTS,
@@ -17,7 +18,6 @@ import {
   PROVIDERS,
   readSettings,
   writeSettings,
-  type DesignModel,
   type Effort,
   type Provider,
 } from "./settings.js";
@@ -115,8 +115,9 @@ export async function registerRoutes(app: FastifyInstance, store: Store, opts: R
       next.anthropicApiKey = key;
     }
     if (model !== undefined) {
-      if (!DESIGN_MODELS.includes(model as DesignModel)) return reply.code(400).send({ error: "invalid_model" });
-      next.designModel = model as DesignModel;
+      const known = currentModel(model);
+      if (!known) return reply.code(400).send({ error: "invalid_model" });
+      next.designModel = known;
     }
     if (effort !== undefined) {
       if (!EFFORTS.includes(effort as Effort)) return reply.code(400).send({ error: "invalid_effort" });

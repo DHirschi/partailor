@@ -9,7 +9,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { BoundingBox } from "../mesh.js";
 import type { Param } from "../customizer.js";
-import { isModelGone, nextModel } from "./models.js";
+import { replacementModel } from "./models.js";
 import { PREVIEW_DESCRIPTION } from "./preview.js";
 
 /** What a render tells the design loop (the server renders in Node, Partailor Online in a web worker). */
@@ -29,7 +29,7 @@ type MessageParam = Anthropic.Beta.BetaMessageParam;
 type Message = Anthropic.Beta.BetaMessage;
 type StreamParams = Anthropic.Beta.MessageCreateParamsStreaming;
 
-export const MODEL = "claude-opus-5-5";
+export const MODEL = "claude-opus-5-6";
 export const MAX_RENDERS_PER_TURN = 8;
 
 /** The subset of the SDK's message stream the loop uses (lets tests pass a fake). */
@@ -78,9 +78,11 @@ export class DesignError extends Error {
 // USD per million tokens. Fallback models (server-side refusal fallback) are priced by the model that answered.
 type Price = { input: number; output: number; cacheRead: number; cacheWrite: number };
 const PRICES: Record<string, Price> = {
+  "claude-opus-5-6": { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
   "claude-opus-5-5": { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
   "claude-opus-5": { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 },
   "claude-opus-4-8": { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 },
+  "claude-sonnet-5-6": { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
   "claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
   "claude-sonnet-5": { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 },
   "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
@@ -241,8 +243,8 @@ export async function runDesignTurn(opts: TurnOptions): Promise<TurnResult> {
       jsonRetries = 0;
     } catch (err) {
       if (signal?.aborted) throw new DesignError("aborted", "Cancelled");
-      // A retired Claude model: carry on with the next one; the reply names the model that answered.
-      const next = isModelGone(err) ? nextModel(requested) : undefined;
+      // A Claude model that is retired or closed to this account: carry on with another one; the reply names the model that answered.
+      const next = replacementModel(err, requested);
       if (next) {
         requested = next;
         continue;

@@ -22,7 +22,7 @@ describe("Partailor Online AI settings", () => {
 
   it("starts without AI and never shows the key", () => {
     const store = memoryStore();
-    expect(aiView(readAi(store))).toMatchObject({ apiKeyConfigured: false, apiKeySource: null, model: "claude-opus-5-5", effort: "high", previews: true });
+    expect(aiView(readAi(store))).toMatchObject({ apiKeyConfigured: false, apiKeySource: null, model: "claude-opus-5-6", effort: "high", previews: true });
     expect(() => localSaveKey("nope", store)).toThrow(LocalSettingsError);
     const view = localSaveKey(` ${KEY} `, store);
     expect(view).toMatchObject({ apiKeyConfigured: true, apiKeySource: "browser", provider: "anthropic" });
@@ -33,10 +33,16 @@ describe("Partailor Online AI settings", () => {
 
   it("stores model, effort and the previews switch, ignoring unknown values", () => {
     const store = memoryStore();
-    localSaveConfig({ model: "claude-sonnet-5-5", effort: "low", previews: false }, store);
-    expect(localSaveConfig({ model: "gpt-9", effort: "max" }, store)).toMatchObject({ model: "claude-sonnet-5-5", effort: "low", previews: false });
+    localSaveConfig({ model: "claude-sonnet-5-6", effort: "low", previews: false }, store);
+    expect(localSaveConfig({ model: "gpt-9", effort: "max" }, store)).toMatchObject({ model: "claude-sonnet-5-6", effort: "low", previews: false });
     // OpenAI cannot be chosen before it is set up
     expect(localSaveConfig({ provider: "openai" }, store).provider).toBe("anthropic");
+  });
+
+  it("moves a stored model to the current one of its family", () => {
+    const store = memoryStore();
+    expect(aiView({ ...readAi(store), model: "claude-sonnet-5-5" as never }).model).toBe("claude-sonnet-5-6");
+    expect(aiView({ ...readAi(store), model: "claude-opus-5-5" as never }).model).toBe("claude-opus-5-6");
   });
 
   it("allows only services that accept calls from a web page", () => {

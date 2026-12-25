@@ -4,7 +4,7 @@ import type { MessageStreamLike, StreamFactory } from "@partailor/core/design";
 
 type Block = Anthropic.Beta.BetaContentBlock;
 
-export function message(content: Block[], stop: Anthropic.Beta.BetaMessage["stop_reason"] = "end_turn", model = "claude-opus-5-5"): Anthropic.Beta.BetaMessage {
+export function message(content: Block[], stop: Anthropic.Beta.BetaMessage["stop_reason"] = "end_turn", model = "claude-opus-5-6"): Anthropic.Beta.BetaMessage {
   return {
     id: `msg_${Math.random().toString(36).slice(2)}`,
     type: "message",

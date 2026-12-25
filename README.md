@@ -196,7 +196,7 @@ Mac Safari → File → *Add to Dock*; Chrome/Edge: install icon in the address 
 - **AI design** (with your own API key): describe a part and add measured dimensions. The AI writes
   parametric code with the fit library, renders it (on the server, or in the browser in Partailor Online), looks at an eight-view preview image of the
   result, fixes errors and checks the size against your dimensions, then you refine it in the chat or with the sliders.
-  With **Claude** (Opus 5.5, Sonnet 5.5 or Haiku 5.5 and the thoroughness are chosen in the chat) the cost of every
+  With **Claude** (Opus 5.6, Sonnet 5.6 or Haiku 5.5 and the thoroughness are chosen in the chat) the cost of every
   message is shown. **Any OpenAI-compatible API** works too: OpenAI, Mistral, OpenRouter, or a model on your own
   computer with Ollama or LM Studio (the model needs tool calls; results depend a lot on the model). Set it up under
   *Other AI* in the chat; Partailor checks the connection and lists the server's models.

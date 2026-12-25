@@ -6,9 +6,9 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { DESIGN_MODELS, EFFORTS, looksLikeApiKey, PROVIDERS, type DesignModel, type Effort, type Provider } from "@partailor/core/design";
+import { currentModel, DESIGN_MODELS, EFFORTS, looksLikeApiKey, PROVIDERS, type DesignModel, type Effort, type Provider } from "@partailor/core/design";
 
-export { DESIGN_MODELS, EFFORTS, looksLikeApiKey, PROVIDERS, type DesignModel, type Effort, type Provider };
+export { currentModel, DESIGN_MODELS, EFFORTS, looksLikeApiKey, PROVIDERS, type DesignModel, type Effort, type Provider };
 
 /** An OpenAI-compatible API (OpenAI, Mistral, OpenRouter, Ollama, …). */
 export interface OpenAISettings {
@@ -49,7 +49,7 @@ export interface StoredSettings {
 export function designConfig(): { model: DesignModel; effort: Effort } {
   const s = readSettings();
   return {
-    model: DESIGN_MODELS.includes(s.designModel as DesignModel) ? s.designModel! : DESIGN_MODELS[0],
+    model: currentModel(s.designModel) ?? DESIGN_MODELS[0],
     effort: EFFORTS.includes(s.designEffort as Effort) ? s.designEffort! : "high",
   };
 }

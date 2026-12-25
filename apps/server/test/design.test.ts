@@ -172,7 +172,7 @@ describe("runDesignTurn", () => {
 
     // Request shape: cached system prompt, fallbacks, effort, eager tool streaming.
     const req = requests[0]!;
-    expect(req.model).toBe("claude-opus-5-5");
+    expect(req.model).toBe("claude-opus-5-6");
     expect(req.fallbacks).toBe("default");
     expect(req.betas).toContain("server-side-fallback-2026-07-01");
     expect(req.output_config).toEqual({ effort: "high" });
@@ -211,8 +211,8 @@ describe("runDesignTurn", () => {
     expect(requests[0]!.fallbacks).toBeUndefined();
     expect(requests[0]!.betas).toEqual(["thinking-binding-controls-2026-08-01"]);
     expect(requests[0]!.thinking).toMatchObject({ type: "adaptive" });
-    const sonnet = fakeModel([message([text("ok")], "end_turn", "claude-sonnet-5-5")]);
-    await runDesignTurn({ stream: sonnet.factory, render, system: SYSTEM, history: [], userText: "x", model: "claude-sonnet-5-5" });
+    const sonnet = fakeModel([message([text("ok")], "end_turn", "claude-sonnet-5-6")]);
+    await runDesignTurn({ stream: sonnet.factory, render, system: SYSTEM, history: [], userText: "x", model: "claude-sonnet-5-6" });
     expect(sonnet.requests[0]!.fallbacks).toBe("default");
   });
 
@@ -268,15 +268,26 @@ describe("runDesignTurn", () => {
 
     const gone = (model: string) => Anthropic.APIError.generate(404, { type: "error", error: { type: "not_found_error", message: `model: ${model}` } }, undefined, new Headers());
     const asked: string[] = [];
-    const fallback = fakeModel([gone("claude-opus-5-5"), message([text("ok")], "end_turn", "claude-sonnet-5-5")]);
+    const fallback = fakeModel([gone("claude-opus-5-6"), message([text("ok")], "end_turn", "claude-sonnet-5-6")]);
     const r = await runDesignTurn({ stream: (p, s) => (asked.push(p.model), fallback.factory(p, s)), render, system: SYSTEM, history: [], userText: "x" });
-    expect(asked).toEqual(["claude-opus-5-5", "claude-sonnet-5-5"]);
-    expect(r).toMatchObject({ reply: "ok", model: "claude-sonnet-5-5" });
+    expect(asked).toEqual(["claude-opus-5-6", "claude-sonnet-5-6"]);
+    expect(r).toMatchObject({ reply: "ok", model: "claude-sonnet-5-6" });
     // The last model has nothing after it, and other AIs' models are never swapped.
     await expect(runDesignTurn({ stream: fakeModel([gone("claude-haiku-5-5")]).factory, render, system: SYSTEM, history: [], userText: "x", model: "claude-haiku-5-5" })).rejects.toMatchObject({ status: 404 });
     await expect(runDesignTurn({ stream: fakeModel([gone("llama")]).factory, render, system: SYSTEM, history: [], userText: "x", model: "llama" })).rejects.toMatchObject({ status: 404 });
     const apiErr = new Anthropic.APIError(500, { error: { message: "boom" } }, "boom", new Headers());
     await expect(runDesignTurn({ stream: fakeModel([apiErr]).factory, render, system: SYSTEM, history: [], userText: "x" })).rejects.toBe(apiErr);
+  });
+
+  it("falls back to Opus 5.5 where an account may not use Opus 5.6 for its data retention", async () => {
+    const refused = Anthropic.APIError.generate(400, { type: "error", error: { type: "invalid_request_error", message: "claude-opus-5-6 requires 30-day data retention." } }, undefined, new Headers());
+    const { factory, requests } = fakeModel([refused, message([text("ok")], "end_turn", "claude-opus-5-5")]);
+    const r = await runDesignTurn({ stream: factory, render, system: SYSTEM, history: [], userText: "x" });
+    expect(requests.map((q) => q.model)).toEqual(["claude-opus-5-6", "claude-opus-5-5"]);
+    expect(r).toMatchObject({ reply: "ok", model: "claude-opus-5-5" });
+    expect(r.usage.costUsd).toBeCloseTo(0.0148, 8);
+    // Only Opus 5.6 has a stand-in for this; another model's error reaches the user.
+    await expect(runDesignTurn({ stream: fakeModel([refused]).factory, render, system: SYSTEM, history: [], userText: "x", model: "claude-sonnet-5-6" })).rejects.toBe(refused);
   });
 
   it("continues an existing conversation", async () => {
@@ -307,7 +318,7 @@ describe("HTTP API", () => {
 
     const key = "sk-ant-api03-" + "x".repeat(40);
     const put = await app.inject({ method: "PUT", url: "/api/settings", payload: { apiKey: key } });
-    expect(put.json()).toMatchObject({ apiKeyConfigured: true, apiKeySource: "settings", model: "claude-opus-5-5", effort: "high" });
+    expect(put.json()).toMatchObject({ apiKeyConfigured: true, apiKeySource: "settings", model: "claude-opus-5-6", effort: "high" });
     expect(put.body).not.toContain(key);
     const file = path.join(dir, "settings.json");
     expect(fs.statSync(file).mode & 0o777).toBe(0o600);
@@ -320,10 +331,24 @@ describe("HTTP API", () => {
     const app = await buildApp({ logLevel: "silent" });
     expect((await app.inject({ method: "PUT", url: "/api/settings", payload: { model: "gpt-5" } })).statusCode).toBe(400);
     expect((await app.inject({ method: "PUT", url: "/api/settings", payload: { effort: "max" } })).statusCode).toBe(400);
-    const put = await app.inject({ method: "PUT", url: "/api/settings", payload: { model: "claude-sonnet-5-5", effort: "medium" } });
-    expect(put.json()).toMatchObject({ model: "claude-sonnet-5-5", effort: "medium", models: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"] });
-    expect((await app.inject("/api/settings")).json()).toMatchObject({ model: "claude-sonnet-5-5", effort: "medium" });
-    await app.inject({ method: "PUT", url: "/api/settings", payload: { model: "claude-opus-5-5", effort: "high" } });
+    const put = await app.inject({ method: "PUT", url: "/api/settings", payload: { model: "claude-sonnet-5-6", effort: "medium" } });
+    expect(put.json()).toMatchObject({ model: "claude-sonnet-5-6", effort: "medium", models: ["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"] });
+    expect((await app.inject("/api/settings")).json()).toMatchObject({ model: "claude-sonnet-5-6", effort: "medium" });
+    await app.inject({ method: "PUT", url: "/api/settings", payload: { model: "claude-opus-5-6", effort: "high" } });
+  });
+
+  it("moves a stored model to the current one of its family", async () => {
+    const app = await buildApp({ logLevel: "silent" });
+    const file = path.join(dir, "settings.json");
+    const before = JSON.parse(fs.readFileSync(file, "utf8")) as object;
+    for (const [stored, now] of [["claude-sonnet-5-5", "claude-sonnet-5-6"], ["claude-opus-5-5", "claude-opus-5-6"], ["claude-haiku-5-5", "claude-haiku-5-5"]]) {
+      fs.writeFileSync(file, JSON.stringify({ ...before, designModel: stored }));
+      expect((await app.inject("/api/settings")).json()).toMatchObject({ model: now });
+    }
+    // A page still open from before the update sends the old name.
+    const put = await app.inject({ method: "PUT", url: "/api/settings", payload: { model: "claude-sonnet-5-5" } });
+    expect(put.json()).toMatchObject({ model: "claude-sonnet-5-6" });
+    fs.writeFileSync(file, JSON.stringify(before));
   });
 
   it("rejects broken photos", async () => {

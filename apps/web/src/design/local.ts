@@ -16,6 +16,7 @@ import {
   pricedModel,
   spentToday,
   type SpendLog,
+  currentModel,
   DESIGN_MODELS,
   EFFORTS,
   listModels,
@@ -69,7 +70,7 @@ export function aiView(ai: StoredAi): Settings {
     provider,
     anthropicConfigured: !!ai.anthropicKey,
     openai: ai.openai ? { baseUrl: ai.openai.baseUrl, model: ai.openai.model, vision: ai.openai.vision, hasKey: true } : null,
-    model: DESIGN_MODELS.includes(ai.model as DesignModel) ? ai.model! : DESIGN_MODELS[0],
+    model: currentModel(ai.model) ?? DESIGN_MODELS[0],
     effort: EFFORTS.includes(ai.effort as Effort) ? ai.effort! : "high",
     previews: ai.previews !== false,
     dailyWarnUsd: cleanLimit(ai.dailyWarnUsd) ?? null,
@@ -111,7 +112,7 @@ export function localSaveConfig(config: { model?: string; effort?: string; previ
     if (limit === undefined) delete ai.dailyWarnUsd;
     else ai.dailyWarnUsd = limit;
   }
-  if (config.model !== undefined && DESIGN_MODELS.includes(config.model as DesignModel)) ai.model = config.model as DesignModel;
+  ai.model = currentModel(config.model) ?? ai.model;
   if (config.effort !== undefined && EFFORTS.includes(config.effort as Effort)) ai.effort = config.effort as Effort;
   if (config.previews !== undefined) ai.previews = config.previews;
   if (config.provider !== undefined) ai.provider = config.provider === "openai" && ai.openai ? "openai" : "anthropic";
