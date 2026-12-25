@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_QR, readShareHash, sharedPart, shareUrl } from "./link";
+import { currentValues, MAX_QR, readShareHash, sharedPart, shareUrl } from "./link";
 
 const tpl = `pipe_d = 20; // [4:0.1:80]\nfit = "slide"; // [loose, slide]\ncube(pipe_d);\n`;
 const loc = { origin: "https://example.org", pathname: "/partailor/" };
@@ -29,5 +29,17 @@ describe("share links", () => {
     const url = shareUrl({ origin: "http://192.168.1.5:8080", pathname: "/", search: "" }, part, "https://partailor.example.workers.dev");
     expect(url.startsWith("https://partailor.example.workers.dev/#p=")).toBe(true);
     expect(readShareHash(new URL(url).hash)).toEqual(part);
+  });
+});
+
+describe("links from before a template changed", () => {
+  it("keep a magnet's own size", () => {
+    expect(currentValues("magnetHolder", { magnet_d: 12, count: 3 })).toEqual({ magnet: "custom", custom_d: 12, count: 3 });
+    expect(currentValues("magnetHolder", { magnet_h: 5 })).toEqual({ magnet: "custom", custom_h: 5 });
+  });
+  it("leaves everything else alone", () => {
+    expect(currentValues("magnetHolder", { count: 3 })).toEqual({ count: 3 });
+    expect(currentValues("magnetHolder", { magnet: "magnet8x3" })).toEqual({ magnet: "magnet8x3" });
+    expect(currentValues("pipeClamp", { magnet_d: 12 })).toEqual({ magnet_d: 12 });
   });
 });

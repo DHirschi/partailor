@@ -8,7 +8,7 @@ include <partailor.scad>
 
 /* [Bearing] */
 // Bearing type (bore × outside × width, mm)
-bearing = "608"; // [623:623 (3×10×4), 625:625 (5×16×5), 688:688 (8×16×5), 608:608 (8×22×7), 6000:6000 (10×26×8), 6001:6001 (12×28×8), 6002:6002 (15×32×9), 6200:6200 (10×30×9), 6201:6201 (12×32×10), 6204:6204 (20×47×14), custom:Custom]
+bearing = "608"; // [623:623 (3×10×4), 624:624 (4×13×5), 625:625 (5×16×5), 626:626 (6×19×6), 688:688 (8×16×5), 608:608 (8×22×7), 693:693 (3×8×4), 695:695 (5×13×4), MR105:MR105 (5×10×4), 6800:6800 (10×19×5), 6801:6801 (12×21×5), 6802:6802 (15×24×5), 6900:6900 (10×22×6), 6000:6000 (10×26×8), 6001:6001 (12×28×8), 6002:6002 (15×32×9), 6003:6003 (17×35×10), 6004:6004 (20×42×12), 6200:6200 (10×30×9), 6201:6201 (12×32×10), 6202:6202 (15×35×11), 6203:6203 (17×40×12), 6204:6204 (20×47×14), custom:Custom]
 // How the bearing sits in its pocket
 fit = "press"; // [press:Press fit, slide:Slides (to glue in)]
 // @show bearing == "custom"
@@ -43,12 +43,10 @@ base_t = 4; // [2:0.5:10]
 axis_h = 15; // [5:0.5:60]
 
 /* [Hidden] */
-BEARINGS = [["623", 3, 10, 4], ["625", 5, 16, 5], ["688", 8, 16, 5], ["608", 8, 22, 7], ["6000", 10, 26, 8],
-            ["6001", 12, 28, 8], ["6002", 15, 32, 9], ["6200", 10, 30, 9], ["6201", 12, 32, 10], ["6204", 20, 47, 14]];
-b = bearing == "custom" ? ["custom", min(custom_id, custom_od - 3), custom_od, custom_w] : BEARINGS[search([bearing], BEARINGS)[0]];
-id = b[1];
-od = b[2];
-w = b[3];
+own = bearing == "custom";
+id = own ? min(custom_id, custom_od - 3) : stock_bore(bearing);
+od = own ? custom_od : stock_d(bearing);
+w = own ? custom_w : stock_h(bearing);
 pd = fit_hole_d(od, fit);           // pocket for the outer ring
 shoulder_d = (id + od) / 2;         // clears the inner ring, holds the outer ring
 shoulder_t = 1.2;
@@ -141,16 +139,7 @@ else pillow();
 //   Wood screw 3 mm => Holzschraube 3 mm
 //   Wood screw 3.5 mm => Holzschraube 3,5 mm
 //   Wood screw 4 mm => Holzschraube 4 mm
-//   623 (3×10×4) => 623 (3×10×4)
-//   625 (5×16×5) => 625 (5×16×5)
-//   688 (8×16×5) => 688 (8×16×5)
-//   608 (8×22×7) => 608 (8×22×7)
-//   6000 (10×26×8) => 6000 (10×26×8)
-//   6001 (12×28×8) => 6001 (12×28×8)
-//   6002 (15×32×9) => 6002 (15×32×9)
-//   6200 (10×30×9) => 6200 (10×30×9)
-//   6201 (12×32×10) => 6201 (12×32×10)
-//   6204 (20×47×14) => 6204 (20×47×14)
+//   MR105 (5×10×4) => MR105 (5×10×4)
 //   Measure the bore of the inner ring with the caliper's inside jaws, or the shaft that goes through it. => Miss die Bohrung des Innenrings mit den Innenschenkeln des Messschiebers, oder die Welle, die hindurchgeht.
 //   Measure across the outer ring with the caliper jaws. The size is often printed on the seal (e.g. 608 = 8×22×7). => Miss außen über den Außenring mit dem Messschieber. Die Größe steht oft auf der Dichtung (z. B. 608 = 8×22×7).
 //   Measure the width of the bearing along its axis, lying flat between the jaws. => Miss die Breite des Lagers entlang der Achse, flach zwischen den Schenkeln.

@@ -1,15 +1,16 @@
 /**
  * "Adapt an STL": an imported mesh becomes a part whose code holds the mesh as an OpenSCAD polyhedron, and
- * features tapped onto its surface (fitted holes, magnet pockets, screw holes) are cut from it with the fit
+ * features tapped onto its surface (fitted holes, pockets for magnets and bearings, screw holes) are cut from it with the fit
  * library. The code is generated from a list of features kept in a `// @stl-features` comment; each feature
  * becomes a Customizer group, so it is fine-tuned with the usual sliders. The mesh sits in a marked block at
  * the end, which the code view and the AI see as a single placeholder line.
  */
 import type { TriangleSoup } from "./mesh.js";
+import { stockOptions } from "./stock.js";
 
 export type Vec3 = [number, number, number];
-export type StlFeatureKind = "hole" | "magnet" | "screw";
-export const STL_FEATURE_KINDS: readonly StlFeatureKind[] = ["hole", "magnet", "screw"];
+export type StlFeatureKind = "hole" | "magnet" | "bearing" | "screw";
+export const STL_FEATURE_KINDS: readonly StlFeatureKind[] = ["hole", "magnet", "bearing", "screw"];
 
 export interface StlFeature {
   kind: StlFeatureKind;
@@ -21,6 +22,8 @@ export interface StlFeature {
   dir: Vec3;
   /** Material thickness along -dir from pos, if known: through holes go this deep. */
   thickness?: number;
+  /** A magnet chosen from the list of sizes. Missing in parts from before the list: their code stays the same. */
+  sizes?: true;
 }
 
 export interface StlMesh {
@@ -209,8 +212,8 @@ export function joinMesh(code: string, mesh: string | undefined): string {
   return `${code.replace(/\s*$/, "")}\n\n${mesh}\n`;
 }
 
-const PREFIX: Record<StlFeatureKind, string> = { hole: "hole", magnet: "magnet", screw: "screw" };
-const TITLE: Record<StlFeatureKind, [string, string]> = { hole: ["Hole", "Loch"], magnet: ["Magnet", "Magnet"], screw: ["Screw", "Schraube"] };
+const PREFIX: Record<StlFeatureKind, string> = { hole: "hole", magnet: "magnet", bearing: "bearing", screw: "screw" };
+const TITLE: Record<StlFeatureKind, [string, string]> = { hole: ["Hole", "Loch"], magnet: ["Magnet", "Magnet"], bearing: ["Bearing", "Kugellager"], screw: ["Screw", "Schraube"] };
 
 export const featureName = (f: Pick<StlFeature, "kind" | "n">) => `${PREFIX[f.kind]}${f.n}`;
 export const featureGroup = (f: Pick<StlFeature, "kind" | "n">, lang = "en") => `${TITLE[f.kind][lang.startsWith("de") ? 1 : 0]} ${f.n}`;
@@ -231,6 +234,8 @@ function featureParams(f: StlFeature, size: Vec3): string[] {
     ...pos("z", 2, -5, size[2] + 5),
   ];
   const depth = (what: string) => [`// ${what} (mm)`, `${p}_depth = ${throughDepth(f)}; // [0.5:0.1:${span}]`];
+  // Only asked for when the size is not one of the list.
+  const own = f.kind === "bearing" || f.sizes ? [`// @show ${p}_size == "custom"`] : [];
   switch (f.kind) {
     case "hole":
       return [
@@ -243,12 +248,36 @@ function featureParams(f: StlFeature, size: Vec3): string[] {
       ];
     case "magnet":
       return [
+        ...(f.sizes ? ["// Magnet size (diameter × height)", `${p}_size = "magnet10x3"; // [${stockOptions("magnet")}, custom:Custom]`] : []),
+        ...own,
         "// Magnet diameter (mm)",
         `${p}_d = 10; // [2:0.5:40]`,
+        ...own,
         "// Magnet height (mm)",
         `${p}_h = 3; // [0.5:0.5:20]`,
         "// How the magnet sits in its pocket",
         `${p}_fit = "press"; // [press:Press fit, slide:Slides (to glue in)]`,
+        ...place,
+      ];
+    case "bearing":
+      return [
+        "// Bearing type (bore × outside × width, mm)",
+        `${p}_size = "608"; // [${stockOptions("bearing")}, custom:Custom]`,
+        ...own,
+        "// Bearing bore (mm)",
+        `${p}_bore = 8; // [2:0.5:40]`,
+        ...own,
+        "// Bearing outside diameter (mm)",
+        `${p}_d = 22; // [6:0.5:80]`,
+        ...own,
+        "// Bearing width (mm)",
+        `${p}_h = 7; // [2:0.5:25]`,
+        "// How the bearing sits in its pocket",
+        `${p}_fit = "press"; // [press:Press fit, slide:Slides (to glue in)]`,
+        "// Hole behind the bearing, for the shaft",
+        `${p}_shaft = true;`,
+        `// @show ${p}_shaft`,
+        ...depth("Depth of the shaft's hole"),
         ...place,
       ];
     case "screw":
@@ -267,12 +296,20 @@ function featureParams(f: StlFeature, size: Vec3): string[] {
 
 function featureCut(f: StlFeature): string {
   const p = featureName(f);
+  const size = (what: "d" | "h" | "bore") => `(${p}_size == "custom" ? ${p}_${what} : stock_${what}(${p}_size))`;
   const at = `p2f_place([${p}_x, ${p}_y, ${p}_z], ${p}_dir)`;
   switch (f.kind) {
     case "hole":
       return `  ${at} translate([0, 0, -${p}_depth]) fit_hole(${p}_d, ${p}_depth + 1, ${p}_fit);`;
     case "magnet":
+      if (f.sizes) return `  ${at} translate([0, 0, -${size("h")}]) fit_hole(${size("d")}, ${size("h")} + 1, ${p}_fit);`;
       return `  ${at} translate([0, 0, -${p}_h]) fit_hole(${p}_d, ${p}_h + 1, ${p}_fit);`;
+    case "bearing":
+      // The shaft's hole clears the inner ring and leaves a shoulder for the outer one.
+      return [
+        `  ${at} translate([0, 0, -${size("h")}]) fit_hole(${size("d")}, ${size("h")} + 1, ${p}_fit);`,
+        `  if (${p}_shaft) ${at} translate([0, 0, -${p}_depth]) p2f_cyl((${size("bore")} + ${size("d")}) / 2, ${p}_depth);`,
+      ].join("\n");
     case "screw":
       return `  ${at} translate([0, 0, -${p}_depth]) screw_hole(${p}_size, ${p}_depth, ${p}_type, ${p}_head);`;
   }
@@ -287,6 +324,8 @@ const LABELS: Record<string, [string, string]> = {
   size: ["Size", "Größe"],
   type: ["Kind", "Art"],
   head: ["Head", "Kopf"],
+  bore: ["Bore", "Bohrung"],
+  shaft: ["Shaft hole", "Loch für die Welle"],
   x: ["X", "X"],
   y: ["Y", "Y"],
   z: ["Z", "Z"],
@@ -301,6 +340,15 @@ const DE: Record<string, string> = {
   "Depth (mm)": "Tiefe (mm)",
   "Magnet diameter (mm)": "Magnet-Durchmesser (mm)",
   "Magnet height (mm)": "Magnet-Höhe (mm)",
+  "Magnet size (diameter × height)": "Magnetgröße (Durchmesser × Höhe)",
+  Custom: "Eigene Maße",
+  "Bearing type (bore × outside × width, mm)": "Lagertyp (Bohrung × Außen × Breite, mm)",
+  "Bearing bore (mm)": "Bohrung des Lagers (mm)",
+  "Bearing outside diameter (mm)": "Außendurchmesser des Lagers (mm)",
+  "Bearing width (mm)": "Breite des Lagers (mm)",
+  "How the bearing sits in its pocket": "Wie das Lager in seiner Tasche sitzt",
+  "Hole behind the bearing, for the shaft": "Loch hinter dem Lager, für die Welle",
+  "Depth of the shaft's hole (mm)": "Tiefe des Lochs für die Welle (mm)",
   "How the magnet sits in its pocket": "Wie der Magnet in seiner Tasche sitzt",
   "Slides (to glue in)": "Gleitend (zum Einkleben)",
   "Screw size": "Schraubengröße",
@@ -384,6 +432,11 @@ export function isGeneratedStlPart(code: string): boolean {
 /** Next free number for a feature of this kind. */
 export function nextFeatureNumber(features: StlFeature[], kind: StlFeatureKind): number {
   return Math.max(0, ...features.filter((f) => f.kind === kind).map((f) => f.n)) + 1;
+}
+
+/** The list with a feature tapped onto the surface. */
+export function addStlFeature(features: StlFeature[], f: Omit<StlFeature, "n" | "sizes">): StlFeature[] {
+  return [...features, { ...f, n: nextFeatureNumber(features, f.kind), ...(f.kind === "magnet" ? { sizes: true as const } : {}) }];
 }
 
 /** A new part from an imported mesh. */

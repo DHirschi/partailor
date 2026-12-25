@@ -1,4 +1,4 @@
-import { newStlPart, parseStl, parseStlPart, stlPartCode, type StlFeature } from "@partailor/core";
+import { addStlFeature, newStlPart, parseStl, parseStlPart, stlPartCode, type StlFeature } from "@partailor/core";
 import { describe, expect, it } from "vitest";
 import { render } from "./render";
 
@@ -54,5 +54,27 @@ describe("adapted STL parts", () => {
     const r = await render(code);
     expect(r.errors).toEqual([]);
     expect(r.bodies).toBe(1);
+  });
+
+  it("cuts a bearing's pocket with a hole for the shaft behind it, and magnets by size", async () => {
+    const part = parseStlPart(newStlPart("cube", parseStl(await stlOf("cube([60, 40, 10]);"))).code)!;
+    const top = { dir: [0, 0, 1] as [number, number, number], thickness: 10 };
+    const code = stlPartCode({ ...part, features: addStlFeature(addStlFeature([], { kind: "bearing", pos: [-15, 0, 10], ...top }), { kind: "magnet", pos: [15, 0, 10], ...top }) });
+    const solid = async (at: [number, number, number], defines: string[] = []) =>
+      !!(await render(code.replace(/difference\(\) \{[\s\S]*?\n\}\n/, (m) => `intersection() {\n  translate([${at.join(", ")}]) cube(0.5, center = true);\n${m}}\n`), { defines })).bbox;
+    const r = await render(code);
+    expect(r.errors).toEqual([]);
+    expect(r.warnings).toEqual([]);
+    expect(r.bodies).toBe(1);
+    // 608: 22 mm wide and 7 mm deep, then 15 mm for the shaft and the inner ring.
+    expect(await solid([-5, 0, 4])).toBe(false);
+    expect(await solid([-5, 0, 2])).toBe(true);
+    expect(await solid([-15, 0, 1])).toBe(false);
+    expect(await solid([-15, 0, 1], ["-D", "bearing1_shaft=false"])).toBe(true);
+    expect(await solid([-7, 0, 4], ["-D", 'bearing1_size="625"'])).toBe(true);
+    // Magnet 10 × 3, then an own size.
+    expect(await solid([19, 0, 8])).toBe(false);
+    expect(await solid([19, 0, 6])).toBe(true);
+    expect(await solid([24, 0, 8], ["-D", 'magnet1_size="custom"', "-D", "magnet1_d=20"])).toBe(false);
   });
 });

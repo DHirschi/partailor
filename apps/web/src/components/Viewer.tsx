@@ -42,7 +42,7 @@ export interface FeatureTools {
   list: StlFeature[];
   /** False when the code was edited by hand: features can no longer be added or removed here. */
   editable: boolean;
-  onAdd: (f: Omit<StlFeature, "n">) => void;
+  onAdd: (f: Omit<StlFeature, "n" | "sizes">) => void;
   onRemove: (f: StlFeature) => void;
   /** Rotates the model (and its features). */
   onOrient: (m: Mat3) => void;

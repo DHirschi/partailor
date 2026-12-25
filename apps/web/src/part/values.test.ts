@@ -18,6 +18,7 @@ describe("part values", () => {
   it("makes ASCII file names", () => {
     expect(fileName(" Rohrschelle für Gärtenschlauch ")).toBe("Rohrschelle-fuer-Gaertenschlauch");
     expect(fileName("Café 2/3")).toBe("Cafe-2-3");
+    expect(fileName("Magnet 20 × 5 mm")).toBe("Magnet-20x5-mm");
     expect(fileName("!!!")).toBe("partailor-part");
     expect(fileName("x".repeat(80))).toHaveLength(60);
   });

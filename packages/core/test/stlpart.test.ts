@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseCustomizer } from "../src/customizer.js";
-import { faceDown, isGeneratedStlPart, joinMesh, orientStlPart, quarterTurn, type Mat3, type StlPart, meshBlock, newStlPart, nextFeatureNumber, parseStlPart, splitMesh, stlPartCode, type StlFeature } from "../src/stlpart.js";
+import { addStlFeature, faceDown, isGeneratedStlPart, joinMesh, orientStlPart, quarterTurn, type Mat3, type StlPart, meshBlock, newStlPart, nextFeatureNumber, parseStlPart, splitMesh, stlPartCode, type StlFeature } from "../src/stlpart.js";
 import { parseTranslations } from "../src/translations.js";
 
 /** Triangle soup of an axis-aligned box, counter-clockwise seen from outside (as STL files have it). */
@@ -91,6 +91,33 @@ describe("adapted STL part code", () => {
     expect(joinMesh(short.replace(/^\/\/ @mesh \(.*\)$/m, ""), mesh)).toContain("module stl_model()");
     expect(splitMesh("cube(1);")).toEqual({ code: "cube(1);" });
     expect(joinMesh(code, mesh)).toBe(code);
+  });
+
+  it("keeps parts from before the list of magnet sizes as they were", () => {
+    // Without the mark their code is the old one, so they still count as generated and take new features.
+    expect(code).not.toContain("magnet1_size");
+    expect(code).toContain("magnet1_d = 10;");
+  });
+
+  it("offers magnets and bearings by size, or with your own", () => {
+    const at = { pos: [0, 0, 10] as [number, number, number], dir: [0, 0, 1] as [number, number, number], thickness: 10 };
+    const list = addStlFeature(addStlFeature(features, { kind: "magnet", ...at }), { kind: "bearing", ...at });
+    expect(list.slice(3)).toMatchObject([{ kind: "magnet", n: 2 }, { kind: "bearing", n: 1 }]);
+    const next = stlPartCode({ ...part, features: list });
+    expect(isGeneratedStlPart(next)).toBe(true);
+    const params = parseCustomizer(next);
+    const p = (name: string) => params.find((x) => x.name === name)!;
+    expect(p("magnet2_size")).toMatchObject({ type: "enum", default: "magnet10x3" });
+    expect(p("magnet2_d").showIf).toBe('magnet2_size == "custom"');
+    expect(p("bearing1_size")).toMatchObject({ type: "enum", default: "608" });
+    expect(p("bearing1_fit")).toMatchObject({ default: "press" });
+    const [en, de] = [parseTranslations(next, "en"), parseTranslations(next, "de")];
+    for (const x of params) {
+      expect(en[x.name], x.name).toBeTruthy();
+      for (const text of [x.name, x.group, x.description, ...(x.type === "enum" ? x.options.map((o) => o.label) : [])])
+        if (text && /[a-z]{3}/i.test(text) && !/^Position [XYZ]/.test(text)) expect(de[text], text).toBeTruthy();
+    }
+    expect(de["Bearing 1"]).toBe("Kugellager 1");
   });
 
   it("numbers new features after the highest of their kind", () => {

@@ -38,6 +38,15 @@ export function sharedPart(code: string, values: Record<string, ScadValue>, temp
   return tpl ? { template: tpl.id, values: changed } : { code, values: changed, ...(name ? { name } : {}) };
 }
 
+/** The values of a template's link for today's template: some of its parameters had other names when the link was made. */
+export function currentValues(template: string, values: Record<string, ScadValue>): Record<string, ScadValue> {
+  if (template !== "magnetHolder") return values;
+  // Until December 2026 the magnet had two sliders instead of a list of sizes.
+  const { magnet_d, magnet_h, ...rest } = values;
+  if (magnet_d === undefined && magnet_h === undefined) return values;
+  return { ...rest, magnet: "custom", ...(magnet_d === undefined ? {} : { custom_d: magnet_d }), ...(magnet_h === undefined ? {} : { custom_h: magnet_h }) };
+}
+
 const same = (a: string, b: string) => a.replace(/\s+/g, " ").trim() === b.replace(/\s+/g, " ").trim();
 
 export function encodeShare(part: SharedPart): string {

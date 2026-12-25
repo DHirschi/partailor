@@ -243,6 +243,88 @@ module nut_trap(size, h = undef, fit = "slide", center = false) {
     cylinder(d = af / cos(30), h = hh + 2 * P2F_EPS, $fn = 6);
 }
 
+// ---- Bought parts by name ---------------------------------------------------------------
+// Ball bearings, disc magnets and battery cells: pockets by name instead of measured numbers.
+//
+//   stock_hole("608");                    // pocket for the bearing, as deep as it is wide, press fit
+//   stock_hole("magnet10x3", h = 3.2);    // disc magnet 10 × 3 mm, a little deeper
+//   stock_hole("AA", h = 25);             // slides in; fit = "loose" / "slide" / "press" to choose
+//
+// stock_d, stock_h and stock_bore give the real part's outside diameter, height (a bearing's width) and bore, e.g.
+// for the shaft's hole through a bearing's shoulder: diameter (stock_bore("608") + stock_d("608")) / 2.
+// [name, kind, outside diameter, height, bore] in mm; cells with a little allowance for their own tolerances.
+P2F_STOCK = [
+  ["623", "bearing", 10, 4, 3],
+  ["624", "bearing", 13, 5, 4],
+  ["625", "bearing", 16, 5, 5],
+  ["626", "bearing", 19, 6, 6],
+  ["688", "bearing", 16, 5, 8],
+  ["608", "bearing", 22, 7, 8],
+  ["693", "bearing", 8, 4, 3],
+  ["695", "bearing", 13, 4, 5],
+  ["MR105", "bearing", 10, 4, 5],
+  ["6800", "bearing", 19, 5, 10],
+  ["6801", "bearing", 21, 5, 12],
+  ["6802", "bearing", 24, 5, 15],
+  ["6900", "bearing", 22, 6, 10],
+  ["6000", "bearing", 26, 8, 10],
+  ["6001", "bearing", 28, 8, 12],
+  ["6002", "bearing", 32, 9, 15],
+  ["6003", "bearing", 35, 10, 17],
+  ["6004", "bearing", 42, 12, 20],
+  ["6200", "bearing", 30, 9, 10],
+  ["6201", "bearing", 32, 10, 12],
+  ["6202", "bearing", 35, 11, 15],
+  ["6203", "bearing", 40, 12, 17],
+  ["6204", "bearing", 47, 14, 20],
+  ["magnet5x2", "magnet", 5, 2, 0],
+  ["magnet5x3", "magnet", 5, 3, 0],
+  ["magnet6x2", "magnet", 6, 2, 0],
+  ["magnet6x3", "magnet", 6, 3, 0],
+  ["magnet8x2", "magnet", 8, 2, 0],
+  ["magnet8x3", "magnet", 8, 3, 0],
+  ["magnet8x5", "magnet", 8, 5, 0],
+  ["magnet10x2", "magnet", 10, 2, 0],
+  ["magnet10x3", "magnet", 10, 3, 0],
+  ["magnet10x5", "magnet", 10, 5, 0],
+  ["magnet12x2", "magnet", 12, 2, 0],
+  ["magnet12x3", "magnet", 12, 3, 0],
+  ["magnet15x3", "magnet", 15, 3, 0],
+  ["magnet15x5", "magnet", 15, 5, 0],
+  ["magnet20x2", "magnet", 20, 2, 0],
+  ["magnet20x3", "magnet", 20, 3, 0],
+  ["magnet20x5", "magnet", 20, 5, 0],
+  ["magnet25x5", "magnet", 25, 5, 0],
+  ["magnet30x5", "magnet", 30, 5, 0],
+  ["AAA", "cell", 10.5, 44.5, 0],
+  ["AA", "cell", 14.5, 50.5, 0],
+  ["C", "cell", 26.2, 50, 0],
+  ["D", "cell", 34.2, 61.5, 0],
+  ["18650", "cell", 18.6, 65.2, 0],
+  ["21700", "cell", 21.7, 70.2, 0],
+  ["26650", "cell", 26.5, 65.4, 0],
+  ["CR123A", "cell", 17, 34.5, 0],
+  ["CR2016", "cell", 20, 1.6, 0],
+  ["CR2025", "cell", 20, 2.5, 0],
+  ["CR2032", "cell", 20, 3.2, 0],
+  ["CR2450", "cell", 24.5, 5, 0],
+  ["LR44", "cell", 11.6, 5.4, 0],
+];
+
+function p2f_stock(name) =
+  let(i = search([str(name)], P2F_STOCK)[0])
+  assert(i != [], str("partailor: unknown stock part \"", name, "\" (bearings like 608, magnets like magnet10x3, cells like AA or CR2032)"))
+  P2F_STOCK[i];
+function stock_d(name) = p2f_stock(name)[2];
+function stock_h(name) = p2f_stock(name)[3];
+function stock_bore(name) = p2f_stock(name)[4];
+
+// Pocket cutter from z = 0 to z = h (default: the part's height). Bearings and magnets are pressed in, cells slide.
+module stock_hole(name, h = undef, fit = undef, center = false) {
+  p = p2f_stock(name);
+  fit_hole(p[2], is_undef(h) ? p[3] : h, is_undef(fit) ? (p[1] == "cell" ? "slide" : "press") : fit, center = center);
+}
+
 // ---- Snap fits ------------------------------------------------------------------------
 // A snap hook is a springy beam with a catch at its end. It bends while it is pushed in and springs back
 // behind a ledge (the top edge of a snap_window). How far a printed beam may bend depends on the material:

@@ -31,7 +31,7 @@ import {
   isGeneratedStlPart,
   joinMesh,
   newStlPart,
-  nextFeatureNumber,
+  addStlFeature,
   parseStl,
   parseStlPart,
   splitMesh,
@@ -57,7 +57,7 @@ import p2fLib from "@partailor/scad-lib/partailor.scad?raw";
 import { CalibrationPanel } from "./components/CalibrationPanel";
 import { ProbeList } from "./components/ProbeList";
 import { ShareDialog } from "./components/ShareDialog";
-import { readShareHash, sharedPart, shareUrl, type SharedPart } from "./share/link";
+import { currentValues, readShareHash, sharedPart, shareUrl, type SharedPart } from "./share/link";
 import { TEMPLATES } from "./templates";
 import { PlateBar } from "./components/PlateBar";
 import { addToPlate, plateItems, setPlateView, usePlate, usePlateView, type PlatePrint } from "./plate/store";
@@ -440,7 +440,7 @@ export function App() {
     if (shared.template && !tpl) return toast(t("shareLink.unknownTemplate"));
     if (!discardOk()) return;
     const nextCode = tpl ? tpl.code : shared.code!;
-    const nextValues = keepCompatible(parseCustomizer(nextCode), shared.values);
+    const nextValues = keepCompatible(parseCustomizer(nextCode), tpl ? currentValues(tpl.id, shared.values) : shared.values);
     switchPart({ code: nextCode, values: nextValues, ...(tpl ? { templateId: tpl.id } : shared.name ? { importName: shared.name } : {}) });
     showPart();
     toast(t("shareLink.opened"));
@@ -536,7 +536,7 @@ export function App() {
     ? {
         list: stlPart.features,
         editable: stlEditable,
-        onAdd: (f: Omit<StlFeature, "n">) => setStlFeatures([...stlPart.features, { ...f, n: nextFeatureNumber(stlPart.features, f.kind) }]),
+        onAdd: (f: Omit<StlFeature, "n" | "sizes">) => setStlFeatures(addStlFeature(stlPart.features, f)),
         onRemove: (f: StlFeature) => setStlFeatures(stlPart.features.filter((x) => x !== f)),
         onOrient: (m: Mat3) => {
           // Positions moved with the sliders turn too: they go into the features, and the sliders start over.

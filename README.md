@@ -165,7 +165,7 @@ Mac Safari → File → *Add to Dock*; Chrome/Edge: install icon in the address 
   can have its own power, price, life and upkeep under *Printers*. They are kept with the library and in the backup.
 - English and German UI, with a short help (**?** in the header) and a welcome card on the first start
 - **Fit library [`partailor.scad`](packages/scad-lib/README.md)**: `fit_hole`, `fit_peg`, `fit_pocket`, `screw_hole`
-  (through / heat-set insert / tap, socket or countersunk heads), `nut_trap`, driven by a tolerance profile
+  (through / heat-set insert / tap, socket or countersunk heads), `nut_trap`, `stock_hole` for bearings, magnets and battery cells by name, driven by a tolerance profile
 - **Tolerance profiles** per material (PLA, PETG, ABS/ASA, TPU) for the Bambu Lab P2S. Switching material re-renders
   the part with the new clearances. Under *Clearances* each value shows its source (calibrated, estimated from
   another material, atlas, starting value) and the number of rated prints, and the hole compensation to set in the
@@ -186,7 +186,7 @@ Mac Safari → File → *Add to Dock*; Chrome/Edge: install icon in the address 
 - **Snap fits**: `snap_hook` and `snap_window` size a cantilever hook for the material's strain (PLA stiff, TPU
   soft), removable or permanent; the snap-lid box template uses them.
 - **Adapt an STL**: load an STL (e.g. from Printables), tap *+ Feature* in the 3D view and then the surface where a
-  fitted hole, a magnet pocket or a screw hole (through, heat-set insert or tapped, with socket or countersunk head)
+  fitted hole, a pocket for a magnet or ball bearing, or a screw hole (through, heat-set insert or tapped, with socket or countersunk head)
   goes in. Each feature sits square to the surface, goes as deep as the material there and is fine-tuned with
   sliders. The mesh is stored in the part code (up to 250,000 triangles), so library, backup and export keep working;
   the code view and the AI see it as one line. *Orient* lays a tapped face on the bed or turns the model in

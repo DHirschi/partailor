@@ -28,6 +28,8 @@ fit_hole_d, fit_peg_d (mate "external" for a peg in a real hole) and fit_pocket_
 test pieces for the fit, or p2f_gap/p2f_side where none of them fits;
 for a printed thread on a printed counterpart (screw lid, nut on a printed bolt) use p2f_thread_gap;
 for a clip or snap-on lid use snap_hook with a matching snap_window, whose beam length comes from the profile's material.
+For a ball bearing, disc magnet or battery cell listed in P2F_STOCK use stock_hole("608") and stock_d, stock_h, stock_bore
+instead of typing its size; offer the sizes that make sense as a dropdown.
 Screw holes and heat-set insert holes use the user's calibrated sizes automatically through screw_hole.
 Never hard-code a clearance such as "d + 0.2". Measurements the user gives are the real object's size; model the
 mating feature from them with the fit helpers.

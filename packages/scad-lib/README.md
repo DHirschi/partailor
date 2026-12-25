@@ -40,6 +40,8 @@ Put them next to your model (or in an OpenSCAD library folder) and `include <par
 | `fit_pocket([x, y, z], fit, mate)` | rectangular pocket (PCB, battery, printed block) |
 | `screw_hole(size, h, type, head)` | `M2`–`M8`, `wood3`–`wood6`; `through` / `insert` / `tap`; `none` / `socket` / `countersunk` |
 | `nut_trap(size, h)` | hexagonal nut pocket |
+| `stock_hole(name, h, fit)` | pocket for a bought part by name: ball bearings (`608`, `6204`, …), disc magnets (`magnet10x3`, …), battery cells (`AA`, `18650`, `CR2032`, …); bearings and magnets are pressed in, cells slide |
+| `stock_d(name)`, `stock_h(name)`, `stock_bore(name)` | the part's real outside diameter, height (a bearing's width) and bore |
 | `snap_hook(w, t, overhang, length, removable)` | cantilever snap hook along +z with its catch towards +x; `length` defaults to `snap_hook_length(t, overhang)` for the profile's material |
 | `snap_window(w, t, overhang, depth, fit, removable)` | the matching opening above a ledge at z = 0 |
 | `p2f_place(pos, dir)` | moves children to `pos` with their +z axis along `dir` (e.g. a cutter onto a surface) |

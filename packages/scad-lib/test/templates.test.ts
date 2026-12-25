@@ -91,7 +91,7 @@ describe("templates", () => {
       const missing = new Set<string>();
       for (const p of parseCustomizer(code)) {
         for (const text of [p.name, p.group, p.description, p.measure, ...(p.type === "enum" ? p.options.map((o) => o.label) : [])]) {
-          if (text && !(text in tr) && !/^M\d/.test(text)) missing.add(text);
+          if (text && !(text in tr) && !/^M\d/.test(text) && !/^[\d.\s×()]+(mm)?$/.test(text)) missing.add(text);
         }
       }
       expect([...missing]).toEqual([]);

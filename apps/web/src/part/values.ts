@@ -46,6 +46,7 @@ export function hasWork(part: { code: string; values: Record<string, ScadValue>;
 export function fileName(name: string): string {
   const ascii = name
     .trim()
+    .replace(/\s*×\s*/g, "x")
     .replace(/[äÄöÖüÜß]/g, (c) => ({ ä: "ae", Ä: "Ae", ö: "oe", Ö: "Oe", ü: "ue", Ü: "Ue", ß: "ss" })[c]!)
     .normalize("NFKD")
     .replace(/[̀-ͯ]/g, "");

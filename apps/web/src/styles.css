@@ -370,6 +370,9 @@ textarea.code {
   header { position: sticky; top: 0; z-index: 15; padding-top: calc(8px + env(safe-area-inset-top)); }
   .viewer-tools { left: auto; right: 8px; top: 8px; max-width: 62%; }
   .viewer-tools { justify-content: flex-end; }
+  /* The four kinds side by side: a second row would cover the part to tap on. */
+  .viewer-tools .feature-kinds { gap: 3px; }
+  .viewer-tools .feature-kinds button { flex: 1 1 auto; padding: 6px 3px; }
   .viewer-tools button.tools-toggle:not(.group-toggle) { display: inline-flex; }
   .tool-buttons { display: none; }
   .tool-buttons.open { display: flex; flex-direction: column; align-items: stretch; gap: 4px; flex-basis: 100%; padding: 6px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--border); box-sizing: border-box; }

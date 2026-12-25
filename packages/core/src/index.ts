@@ -25,3 +25,4 @@ export * from "./start.js";
 export * from "./confidence.js";
 export * from "./makerworld.js";
 export * from "./fitcode.js";
+export * from "./stock.js";
