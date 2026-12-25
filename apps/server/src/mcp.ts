@@ -35,7 +35,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { readFilament } from "./ams.js";
+import { filamentFor, readAms } from "./ams.js";
 import { outsideWithoutPassword } from "./auth.js";
 import type { Store } from "./library/store.js";
 import { viaHttps } from "./security.js";
@@ -151,11 +151,11 @@ export interface ProfileChoice {
 }
 
 /** The profile a tool call uses: the saved one for printer and material, or the starting values. */
-export async function chooseProfile(store: Store, args: { printer?: unknown; material?: unknown }, amsMaterial: () => Promise<Material | undefined>): Promise<ProfileChoice> {
+export async function chooseProfile(store: Store, args: { printer?: unknown; material?: unknown }, amsMaterial: (printer: string) => Promise<Material | undefined>): Promise<ProfileChoice> {
   const saved = store.listProfiles();
   const printer = typeof args.printer === "string" && args.printer.trim() ? resolvePrinter(store, args.printer) : defaultPrinter(saved);
   if (args.material !== undefined && !isMaterial(args.material)) throw new ToolError(`material must be one of ${MATERIALS.join(", ")}`);
-  const material = (args.material as Material | undefined) ?? (await amsMaterial()) ?? "PLA";
+  const material = (args.material as Material | undefined) ?? (await amsMaterial(printer)) ?? "PLA";
   const own = findProfile(saved, printer, material);
   if (own) return { profile: own, source: own.calibratedAt.printed || own.calibratedAt.external ? "calibrated" : "saved, not calibrated" };
   const { profile, start } = startingProfileInfo(material, printer, saved);
@@ -184,7 +184,7 @@ type Content = { type: "text"; text: string } | { type: "image"; data: string; m
 
 const PROFILE_ARGS = {
   printer: { type: "string", description: "Printer name as in Partailor, e.g. \"Bambu Lab P2S\". Default: the printer calibrated last." },
-  material: { type: "string", enum: [...MATERIALS], description: "Default: the filament loaded in the AMS (Home Assistant add-on), else PLA." },
+  material: { type: "string", enum: [...MATERIALS], description: "Default: the filament loaded in that printer's AMS (Home Assistant add-on), else PLA." },
 };
 
 /** Clients can run tools that change nothing without asking each time. */
@@ -266,7 +266,7 @@ export interface McpContext {
   /** Aborted when the client hangs up: its render then makes way for others. */
   signal?: AbortSignal;
   templates?: () => TemplateInfo[];
-  amsMaterial?: () => Promise<Material | undefined>;
+  amsMaterial?: (printer: string) => Promise<Material | undefined>;
   /** Partailor's own address, for links back to the app. */
   appUrl?: string;
 }
@@ -511,8 +511,8 @@ export async function handleRpc(ctx: McpContext, msg: RpcRequest): Promise<objec
 
 // --- Routes -------------------------------------------------------------------------------------------------------
 
-async function amsMaterialFromHa(): Promise<Material | undefined> {
-  const answer = await readFilament();
+async function amsMaterialFromHa(printer: string): Promise<Material | undefined> {
+  const answer = filamentFor(await readAms(), printer);
   return answer.available ? (answer.active?.material ?? undefined) : undefined;
 }
 

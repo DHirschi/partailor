@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeFilament, readFilament, type HaState } from "../src/ams.js";
+import { activeFilament, filamentFor, readAms, type HaState } from "../src/ams.js";
 
 const slot = (id: string, attrs: Record<string, unknown>): HaState => ({ entity_id: id, state: "ok", attributes: attrs });
 const STATES: HaState[] = [
@@ -8,6 +8,8 @@ const STATES: HaState[] = [
   slot("sensor.p2s_ams_1_slot_2", { active: true, type: "PETG", name: "Bambu PETG HF", color: "#1F79E5FF", friendly_name: "P2S AMS 1 Slot 2" }),
   slot("sensor.p2s_externalspool_external_spool", { active: false, type: "TPU", name: "", color: "" }),
 ];
+
+const readFilament = async (env: NodeJS.ProcessEnv, fetchFn: typeof fetch) => filamentFor(await readAms(env, fetchFn));
 
 describe("AMS filament from Home Assistant", () => {
   it("finds the active slot by its attributes, whatever its entity is called", () => {

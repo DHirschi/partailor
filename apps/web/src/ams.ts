@@ -1,22 +1,30 @@
 /**
- * Follows the filament in the printer's AMS (Home Assistant add-on): when the active slot's material changes,
- * the profile's material switches with it. A material picked by hand stays until the AMS changes again.
+ * Follows the filament in the AMS of the profile's printer (Home Assistant add-on): when the active slot's material changes,
+ * the profile's material switches with it. A material picked by hand stays until the AMS changes again
+ * or another printer is chosen. The server finds the printer in Home Assistant (apps/server/src/ams.ts).
  */
 import type { Material } from "@partailor/core";
 import { useEffect, useRef, useState } from "react";
 import { storageKey, STATIC } from "./mode";
 import { readJson, writeJson } from "./storage";
-import { filament, type FilamentAnswer } from "./system/api";
+import { filament, setFilamentPrinter, type FilamentAnswer } from "./system/api";
 
 const KEY = storageKey("amsMaterial");
 /** The material the AMS showed last, kept across reloads: otherwise every reload would undo a choice by hand. */
 const SEEN = storageKey("amsLastSeen");
-/** null: never looked; undefined: a filament without a profile. */
-export function amsLastSeen(store?: Storage): Material | undefined | null {
+/** The printer whose AMS that was; missing when an older version saved it. */
+const SEEN_AT = storageKey("amsLastSeenPrinter");
+/** null: never looked, or at another printer's AMS; undefined: a filament without a profile. */
+export function amsLastSeen(store?: Storage, printer?: string): Material | undefined | null {
+  const at = readJson<string | null>(SEEN_AT, null, store);
+  if (printer !== undefined && at !== null && at !== printer) return null;
   const seen = readJson<string | null>(SEEN, null, store);
   return seen === null ? null : ((seen || undefined) as Material | undefined);
 }
-export const setAmsLastSeen = (seen: Material | undefined | null, store?: Storage) => void writeJson(SEEN, seen === null ? null : (seen ?? ""), store);
+export function setAmsLastSeen(seen: Material | undefined | null, store?: Storage, printer?: string) {
+  writeJson(SEEN, seen === null ? null : (seen ?? ""), store);
+  if (printer !== undefined) writeJson(SEEN_AT, printer, store);
+}
 export const AMS_CHANGED = "partailor:ams";
 const POLL_MS = 60_000;
 
@@ -41,25 +49,42 @@ let latest: FilamentAnswer | undefined;
 /** The last answer from the server, for the settings. */
 export const lastFilament = () => latest;
 
+/** Which printer in Home Assistant belongs to `printer`: its id, "none", or null for automatic. Takes its material right away. */
+export async function chooseAmsPrinter(printer: string, device: string | null): Promise<FilamentAnswer> {
+  const answer = await setFilamentPrinter({ printer, device });
+  window.dispatchEvent(new Event(AMS_CHANGED));
+  return answer;
+}
+
+/** Takes the choice along when a printer is renamed. Not worth failing the rename for. */
+export async function renameAmsPrinter(previous: string, printer: string): Promise<void> {
+  if (latest?.available) await setFilamentPrinter({ printer, previous }).catch(() => undefined);
+}
+
 /** Polls the server (add-on only; stops for good where it is not available) and switches the material. */
-export function useAmsMaterial(material: Material, setMaterial: (m: Material) => void, onSwitch: (m: Material, label: string) => void) {
+export function useAmsMaterial(printer: string, material: Material, setMaterial: (m: Material) => void, onSwitch: (m: Material, label: string) => void) {
   const lastSeen = useRef<Material | undefined | null | "unread">("unread");
-  if (lastSeen.current === "unread") lastSeen.current = amsLastSeen();
+  if (lastSeen.current === "unread") lastSeen.current = amsLastSeen(undefined, printer);
   const current = useRef(material);
   current.current = material;
   const actions = useRef({ setMaterial, onSwitch });
   actions.current = { setMaterial, onSwitch };
   const [, setTick] = useState(0);
+  const lookedAt = useRef(printer);
   useEffect(() => {
     if (STATIC) return;
+    if (lookedAt.current !== printer) {
+      lookedAt.current = printer;
+      lastSeen.current = null; // another printer: take its AMS's material right away
+    }
     let stopped = false;
     let timer: ReturnType<typeof setInterval> | undefined;
     // Kept here too, in case the browser stores nothing.
-    const see = (m: Material | undefined | null) => setAmsLastSeen((lastSeen.current = m));
+    const see = (m: Material | undefined | null) => setAmsLastSeen((lastSeen.current = m), undefined, printer);
     const look = async () => {
       let answer: FilamentAnswer;
       try {
-        answer = await filament();
+        answer = await filament(printer);
       } catch {
         return;
       }
@@ -94,5 +119,5 @@ export function useAmsMaterial(material: Material, setMaterial: (m: Material) =>
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener(AMS_CHANGED, onFollow);
     return stop;
-  }, []);
+  }, [printer]);
 }

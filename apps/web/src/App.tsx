@@ -77,7 +77,7 @@ import { downloadBlob } from "./download";
 import { BackupReminder } from "./components/BackupReminder";
 import { SupportCard } from "./components/SupportCard";
 import { noteDownload } from "./support";
-import { useAmsMaterial } from "./ams";
+import { renameAmsPrinter, useAmsMaterial } from "./ams";
 import { SafariHint } from "./components/SafariHint";
 import { InAppWarning } from "./components/InAppWarning";
 import { OutsideBanner } from "./components/OutsideBanner";
@@ -164,7 +164,7 @@ export function App() {
   const [calibration, setCalibration] = useState<CalibrationSetup>();
   /** What the part is made with: the current profile, or the clearances of an older version when asked for. */
   const profile = useMemo(() => (calibration ? ownProfile : partProfile(openPart, ownProfile)), [calibration, openPart, ownProfile]);
-  useAmsMaterial(material, setMaterial, (m, label) => toast(t("ams.switched", { material: m, filament: label })));
+  useAmsMaterial(printer, material, setMaterial, (m, label) => toast(t("ams.switched", { material: m, filament: label })));
   const profileScad = useMemo(() => toProfileScad(profile), [profile]);
 
   useEffect(() => saveDraft({ code, values, openPart }), [code, values, openPart]);
@@ -821,7 +821,7 @@ export function App() {
           }}
         />
       )}
-      {settingsOpen && <SettingsDialog focus={settingsOpen === "costs" ? "costs" : undefined} info={sysInfo} onInfo={setSysInfo} onClose={() => setSettingsOpen(false)} printer={printer} onPrinter={setPrinter} onRenamePrinter={renamePrinter} />}
+      {settingsOpen && <SettingsDialog focus={settingsOpen === "costs" ? "costs" : undefined} info={sysInfo} onInfo={setSysInfo} onClose={() => setSettingsOpen(false)} printer={printer} onPrinter={setPrinter} onRenamePrinter={(from, to) => renamePrinter(from, to).then(() => renameAmsPrinter(from, to))} />}
 
       <aside className="sidebar">
         {welcomeCard("welcome-in-sidebar")}

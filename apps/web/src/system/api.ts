@@ -100,7 +100,7 @@ export function watchForLogout(): void {
   };
 }
 
-/** The filament in the printer's active AMS slot, read from Home Assistant (add-on only). */
+/** The filament in the active AMS slot of a printer, read from Home Assistant (add-on only). */
 export interface ActiveFilament {
   entity: string;
   label: string;
@@ -111,8 +111,20 @@ export interface ActiveFilament {
 }
 export type FilamentAnswer =
   | { available: false; reason: "not_addon" | "no_api" | "error" }
-  | { available: true; slots: number; active: ActiveFilament | null };
-export const filament = () => call<FilamentAnswer>("GET", "api/filament");
+  | {
+      available: true;
+      slots: number;
+      active: ActiveFilament | null;
+      /** The Bambu Lab printers in Home Assistant. */
+      printers: { id: string; name: string }[];
+      /** The one that belongs to the asked printer, or why there is none. */
+      match: string | null;
+      why?: "none" | "several" | "off";
+      /** The user's choice: an id, "none", or null for automatic. */
+      choice: string | null;
+    };
+export const filament = (printer: string) => call<FilamentAnswer>("GET", `api/filament?printer=${encodeURIComponent(printer)}`);
+export const setFilamentPrinter = (change: { printer: string; device: string | null } | { printer: string; previous: string }) => call<FilamentAnswer>("PUT", "api/filament", change);
 
 export interface McpState {
   enabled: boolean;

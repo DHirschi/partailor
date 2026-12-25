@@ -120,7 +120,7 @@ export function SettingsDialog({ info, onInfo, onClose, printer, onPrinter, onRe
       <AppearanceSection />
       <PrintersSection printer={printer} onPrinter={onPrinter} onRename={onRenamePrinter} />
       <CostsSection printer={spec} />
-      {!STATIC && <AmsSection />}
+      {!STATIC && <AmsSection printer={printer} />}
       {!STATIC && <McpSection />}
 
       {STATIC ? (

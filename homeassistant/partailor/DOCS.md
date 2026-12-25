@@ -18,8 +18,9 @@ First steps:
 
 With the [Bambu Lab integration](https://github.com/greghesp/ha-bambulab) (HACS) installed, Partailor reads which AMS
 slot is active and sets the material (PLA, PETG, ABS/ASA, TPU) for you, with a short note. A material you pick by
-hand stays until the AMS changes again; ⚙︎ → *AMS* shows the slot and switches this off. Partailor only reads states
-from Home Assistant for this (`homeassistant_api`); restart the add-on once after the update that brings it.
+hand stays until the AMS changes again; ⚙︎ → *AMS* shows the slot and switches this off. With several Bambu Lab
+printers, the one chosen in the profile counts, found by its model; for two of the same model, or a printer that is
+not found, choose it under ⚙︎ → *AMS*. Partailor only reads states and device names from Home Assistant for this (`homeassistant_api`); restart the add-on once after the update that brings it.
 
 ## AI design
 

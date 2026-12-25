@@ -4,10 +4,15 @@
  * its API at http://supervisor/core/api. The Bambu Lab integration (ha-bambulab) has a sensor per AMS slot and
  * one for the external spool, with the attributes `active`, `type`, `name` and `color`; their entity names differ
  * between versions and languages, so the slots are found by those attributes.
+ *
+ * With several printers the slot has to come from the right one. The attributes do not name the printer, but Home
+ * Assistant's device registry does: a slot belongs to an AMS, and the AMS to its printer ("via device"), whose model
+ * is "P2S", "X1C", …. The states API leaves devices out, so a template (/api/template, read-only) asks for them.
  */
-import { materialOfFilament, type Material } from "@partailor/core";
+import { cleanPrinterName, isListedPrinter, MAX_PRINTER_NAME, materialOfFilament, samePrinter, type Material } from "@partailor/core";
 import type { FastifyInstance } from "fastify";
 import { homeAssistant } from "./homeassistant.js";
+import { readSettings, writeSettings } from "./settings.js";
 
 export interface HaState {
   entity_id: string;
@@ -51,36 +56,176 @@ export function activeFilament(states: HaState[]): ActiveFilament | undefined {
   };
 }
 
-export type FilamentAnswer =
-  | { available: false; reason: "not_addon" | "no_api" | "error" }
-  | { available: true; slots: number; active: ActiveFilament | null };
+/** A Bambu Lab printer in Home Assistant. */
+export interface HaPrinter {
+  /** Its device id. */
+  id: string;
+  name: string;
+  /** "P2S", "X1C", "A1MINI", … */
+  model: string;
+  /** The entity ids of its slots. */
+  entities: string[];
+}
 
-const CACHE_MS = 15_000;
+/** One row per slot: the printer it belongs to. The external spool and the AMS hang off the printer. */
+const DEVICES_TEMPLATE = `{% set ns = namespace(out=[]) %}{% for e in ids %}{% set own = device_id(e) %}{% if own %}{% set p = device_attr(own, 'via_device_id') or own %}{% set ns.out = ns.out + [{'entity': e, 'id': p, 'name': device_attr(p, 'name_by_user') or device_attr(p, 'name'), 'model': device_attr(p, 'model'), 'maker': device_attr(p, 'manufacturer')}] %}{% endif %}{% endfor %}{{ ns.out | to_json }}`;
 
-export async function readFilament(env: NodeJS.ProcessEnv = process.env, fetchFn: typeof fetch = fetch): Promise<FilamentAnswer> {
+/** "P2S_01P00A123456789", the integration's own name, as "P2S (…6789)"; names given by the user stay. */
+const shortName = (name: string) => name.replace(/^([A-Z0-9]+)_[A-Z0-9]{8,}([A-Z0-9]{4})$/, "$1 (…$2)");
+
+function printersOf(rows: unknown): HaPrinter[] {
+  const printers = new Map<string, HaPrinter>();
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const { entity, id, name, model, maker } = (row ?? {}) as Record<string, unknown>;
+    if (typeof entity !== "string" || typeof id !== "string" || !/bambu/i.test(String(maker))) continue;
+    const text = (v: unknown) => (typeof v === "string" ? v : "");
+    const printer = printers.get(id) ?? { id, name: shortName(text(name) || text(model) || id), model: text(model), entities: [] };
+    printer.entities.push(entity);
+    printers.set(id, printer);
+  }
+  return [...printers.values()];
+}
+
+/** Model names as the integration writes them (its `Printers` list, December 2026). */
+const MODELS = ["A1", "A1MINI", "A2L", "P1P", "P1S", "P2S", "P3C", "H2C", "H3C", "H2D", "H2DPRO", "H2S", "X2D", "X1E", "X1C", "X1"];
+
+/** The Bambu Lab model a printer name speaks of, in the integration's spelling. */
+function modelIn(name: string, more: string[]): string | undefined {
+  const words = name
+    .toUpperCase()
+    .replace(/\bX1[\s-]*CARBON\b/, "X1C")
+    .replace(/\bA1[\s-]*MINI\b/, "A1MINI")
+    .replace(/\bH2D[\s-]*PRO\b/, "H2DPRO")
+    .split(/[^A-Z0-9]+/);
+  return words.find((w) => w && (MODELS.includes(w) || more.includes(w)));
+}
+
+/** The choice "no AMS for this printer". */
+export const NO_AMS = "none";
+
+/** Why no printer in Home Assistant belongs to the profile's: none fits, several do, or the user switched it off. */
+export type NoMatch = "none" | "several" | "off";
+
+/** The printer in Home Assistant that belongs to the profile's printer: the user's choice, else by name and model. */
+export function matchPrinter(printer: string, found: HaPrinter[], choice?: string): { id: string; why?: undefined } | { id?: undefined; why: NoMatch } {
+  if (choice === NO_AMS) return { why: "off" };
+  const chosen = found.find((p) => p.id === choice);
+  if (chosen) return { id: chosen.id };
+  const named = found.filter((p) => samePrinter(p.name, printer));
+  if (named.length === 1) return { id: named[0]!.id };
+  const model = modelIn(printer, found.map((p) => p.model.toUpperCase()));
+  if (model) {
+    const same = found.filter((p) => p.model.toUpperCase() === model);
+    return same.length === 1 ? { id: same[0]!.id } : { why: same.length ? "several" : "none" };
+  }
+  // A name of the user's own that says no model: with a single printer there is no doubt.
+  return found.length === 1 && !isListedPrinter(printer) ? { id: found[0]!.id } : { why: "none" };
+}
+
+/** What Home Assistant says: the slots, and the printers they belong to (empty when it does not tell). */
+export type AmsReading = { available: false; reason: "not_addon" | "no_api" | "error" } | { available: true; slots: HaState[]; printers: HaPrinter[] };
+
+export async function readAms(env: NodeJS.ProcessEnv = process.env, fetchFn: typeof fetch = fetch): Promise<AmsReading> {
   if (!homeAssistant(env)) return { available: false, reason: "not_addon" };
   const token = env.SUPERVISOR_TOKEN;
   if (!token) return { available: false, reason: "no_api" };
+  const headers = { Authorization: `Bearer ${token}` };
+  let slots: HaState[];
   try {
-    const res = await fetchFn("http://supervisor/core/api/states", {
-      headers: { Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(5000),
-    });
+    const res = await fetchFn("http://supervisor/core/api/states", { headers, signal: AbortSignal.timeout(5000) });
     if (!res.ok) return { available: false, reason: "error" };
     const states = (await res.json()) as HaState[];
     if (!Array.isArray(states)) return { available: false, reason: "error" };
-    return { available: true, slots: states.filter(isSlot).length, active: activeFilament(states) ?? null };
+    slots = states.filter(isSlot);
   } catch {
     return { available: false, reason: "error" };
   }
+  if (!slots.length) return { available: true, slots, printers: [] };
+  let printers: HaPrinter[] = [];
+  try {
+    const res = await fetchFn("http://supervisor/core/api/template", {
+      method: "POST",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({ template: DEVICES_TEMPLATE, variables: { ids: slots.map((s) => s.entity_id) } }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (res.ok) printers = printersOf(await res.json());
+  } catch {
+    // Without the printers it still works for one of them, see filamentFor.
+  }
+  return { available: true, slots, printers };
 }
 
+export type FilamentAnswer =
+  | { available: false; reason: "not_addon" | "no_api" | "error" }
+  | {
+      available: true;
+      slots: number;
+      active: ActiveFilament | null;
+      /** The printers to choose from. */
+      printers: { id: string; name: string }[];
+      /** The one in use for the profile's printer, or why there is none. */
+      match: string | null;
+      why?: NoMatch;
+      /** What the user chose: a printer's id, "none", or null for automatic. */
+      choice: string | null;
+    };
+
+const keyOf = (printer: string) => cleanPrinterName(printer).toLowerCase();
+const choices = () => new Map(Object.entries(readSettings().amsPrinters ?? {}));
+const saveChoices = (map: Map<string, string>) => writeSettings({ ...readSettings(), amsPrinters: Object.fromEntries(map) });
+
+/** The active filament of the profile's printer; without a printer (or when Home Assistant names none), of any. */
+export function filamentFor(ams: AmsReading, printer?: string): FilamentAnswer {
+  if (!ams.available) return ams;
+  const choice = (printer !== undefined && choices().get(keyOf(printer))) || null;
+  const base = { available: true as const, slots: ams.printers.length ? ams.printers.reduce((n, p) => n + p.entities.length, 0) : ams.slots.length, printers: ams.printers.map(({ id, name }) => ({ id, name })), choice };
+  if (choice === NO_AMS) return { ...base, match: null, why: "off", active: null };
+  if (printer === undefined || !ams.printers.length) return { ...base, match: null, active: activeFilament(ams.slots) ?? null };
+  const { id, why } = matchPrinter(printer, ams.printers, choice ?? undefined);
+  if (!id) return { ...base, match: null, why: why!, active: null };
+  const own = new Set(ams.printers.find((p) => p.id === id)!.entities);
+  return { ...base, match: id, active: activeFilament(ams.slots.filter((s) => own.has(s.entity_id))) ?? null };
+}
+
+/** Keeps the choice when a printer gets another name. */
+export function moveAmsPrinter(from: string, to: string): void {
+  const map = choices();
+  const choice = map.get(keyOf(from));
+  if (choice === undefined || keyOf(from) === keyOf(to)) return;
+  map.delete(keyOf(from));
+  saveChoices(map.set(keyOf(to), choice));
+}
+
+const CACHE_MS = 15_000;
+
 export async function registerAmsRoutes(app: FastifyInstance, opts: { env?: NodeJS.ProcessEnv; fetch?: typeof fetch } = {}) {
-  let cached: { at: number; answer: FilamentAnswer } | undefined;
-  app.get("/api/filament", async () => {
-    if (cached && Date.now() - cached.at < CACHE_MS) return cached.answer;
-    const answer = await readFilament(opts.env ?? process.env, opts.fetch ?? fetch);
-    cached = { at: Date.now(), answer };
-    return answer;
+  let cached: { at: number; reading: AmsReading } | undefined;
+  const reading = async () => {
+    if (!cached || Date.now() - cached.at >= CACHE_MS) {
+      const read = await readAms(opts.env ?? process.env, opts.fetch ?? fetch);
+      cached = { at: Date.now(), reading: read };
+    }
+    return cached.reading;
+  };
+  app.get<{ Querystring: { printer?: unknown } }>("/api/filament", async (req) => {
+    const { printer } = req.query;
+    return filamentFor(await reading(), typeof printer === "string" && printer.trim() ? printer : undefined);
+  });
+  // `device`: the printer in Home Assistant for the profile's printer, "none", or null for automatic.
+  // `previous` instead: the printer was renamed.
+  app.put<{ Body: { printer?: unknown; device?: unknown; previous?: unknown } }>("/api/filament", async (req, reply) => {
+    const { printer, device, previous } = req.body ?? {};
+    const isName = (v: unknown): v is string => typeof v === "string" && !!v.trim() && v.length <= 2 * MAX_PRINTER_NAME;
+    if (!isName(printer)) return reply.code(400).send({ error: "invalid_printer" });
+    if (isName(previous)) moveAmsPrinter(previous, printer);
+    else {
+      if (device !== null && !(typeof device === "string" && device && device.length <= 100)) return reply.code(400).send({ error: "invalid_device" });
+      const map = choices();
+      if (device === null) map.delete(keyOf(printer));
+      else map.set(keyOf(printer), device);
+      saveChoices(map);
+    }
+    return filamentFor(await reading(), printer);
   });
 }
