@@ -19,7 +19,7 @@ export type ChangeItem = string | { text: string; article: string };
 
 export const CHANGES: Change[] = [
   {
-    id: "2026-12-25-2",
+    id: "2026-12-26",
     en: [
       { text: "New: the “?” at the top explains every function in a few steps. You can search it, and “Show me” takes you to the right place.", article: "first-part" },
       { text: "Choose the nozzle (0.2 to 0.8 mm) and add your own materials such as PETG-CF. Each combination has its own fits.", article: "printer-material" },

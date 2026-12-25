@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026.12.51
+
+- **New help:** the *?* at the top opens short articles for every function, with a search. *Show me* leads to the right
+  place, and a small *?* sits beside profile, nozzle, fits, print settings, plate and code.
+- **Nozzle and own materials:** choose 0.2, 0.4, 0.6 or 0.8 mm, and add materials such as PETG-CF. Each combination has
+  its own fits.
+- **Several Bambu Lab printers:** the material comes from the AMS of the printer chosen in the profile (⚙︎ → *AMS*).
+- **Home Assistant now stops Partailor briefly during a backup**, so the copy of your parts is always complete. An AI
+  request running at that moment is cut off.
+- Test pieces can be rated, so the profile learns before the big print. *Fits in this part* also lists lid gaps and
+  threads.
+- *My parts*: put several parts on the plate or into a ZIP at once, and compare two versions.
+- Ball bearings, magnets and batteries by name, in the templates and under *Adapt an STL*.
+- Code editor with colours, marked errors, suggestions and find and replace; your own OpenSCAD libraries; *Undo last
+  change* brings back a part that no longer renders.
+- AI assistants (MCP) can work on parts in your library if you allow it. The AI design with Claude uses Opus 5.6 and
+  Sonnet 5.6. Each printer can have its own print costs.
+- The database is updated on the first start. To go back to an older version, restore a Home Assistant backup made
+  before this update.
+
 ## 2026.12.50
 
 - **If you use a password, log in once more after this update.** *Log out* now ends the login on the server too, and
