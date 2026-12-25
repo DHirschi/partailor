@@ -593,7 +593,10 @@ button.danger-button { background: var(--error); border-color: var(--error); col
   input, select, textarea { font-size: 16px !important; }
 }
 
-/* Touch screens: bigger targets for fingers (WCAG 2.2: at least 24 px), without making the lists longer. */
+/*
+ * Touch screens: what is used most is 40 to 44 px; text links keep their look and take taps on a larger area around
+ * them. (More rules for touch at the end of the file.)
+ */
 @media (pointer: coarse) {
   /* Sliders: a big round handle on a thin track; --fill (rangeFill.ts) paints the part left of it. */
   input[type="range"] { -webkit-appearance: none; appearance: none; height: 32px; margin: 0; background: transparent; touch-action: pan-y; }
@@ -946,3 +949,21 @@ dialog.share-dialog { width: min(420px, calc(100vw - 24px)); }
 .fit-code-row input { flex: 1; min-width: 0; font-family: var(--mono); font-size: 13px; }
 .fit-code-row button { flex: 0 0 auto; }
 .fit-code p { margin: 4px 0 0; }
+
+/* Touch targets, last so they win over the compact sizes above. */
+@media (pointer: coarse) {
+  .number .step-button { width: 44px; height: 44px; }
+  .number input[type="text"] { min-height: 44px; }
+  .history-button { width: 44px; height: 44px; }
+  .rating-btn { min-height: 40px; padding: 6px 12px; font-size: 14px; }
+  .tag-add button { min-width: 40px; }
+  .rate-buttons { flex-wrap: wrap; }
+  .plate-count button { min-width: 40px; min-height: 40px; }
+  .group-toggle, .group-toggle:hover:not(:disabled) { min-height: 40px; }
+  .probe > summary, .plate-bar > summary { padding-block: 9px; }
+  .profile-actions button:not(.link), .probe-actions button, .plate-actions button, .version-actions button,
+  .viewer-tools button, .segmented button { min-height: 40px; }
+  :where(button.link, .header-actions button) { position: relative; }
+  button.link::after, .header-actions button::after { content: ""; position: absolute; inset: -5px -2px; }
+  .header-actions .status::after { inset: -12px -10px; }
+}
