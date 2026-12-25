@@ -1,6 +1,6 @@
 import { defaultProfile, findProfile } from "@partailor/core";
 import { expect, it } from "vitest";
-import { madeForOther, movedProfiles, nozzleOfPrinter, withNozzle } from "./profiles";
+import { currentProfile, madeForOther, movedProfiles, nozzleOfPrinter, withNozzle } from "./profiles";
 
 it("takes a renamed printer's profiles along under their old ids", () => {
   const pla = { ...defaultProfile("PLA", "Old"), holeComp: 0.3 };
@@ -41,4 +41,16 @@ it("tells when a part was made for another printer or nozzle", () => {
   const renamed = { ...p, printer: "B" };
   expect(madeForOther(p, [renamed], "B", 0.6)).toBeUndefined();
   expect(madeForOther(p, [renamed], "B", 0.4)).toEqual({ printer: "B", nozzle: 0.6 });
+});
+
+it("finds today's profile for what a part was made with", () => {
+  const made = defaultProfile("PLA", "A", 0.6);
+  const now = { ...made, holeComp: 0.33 };
+  expect(currentProfile([defaultProfile("PLA", "A"), now], made)).toBe(now);
+  // Renamed printer: the id stays.
+  const renamed = { ...now, printer: "B" };
+  expect(currentProfile([renamed], made)).toBe(renamed);
+  // Never saved: the values a new profile would start with, for the same printer, material and nozzle.
+  const fresh = currentProfile([], made);
+  expect([fresh.printer, fresh.material, fresh.nozzle]).toEqual(["A", "PLA", 0.6]);
 });

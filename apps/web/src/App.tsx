@@ -7,6 +7,10 @@ import {
   type CalibrationSetup,
   parseCustomizer,
   parseTranslations,
+  nozzleOf,
+  zipFiles,
+  type FitProfile,
+  type PrintSettings,
   applyValues,
   makerworldScad,
   readShareFile,
@@ -78,6 +82,8 @@ import { downloadBlob } from "./download";
 import { BackupReminder } from "./components/BackupReminder";
 import { SupportCard } from "./components/SupportCard";
 import { noteDownload } from "./support";
+import { makePieces } from "./library/batch";
+import type { BatchState, BatchTrouble } from "./components/BatchBar";
 import { renameAmsPrinter, useAmsMaterial } from "./ams";
 import { SafariHint } from "./components/SafariHint";
 import { InAppWarning } from "./components/InAppWarning";
@@ -93,7 +99,7 @@ import { noteSaved } from "./library/reminder";
 import { requestPersistence } from "./system/device";
 import { library, type Part } from "./library/api";
 import { captureThumbnail } from "./library/thumbnail";
-import { madeForOther, useFitSuggestion, useProfiles } from "./profiles";
+import { currentProfile, madeForOther, useFitSuggestion, useProfiles } from "./profiles";
 import { usePrintReminders } from "./part/reminders";
 import { PrintReminderCard } from "./components/PrintReminderCard";
 import { RateVersion } from "./components/RateVersion";
@@ -219,6 +225,10 @@ export function App() {
 
   const { suggestion, dismiss: dismissSuggestion, rated: ratedPrints, counts: ratedCounts } = useFitSuggestion(ownProfile, profileStore, libraryRevision);
   const reminders = usePrintReminders();
+  /** Parts being made from the library, and what did not work the last time. */
+  const [batch, setBatch] = useState<BatchState>();
+  const [batchTrouble, setBatchTrouble] = useState<BatchTrouble>();
+  const batchCancelled = useRef(false);
   const [thanks, setThanks] = useState(false);
   /** The 3D view over the whole screen, with its tools and the size, but without the panels. */
   const [fullscreen, setFullscreen] = useState(false);
@@ -537,7 +547,7 @@ export function App() {
       return undefined; // e.g. a half-typed diameter
     }
   }, [calibration, code, defines]);
-  const { rendered, busy, status, engineError, renderOnce, whenRendered, slow, stopped, stop, again } = useRender(source, profileScad);
+  const { rendered, busy, status, engineError, renderOnce, dropOnce, whenRendered, slow, stopped, stop, again } = useRender(source, profileScad);
   // What rendered last without errors, to go back to when a change breaks the part.
   const [lastGood, setLastGood] = useState<PartState>();
   const rendersFine = !calibration && !!rendered && rendered.source === source && rendered.result.ok && rendered.result.errors.length === 0;
@@ -718,12 +728,83 @@ export function App() {
   }
 
   async function putOnPlate(name: string, positions: Float32Array, source?: PlatePrint) {
-    await addToPlate({ name, positions, ...(source ? { source } : {}), settings: print.settings, material: profile.material, ...(profile.nozzle ? { nozzle: profile.nozzle } : {}), grams: estimateFilament(positions, print.settings, profile.material, nozzle).grams });
-    toast(t("plate.added", { count: plateCount(plateItems()) }), () => {
-      if (isPhone()) setPane(null);
-      setPlateView({ open: true });
-      requestAnimationFrame(() => document.querySelector(".plate-bar")?.scrollIntoView({ block: "center" }));
-    });
+    await layOnPlate(name, positions, print.settings, profile, source);
+    toast(t("plate.added", { count: plateCount(plateItems()) }), showPlate);
+  }
+
+  const layOnPlate = (name: string, positions: Float32Array, settings: PrintSettings, p: FitProfile, source?: PlatePrint) =>
+    addToPlate({ name, positions, ...(source ? { source } : {}), settings, material: p.material, ...(p.nozzle ? { nozzle: p.nozzle } : {}), grams: estimateFilament(positions, settings, p.material, nozzleOf(p)).grams });
+
+  function showPlate() {
+    if (isPhone()) setPane(null);
+    setPlateView({ open: true });
+    requestAnimationFrame(() => document.querySelector(".plate-bar")?.scrollIntoView({ block: "center" }));
+  }
+
+  /** Several parts of the library at once: onto the plate, or as a zip with one 3MF each. */
+  async function exportParts(parts: { id: string; name: string }[], to: "plate" | "zip") {
+    if (batch || parts.length === 0) return;
+    batchCancelled.current = false;
+    setBatchTrouble(undefined);
+    const progress = (done: number, name: string) => setBatch({ done, total: parts.length, name });
+    progress(0, parts[0]!.name);
+    try {
+      const made = await makePieces(parts, {
+        lib: library,
+        profileFor: (p) => currentProfile(Object.values(profiles), p),
+        render: ({ code, ...own }) => renderOnce(code, own),
+        note: to === "plate" ? t("part.plateNote") : t("part.exportNote", { kind: "3MF" }),
+        onProgress: progress,
+        cancelled: () => batchCancelled.current,
+      });
+      if (!made) return;
+      const { pieces, failed } = made;
+      const fresh = pieces.filter((p) => p.isNew);
+      if (fresh.length) {
+        // The open part goes on from its new version, unless it was opened with its old clearances.
+        setOpenPart((o) => {
+          const mine = fresh.find((p) => p.id === o?.id && p.from === o.n);
+          return o && mine && !o.asMade ? { ...o, n: mine.n, madeWith: madeWith(mine.profile) } : o;
+        });
+        setLibraryRevision((r) => r + 1);
+      }
+      const doubtful = pieces.filter((p) => p.doubtful).map((p) => p.name);
+      if (failed.length || doubtful.length) setBatchTrouble({ failed, doubtful });
+      if (pieces.length === 0) return toast(t("batch.none"));
+      const sources = pieces.map((p) => ({ partId: p.id, n: p.n, name: p.name }));
+      const saved = fresh.length ? ` ${t("batch.saved", { count: fresh.length })}` : "";
+      if (to === "plate") {
+        for (const [i, p] of pieces.entries()) await layOnPlate(`${p.name} v${p.n}`, p.positions, p.settings, p.profile, sources[i]);
+        toast(t("batch.onPlate", { count: pieces.length }) + saved, showPlate);
+        return;
+      }
+      const files = await Promise.all(
+        pieces.map(async (p) => {
+          const all = Object.fromEntries(parseCustomizer(p.code).map((x) => [x.name, p.values[x.name] ?? x.default]));
+          const file = buildExport({
+            kind: "3mf",
+            stl: p.stl,
+            positions: p.positions,
+            target: { name: p.name, n: p.n },
+            profile: p.profile,
+            settings: p.settings,
+            values: all,
+            code: p.code,
+            suffix: fileNameSuffix(p.code, all, parseTranslations(p.code, i18n.language)),
+            bodyLabel: (n) => t("export.body", { n }),
+          });
+          return { name: file.name, data: new Uint8Array(await file.blob.arrayBuffer()) };
+        }),
+      );
+      reminders.remember(sources);
+      downloadBlob(new Blob([zipFiles(files) as BlobPart], { type: "application/zip" }), `${t("batch.file")}_${new Date().toLocaleDateString("sv")}.zip`);
+      toast(t("batch.zipped", { count: pieces.length }) + saved);
+      noteDownload();
+    } catch (e) {
+      toast(errorText(e));
+    } finally {
+      setBatch(undefined);
+    }
   }
 
   async function probeOnPlate(u: FitUse) {
@@ -1055,6 +1136,16 @@ export function App() {
                 openPartId={openPart?.id}
                 revision={libraryRevision}
                 canOpen={!chatBusy}
+                batch={batch}
+                trouble={batchTrouble}
+                canExport={profileStore !== "loading" && status !== "error"}
+                unsavedPartId={dirty ? openPart?.id : undefined}
+                onExport={(parts, to) => void exportParts(parts, to)}
+                onDismissTrouble={() => setBatchTrouble(undefined)}
+                onCancelExport={() => {
+                  batchCancelled.current = true;
+                  dropOnce();
+                }}
                 onOpen={(part, n) => void openVersion(part, n)}
                 onShare={(part, n) => void shareVersion(part, n)}
                 onFeedback={() => setLibraryRevision((r) => r + 1)}

@@ -50,6 +50,17 @@ export class ScadRenderer {
     });
   }
 
+  /** Drops the one-off jobs, ending one that is running, and goes on with the part. */
+  dropExtras() {
+    const dropped = this.extra;
+    this.extra = [];
+    if (this.running?.always) {
+      this.abandon();
+      this.next();
+    }
+    for (const d of dropped) d.resolve(undefined);
+  }
+
   /** Ends the running render and drops the waiting ones. */
   stop() {
     const dropped = [this.pending, ...this.extra];

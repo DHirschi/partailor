@@ -110,3 +110,28 @@ it("does not give up a one-off render for newer code", () => {
   void r.render(job("b"));
   expect(FakeWorker.all).toHaveLength(1);
 });
+
+it("drops one-off jobs, also a running one, and goes on with the part", async () => {
+  const r = new ScadRenderer();
+  const one = r.renderAlways(job("one"));
+  const two = r.renderAlways(job("two"));
+  const part = r.render(job("part"));
+  worker().begin();
+  r.dropExtras();
+  expect(await one).toBeUndefined();
+  expect(await two).toBeUndefined();
+  expect(worker().jobs.map((j) => j.code)).toEqual(["part"]);
+  worker().finish();
+  expect((await part)?.ok).toBe(true);
+});
+
+it("leaves a render of the part alone when dropping one-off jobs", async () => {
+  const r = new ScadRenderer();
+  const part = r.render(job("part"));
+  const one = r.renderAlways(job("one"));
+  r.dropExtras();
+  worker().finish();
+  expect(await one).toBeUndefined();
+  expect((await part)?.ok).toBe(true);
+  expect(FakeWorker.all).toHaveLength(1);
+});

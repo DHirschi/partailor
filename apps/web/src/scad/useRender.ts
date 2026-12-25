@@ -117,20 +117,23 @@ export function useRender(source: RenderSource | undefined, profileScad: string)
     setStopped(latest.current.source);
   }, []);
 
-  /** Renders other code once with the same library and profile, without replacing the shown model. */
+  /** Renders other code once, with the current profile unless another is given, without replacing the shown model. */
   const renderOnce = useCallback(
-    async (code: string) => {
+    async (code: string, own?: { defines: string[]; profileScad: string }) => {
       const renderer = rendererRef.current;
       if (!renderer) return undefined;
       return renderer.renderAlways({
         code,
-        defines: [],
-        libraries: { "partailor.scad": p2fLib, "partailor_profile.scad": profileScad, ...LEGACY_LIBRARY },
+        defines: own?.defines ?? [],
+        libraries: { "partailor.scad": p2fLib, "partailor_profile.scad": own?.profileScad ?? profileScad, ...LEGACY_LIBRARY },
       });
     },
     [profileScad],
   );
 
+  /** Gives up what renderOnce is still working on. */
+  const dropOnce = useCallback(() => rendererRef.current?.dropExtras(), []);
+
   const status: RenderStatus = engine === "error" ? "error" : busy ? "rendering" : engine;
-  return { rendered, busy, status, engineError, renderOnce, whenRendered, slow, stopped: !!stopped && stopped === source, stop, again: () => setRetry((n) => n + 1) };
+  return { rendered, busy, status, engineError, renderOnce, dropOnce, whenRendered, slow, stopped: !!stopped && stopped === source, stop, again: () => setRetry((n) => n + 1) };
 }

@@ -36,6 +36,17 @@ export function madeForOther(made: FitProfile, profiles: readonly FitProfile[], 
   return same && wanted === nozzle ? undefined : { printer: same ? printer : made.printer, nozzle: wanted };
 }
 
+/** Today's profile for the printer, material and nozzle a part was made with. */
+export function currentProfile(profiles: readonly FitProfile[], made: FitProfile): FitProfile {
+  const nozzle = nozzleOf(made);
+  // A renamed printer's profile keeps its id.
+  return (
+    profiles.find((p) => p.id === made.id && p.material === made.material && nozzleOf(p) === nozzle) ??
+    findProfile(profiles, made.printer, made.material, nozzle) ??
+    startingProfileInfo(made.material, made.printer, profiles, undefined, nozzle).profile
+  );
+}
+
 /** Changes a profile, given how it is stored now (another tab or device may have changed it since it was loaded). */
 export type ProfileUpdate = (current: FitProfile) => FitProfile;
 

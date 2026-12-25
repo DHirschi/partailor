@@ -13,6 +13,7 @@ import { RateVersion, RATING_ICON } from "./RateVersion";
 import { versionChanges, type VersionChanges } from "../part/changes";
 import { copyName, duplicatePart, loadSort, renameTag, saveSort, SORTS, sortParts, type Sort } from "../library/actions";
 import { allTags, filterByTags, loadSelected, saveSelected, tagChips } from "../library/tags";
+import { BatchBar, type BatchState, type BatchTrouble } from "./BatchBar";
 import { Icon } from "./Icon";
 import { Thumb } from "./Thumb";
 import { VersionCompare } from "./VersionCompare";
@@ -30,6 +31,15 @@ interface Props {
   onRenamed: (id: string, name: string) => void;
   /** Feedback was added or removed (profile suggestions may change). */
   onFeedback: () => void;
+  /** Set while several parts are being made. */
+  batch: BatchState | undefined;
+  trouble: BatchTrouble | undefined;
+  canExport: boolean;
+  /** The open part, while it has changes that are not saved. */
+  unsavedPartId: string | undefined;
+  onExport: (parts: { id: string; name: string }[], to: "plate" | "zip") => void;
+  onCancelExport: () => void;
+  onDismissTrouble: () => void;
 }
 
 const ICON = RATING_ICON;
@@ -37,7 +47,7 @@ const ICON = RATING_ICON;
 /** The last search, kept while another pane is open. */
 let lastQuery = "";
 
-export function LibraryPanel({ openPartId, revision, canOpen, onOpen, onShare, onDeleted, onRenamed, onFeedback }: Props) {
+export function LibraryPanel({ openPartId, revision, canOpen, onOpen, onShare, onDeleted, onRenamed, onFeedback, batch, trouble, canExport, unsavedPartId, onExport, onCancelExport, onDismissTrouble }: Props) {
   const { t, i18n } = useTranslation();
   const [query, setQuery] = useState(lastQuery);
   useEffect(() => {
@@ -51,6 +61,13 @@ export function LibraryPanel({ openPartId, revision, canOpen, onOpen, onShare, o
   const [reloads, setReloads] = useState(0);
   const [sort, setSort] = useState(loadSort);
   const [managing, setManaging] = useState(false);
+  /** The picked parts (name by id) while picking several; they stay picked while searching. */
+  const [picked, setPicked] = useState<ReadonlyMap<string, string>>();
+  const pick = (p: PartSummary) => {
+    const next = new Map(picked);
+    if (!next.delete(p.id)) next.set(p.id, p.name);
+    setPicked(next);
+  };
   const showError = useCallback((e: Error) => setError(errorText(e)), []);
 
   const toggleTag = (tag: string) => {
@@ -106,6 +123,11 @@ export function LibraryPanel({ openPartId, revision, canOpen, onOpen, onShare, o
     <div className="library" data-testid="library">
       <div className="panel-head">
         <h2 tabIndex={-1} ref={focusHeading}>{t("library.title")}</h2>
+        {!!parts && (parts.length > 0 || picked) && (
+          <button disabled={!!batch} onClick={() => setPicked(picked ? undefined : new Map())} aria-pressed={!!picked} data-testid="pick-parts">
+            {t(picked ? "batch.done" : "batch.pick")}
+          </button>
+        )}
       </div>
       <div className="library-tools">
         <input type="search" placeholder={t("library.search")} value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -156,7 +178,12 @@ export function LibraryPanel({ openPartId, revision, canOpen, onOpen, onShare, o
       <ul className="part-grid">
         {shown?.map((p) => (
           <li key={p.id}>
-            <button className={`part-card ${p.id === openPartId ? "active" : ""}`} onClick={() => setSelected(p.id)}>
+            <button
+              className={`part-card ${p.id === openPartId ? "active" : ""} ${picked?.has(p.id) ? "picked" : ""}`}
+              onClick={() => (picked ? pick(p) : setSelected(p.id))}
+              {...(picked ? { "aria-pressed": picked.has(p.id) } : {})}
+            >
+              {picked && <span className="pick-mark" aria-hidden>{picked.has(p.id) && <Icon name="check" size={14} />}</span>}
               <Thumb id={p.id} n={p.latest.n} has={p.latest.hasThumbnail} />
               <span className="part-name">{p.name}</span>
               <span className="muted small">
@@ -168,6 +195,22 @@ export function LibraryPanel({ openPartId, revision, canOpen, onOpen, onShare, o
           </li>
         ))}
       </ul>
+      {(picked || batch || trouble) && (
+        <BatchBar
+          count={picked?.size}
+          batch={batch}
+          trouble={trouble}
+          canExport={canExport}
+          unsaved={!!unsavedPartId && !!picked?.has(unsavedPartId)}
+          onAll={shown?.some((p) => !picked?.has(p.id)) ? () => setPicked(new Map([...(picked ?? []), ...shown.map((p) => [p.id, p.name] as const)])) : undefined}
+          onExport={(to) => {
+            onExport([...picked!].map(([id, name]) => ({ id, name })), to);
+            setPicked(undefined);
+          }}
+          onCancel={onCancelExport}
+          onDismiss={onDismissTrouble}
+        />
+      )}
     </div>
   );
 }

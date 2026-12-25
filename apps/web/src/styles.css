@@ -294,6 +294,9 @@ textarea.code {
   .app > * { min-width: 0; }
   .sidebar { grid-area: main; border-right: none; overflow: visible; }
   .side-pane { grid-area: main; width: auto; height: auto; min-height: 60vh; border-left: none; }
+  /* The page scrolls, not the list: the bar for picked parts then sits on the bottom bar. */
+  .side-pane .library { flex: 1; overflow: visible; }
+  .library .batch-bar { bottom: var(--nav-real, calc(var(--nav-h) + env(safe-area-inset-bottom))); margin: auto -16px -16px; padding: 10px 16px; }
   .app:not(.pane-none) .sidebar { display: none; }
   .app.pane-chat .side-pane { min-height: 0; }
   /* Templates and parts need the room more than the model does. */
@@ -520,6 +523,18 @@ textarea.code {
 .library { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; }
 .part-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
 .part-card { width: 100%; display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 8px; text-align: left; border-radius: var(--radius-lg); }
+.part-grid li { position: relative; }
+.part-card.picked, button.part-card.picked:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
+.pick-mark { position: absolute; top: 14px; right: 14px; z-index: 1; width: 24px; height: 24px; display: grid; place-items: center; border: 1.5px solid var(--border-strong); border-radius: 50%; background: var(--panel); }
+.picked .pick-mark { border-color: var(--accent); background: var(--accent); color: #fff; }
+.batch-bar { position: sticky; bottom: 0; z-index: 5; display: flex; flex-direction: column; gap: 8px; margin-top: auto; padding: 12px 0 2px; background: var(--panel); border-top: 1px solid var(--border); }
+.batch-bar p { margin: 0; }
+.batch-trouble { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.batch-line { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.batch-line > span { min-width: 0; overflow-wrap: anywhere; }
+.batch-actions { display: flex; gap: 8px; }
+.batch-actions button { flex: 1 1 0; min-height: 40px; }
+.batch-bar progress { width: 100%; accent-color: var(--accent); }
 .part-card.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .part-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .thumb { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: calc(var(--radius-lg) - 8px); background: var(--subtle); display: block; }
