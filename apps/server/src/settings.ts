@@ -39,6 +39,8 @@ export interface StoredSettings {
   mcpEnabled?: boolean;
   /** Bearer token the MCP server asks for; made when it is first switched on. */
   mcpToken?: string;
+  /** Whether assistants may list and open the parts in the library; off when absent. */
+  mcpLibrary?: boolean;
   /** Home Assistant add-on: which of its printers (device id, or "none") belongs to a profile's printer; by lower-case name. */
   amsPrinters?: Record<string, string>;
 }

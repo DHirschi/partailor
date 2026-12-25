@@ -80,7 +80,7 @@ describe("MCP helpers", () => {
     expect(unknownVersion.result.protocolVersion).toBe("2025-11-25");
     expect(await handleRpc(ctx, rpc("notifications/initialized", {}, undefined))).toBeUndefined();
     const tools = (await handleRpc(ctx, rpc("tools/list"))) as { result: { tools: { name: string }[] } };
-    expect(tools.result.tools.map((t) => t.name)).toEqual(["get_fit_profile", "design_guide", "list_templates", "render_template", "render_code", "save_part"]);
+    expect(tools.result.tools.map((t) => t.name)).toEqual(["get_fit_profile", "design_guide", "list_templates", "render_template", "render_code", "list_parts", "get_part", "save_part"]);
     expect(await handleRpc(ctx, rpc("nope"))).toMatchObject({ error: { code: -32601 } });
     expect(await handleRpc(ctx, { id: 3 })).toMatchObject({ error: { code: -32600 } });
   });
@@ -112,7 +112,8 @@ describe("MCP over HTTP", () => {
   it("is off by default, then needs the token", async () => {
     const app = await buildApp({ logLevel: "silent", dbFile: ":memory:" });
     expect((await app.inject({ method: "POST", url: "/mcp", payload: rpc("ping") })).statusCode).toBe(404);
-    expect((await app.inject("/api/mcp")).json()).toEqual({ enabled: false });
+    expect((await app.inject("/api/mcp")).json()).toEqual({ enabled: false, library: false });
+    expect((await app.inject({ method: "PUT", url: "/api/mcp", payload: { library: "yes" } })).statusCode).toBe(400);
     expect((await app.inject({ method: "PUT", url: "/api/mcp", payload: { enabled: "yes" } })).statusCode).toBe(400);
     const on = (await app.inject({ method: "PUT", url: "/api/mcp", payload: { enabled: true } })).json() as { enabled: boolean; token: string };
     expect(on.enabled).toBe(true);

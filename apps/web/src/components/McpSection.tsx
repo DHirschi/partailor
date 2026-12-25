@@ -28,7 +28,7 @@ export function McpSection() {
   useEffect(() => {
     mcpState().then(setState, () => setError(true));
   }, []);
-  const change = (c: { enabled?: boolean; regenerate?: boolean }) =>
+  const change = (c: { enabled?: boolean; regenerate?: boolean; library?: boolean }) =>
     setMcp(c).then(
       (s) => {
         setState(s);
@@ -57,6 +57,11 @@ export function McpSection() {
       {error && <p className="small error">{t("mcp.error")}</p>}
       {state?.enabled && (
         <div className="mcp-setup" data-testid="mcp-setup">
+          <label className="choice">
+            <input type="checkbox" checked={!!state.library} onChange={(e) => void change({ library: e.target.checked })} data-testid="mcp-library" />
+            {t("mcp.library")}
+          </label>
+          <p className="small muted">{t("mcp.libraryHint")}</p>
           {ingress && <p className="small">{t("mcp.ingress")}</p>}
           <CopyField label={t("mcp.url")} value={url} testid="mcp-url" />
           <CopyField label={t("mcp.token")} value={token} testid="mcp-token" />

@@ -129,6 +129,8 @@ export const setFilamentPrinter = (change: { printer: string; device: string | n
 export interface McpState {
   enabled: boolean;
   token?: string;
+  /** Whether assistants may read the library. */
+  library?: boolean;
 }
 export const mcpState = () => call<McpState>("GET", "api/mcp");
-export const setMcp = (change: { enabled?: boolean; regenerate?: boolean }) => call<McpState>("PUT", "api/mcp", change);
+export const setMcp = (change: { enabled?: boolean; regenerate?: boolean; library?: boolean }) => call<McpState>("PUT", "api/mcp", change);

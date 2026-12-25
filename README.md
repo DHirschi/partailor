@@ -167,7 +167,8 @@ Mac Safari → File → *Add to Dock*; Chrome/Edge: install icon in the address 
 - **AI assistants over MCP** (Partailor Server, ⚙︎ → *AI assistants*, off by default): `/mcp` offers Claude Code,
   Claude Desktop, Cursor and other MCP apps the tools `get_fit_profile`, `design_guide`, `list_templates`,
   `render_template`, `render_code` (with an eight-view preview) and `save_part` (new parts or versions, never
-  deletes). Every request needs the token shown there; from outside the home network also an app password.
+  deletes). With a second switch, off by default, `list_parts` and `get_part` let them open parts from the library (code,
+  values, preview, print ratings; never the design chat). Every request needs the token shown there; from outside the home network also an app password.
 - **Calibration**: print a plate with 12 numbered holes of increasing clearance (plus a peg, or use a real object
   such as a drill bit shank), rate each hole as *doesn't fit / press / slide / loose*, and Partailor derives the
   clearances (and hole compensation) for the profile. A **thread test** (a bolt and eight numbered nuts with

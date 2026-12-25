@@ -36,7 +36,8 @@ Claude Code, Claude Desktop, Cursor and other MCP apps can design with your fit 
 ⚙︎ → *AI assistants* switches it on and shows the address, a token and the setup for each app. The assistant reaches
 the add-on directly, not through the sidebar: share port `8080` (see *Use in your home network* below) and use
 `http://<your Home Assistant>:8080/mcp`. The token is required on every request; the assistant can
-read profiles and templates, render and save parts, never delete anything.
+read profiles and templates, render and save parts, never delete anything. *May read my parts*, off at first, also lets
+it open parts from your library to work on them.
 
 ## Use in your home network (optional)
 

@@ -4,7 +4,8 @@
  *
  * Off by default. Switched on in ⚙︎, it needs a bearer token on every request, even without an app password; from
  * outside the home network it also needs an app password (like every other change). The tools read profiles and
- * templates, render, and save parts as new parts or new versions; nothing is ever deleted or overwritten.
+ * templates, render, and save parts as new parts or new versions; nothing is ever deleted or overwritten. Listing and
+ * opening the parts in the library needs a switch of its own, as what an assistant reads goes to its provider.
  */
 import {
   cleanPrinterName,
@@ -30,7 +31,7 @@ import {
   type Param,
   type ScadValue,
 } from "@partailor/core";
-import { PREVIEW_DESCRIPTION, renderPreview, toBase64 } from "@partailor/core/design";
+import { PREVIEW_DESCRIPTION, renderPreview, renderThumbnail, toBase64 } from "@partailor/core/design";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import fs from "node:fs";
@@ -52,11 +53,13 @@ export const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "202
 export interface McpState {
   enabled: boolean;
   token?: string;
+  /** Whether assistants may read the library. */
+  library?: boolean;
 }
 
 export function mcpState(): McpState {
   const s = readSettings();
-  return { enabled: !!s.mcpEnabled && !!s.mcpToken, ...(s.mcpToken ? { token: s.mcpToken } : {}) };
+  return { enabled: !!s.mcpEnabled && !!s.mcpToken, ...(s.mcpToken ? { token: s.mcpToken } : {}), library: s.mcpLibrary === true };
 }
 
 export function newToken(): string {
@@ -64,10 +67,11 @@ export function newToken(): string {
 }
 
 /** Switches the server on or off; a new token on the first switch-on or when asked. */
-export function updateMcp(change: { enabled?: boolean; regenerate?: boolean }): McpState {
+export function updateMcp(change: { enabled?: boolean; regenerate?: boolean; library?: boolean }): McpState {
   const s = readSettings();
   const next = { ...s };
   if (change.enabled !== undefined) next.mcpEnabled = change.enabled;
+  if (change.library !== undefined) next.mcpLibrary = change.library;
   if (change.regenerate || (next.mcpEnabled && !next.mcpToken)) next.mcpToken = newToken();
   writeSettings(next);
   return mcpState();
@@ -156,11 +160,27 @@ export async function chooseProfile(store: Store, args: { printer?: unknown; mat
   const printer = typeof args.printer === "string" && args.printer.trim() ? resolvePrinter(store, args.printer) : defaultPrinter(saved);
   if (args.material !== undefined && !isMaterial(args.material)) throw new ToolError(`material must be one of ${MATERIALS.join(", ")}`);
   const material = (args.material as Material | undefined) ?? (await amsMaterial(printer)) ?? "PLA";
+  return profileOf(saved, printer, material);
+}
+
+function profileOf(saved: FitProfile[], printer: string, material: Material): ProfileChoice {
   const own = findProfile(saved, printer, material);
   if (own) return { profile: own, source: own.calibratedAt.printed || own.calibratedAt.external ? "calibrated" : "saved, not calibrated" };
   const { profile, start } = startingProfileInfo(material, printer, saved);
   const source = start.kind === "own" ? `estimated from the calibrated ${start.from} profile of this printer` : start.kind === "atlas" ? `tolerance atlas median (${start.atlas?.count} prints)` : "generic starting values";
   return { profile, source };
+}
+
+/** The profile for a new version: the part's own printer and material (as calibrated today) where none is asked for. */
+async function profileForVersion(ctx: McpContext, last: FitProfile, args: Record<string, unknown>, ams: (printer: string) => Promise<Material | undefined>): Promise<ProfileChoice> {
+  const material = args.material === undefined ? last.material : args.material;
+  if (typeof args.printer === "string" && args.printer.trim()) return chooseProfile(ctx.store, { ...args, material }, ams);
+  if (!isMaterial(material)) throw new ToolError(`material must be one of ${MATERIALS.join(", ")}`);
+  const saved = ctx.store.listProfiles();
+  // A calibrated profile that is gone from the library lives on in the version.
+  const calibrated = last.calibratedAt.printed || last.calibratedAt.external;
+  if (calibrated && material === last.material && !findProfile(saved, last.printer, material)) return { profile: last, source: "from the part's last version" };
+  return profileOf(saved, last.printer, material);
 }
 
 function profileSummary({ profile, source }: ProfileChoice) {
@@ -241,10 +261,36 @@ export const TOOLS = [
     },
   },
   {
+    name: "list_parts",
+    ...READ_ONLY,
+    description: "The parts in the user's Partailor library, last changed first: names, tags, material, number of versions and the last print rating. Works when the user allowed reading the library.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Only parts with this in their name or a tag." },
+        limit: { type: "integer", minimum: 1, maximum: 200, description: "Default 50." },
+      },
+    },
+  },
+  {
+    name: "get_part",
+    ...READ_ONLY,
+    description:
+      "Opens a part from the user's library to work on it: code, parameter values, printer, material, the version history with the user's print ratings (tight, loose, fits, with notes), and a render with an eight-view preview. Continue with render_code, giving the same printer and material, and save with save_part and its part_id. Works when the user allowed reading the library.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        part_id: { type: "string", description: "From list_parts or save_part." },
+        version: { type: "integer", minimum: 1, description: "Default: the latest." },
+      },
+      required: ["part_id"],
+    },
+  },
+  {
     name: "save_part",
     annotations: { readOnlyHint: false, destructiveHint: false },
     description:
-      "Saves code as a part in the user's Partailor library (a new part, or a new version of part_id), with the fit profile it was made with, so the user can open, adjust, print and rate it in Partailor. Never overwrites or deletes anything.",
+      "Saves code as a part in the user's Partailor library (a new part, or a new version of part_id), with the fit profile it was made with, so the user can open, adjust, print and rate it in Partailor. A new version keeps the part's printer and material unless others are given. Never overwrites or deletes anything.",
     inputSchema: {
       type: "object",
       properties: {
@@ -368,6 +414,24 @@ async function renderReport(ctx: McpContext, code: string, valuesIn: unknown, ch
   return { content, result, values };
 }
 
+/** The saved values that the code still has parameters for; the rest would be refused as unknown. */
+function usableValues(code: string, saved: Record<string, unknown>): Record<string, ScadValue> {
+  const values: Record<string, ScadValue> = {};
+  for (const p of parseCustomizer(code)) {
+    if (!Object.hasOwn(saved, p.name)) continue;
+    try {
+      values[p.name] = typedValue(p, saved[p.name]);
+    } catch {
+      // The parameter changed since: its default is used.
+    }
+  }
+  return values;
+}
+
+function libraryAllowed(): void {
+  if (!mcpState().library) throw new ToolError("Reading the library is not allowed. The user can switch it on in Partailor under ⚙︎ → AI assistants.");
+}
+
 export async function callTool(ctx: McpContext, name: string, args: Record<string, unknown>): Promise<{ content: Content[]; isError?: boolean }> {
   const ams = ctx.amsMaterial ?? (async () => undefined);
   const templates = ctx.templates ?? loadTemplates;
@@ -409,17 +473,61 @@ export async function callTool(ctx: McpContext, name: string, args: Record<strin
       const { content, result } = await renderReport(ctx, args.code as string, args.values, choice);
       return { content, ...(result.ok ? {} : { isError: true }) };
     }
+    case "list_parts": {
+      libraryAllowed();
+      const { query = "", limit = 50 } = args;
+      if (typeof query !== "string") throw new ToolError("query must be a text");
+      const n = asNumber(limit);
+      if (n === undefined || n < 1) throw new ToolError("limit must be a number from 1 to 200");
+      const found = ctx.store.listParts(query.trim());
+      const parts = found.slice(0, Math.min(200, Math.floor(n))).map((p) => ({ part_id: p.id, name: p.name, tags: p.tags, material: p.latest.material, versions: p.versions, last_rating: p.lastRating, updated_at: p.updatedAt }));
+      return { content: [{ type: "text", text: JSON.stringify({ total: found.length, parts }) }] };
+    }
+    case "get_part": {
+      libraryAllowed();
+      if (typeof args.part_id !== "string" || !args.part_id) throw new ToolError("part_id is required; see list_parts");
+      const part = ctx.store.getPart(args.part_id);
+      if (!part) throw new ToolError(`unknown part ${args.part_id}; see list_parts`);
+      const n = args.version === undefined ? part.history[0]!.n : asNumber(args.version);
+      const v = n === undefined ? undefined : ctx.store.getVersion(part.id, n);
+      if (!v) throw new ToolError(`no version ${String(args.version)}; there are ${part.history.map((h) => h.n).join(", ")}`);
+      // The design conversation stays out: it may hold the user's photos.
+      const opened = {
+        part_id: part.id,
+        name: part.name,
+        tags: part.tags,
+        version: v.n,
+        printer: v.profile.printer,
+        material: v.profile.material,
+        values: v.values,
+        history: part.history.map((h) => ({
+          version: h.n,
+          created_at: h.createdAt,
+          material: h.material,
+          profile: h.profileName,
+          note: h.note,
+          ratings: h.feedback.map(({ rating, mate, fit, severity, note, createdAt }) => ({ rating, mate, fit, severity, note, created_at: createdAt })),
+        })),
+      };
+      const { content } = await renderReport(ctx, v.code, usableValues(v.code, v.values), { profile: v.profile, source: "saved with this version" });
+      return { content: [{ type: "text", text: JSON.stringify(opened, null, 1) }, ...content, { type: "text", text: `Code of version ${v.n}:\n${v.code}` }] };
+    }
     case "save_part": {
-      const choice = await chooseProfile(ctx.store, args, ams);
+      const partId = typeof args.part_id === "string" && args.part_id ? args.part_id : undefined;
+      const last = partId ? ctx.store.getPart(partId)?.history[0]?.n : undefined;
+      if (partId && last === undefined) throw new ToolError(`unknown part ${partId}`);
+      const choice = partId ? await profileForVersion(ctx, ctx.store.getVersion(partId, last!)!.profile, args, ams) : await chooseProfile(ctx.store, args, ams);
       const code = args.code;
       if (typeof code !== "string" || !code.trim()) throw new ToolError("code is empty");
       const params = parseCustomizer(code);
       const { values, notes } = cleanValues(params, args.values);
-      const partId = typeof args.part_id === "string" && args.part_id ? args.part_id : undefined;
       if (!partId && typeof args.name !== "string") throw new ToolError("name is required for a new part");
       const name = partId ? "" : checkName(args.name);
       const note = typeof args.note === "string" && args.note.trim() ? args.note.trim().slice(0, 200) : "Saved by an AI assistant (MCP)";
-      const version = { code, values, profile: choice.profile, note };
+      // Saved either way (a draft may be worth keeping), but the assistant has to know when it does not render.
+      const r = await (ctx.render ?? renderScad)(code, toProfileScad(choice.profile), toDefineArgs(params, values), undefined, ctx.signal).catch((e: Error) => ({ ok: false as const, errors: [e.message], positions: undefined, bbox: undefined }));
+      const thumbnail = r.ok && r.positions && r.bbox ? `data:image/png;base64,${toBase64(renderThumbnail(r.positions, r.bbox))}` : undefined;
+      const version = { code, values, profile: choice.profile, note, ...(thumbnail ? { thumbnail } : {}) };
       let saved: { part_id: string; version: number };
       if (partId) {
         const n = ctx.store.addVersion(partId, version);
@@ -429,8 +537,6 @@ export async function callTool(ctx: McpContext, name: string, args: Record<strin
         const created = ctx.store.createPart(name, version);
         saved = { part_id: created.id, version: created.n };
       }
-      // Saved either way (a draft may be worth keeping), but the assistant has to know when it does not render.
-      const r = await (ctx.render ?? renderScad)(code, toProfileScad(choice.profile), toDefineArgs(params, values), undefined, ctx.signal);
       const report = { ...saved, profile: profileName(choice.profile), profile_source: choice.source, renders: r.ok, ...(r.ok ? {} : { errors: r.errors.slice(0, 10) }), ...(notes.length ? { warnings: notes } : {}), open_in: ctx.appUrl };
       return { content: [{ type: "text", text: JSON.stringify(report) }] };
     }
@@ -457,7 +563,8 @@ interface RpcRequest {
 export const INSTRUCTIONS =
   "Partailor designs 3D-printable parts that fit, using the user's calibrated fit profile (clearances measured on their own printer). " +
   "Never hard-code clearances: use the fit library (fit_hole, fit_peg, …) so the profile decides. Prefer a template (list_templates) when one matches; " +
-  "otherwise read design_guide, write code, check it with render_code and its preview, and save the result with save_part.";
+  "otherwise read design_guide, write code, check it with render_code and its preview, and save the result with save_part. " +
+  "To continue a part the user already has, find it with list_parts and open it with get_part.";
 
 /** Answers one JSON-RPC message; undefined for notifications. */
 export async function handleRpc(ctx: McpContext, msg: RpcRequest): Promise<object | undefined> {
@@ -523,11 +630,12 @@ export async function registerMcpRoutes(app: FastifyInstance, store: Store, opts
     const state = mcpState();
     return outsideWithoutPassword(req) ? { enabled: state.enabled } : state;
   });
-  app.put<{ Body: { enabled?: unknown; regenerate?: unknown } }>("/api/mcp", async (req, reply) => {
-    const { enabled, regenerate } = req.body ?? {};
+  app.put<{ Body: { enabled?: unknown; regenerate?: unknown; library?: unknown } }>("/api/mcp", async (req, reply) => {
+    const { enabled, regenerate, library } = req.body ?? {};
     if (enabled !== undefined && typeof enabled !== "boolean") return reply.code(400).send({ error: "invalid_enabled" });
     if (regenerate !== undefined && typeof regenerate !== "boolean") return reply.code(400).send({ error: "invalid_regenerate" });
-    return updateMcp({ ...(enabled !== undefined ? { enabled } : {}), ...(regenerate ? { regenerate } : {}) });
+    if (library !== undefined && typeof library !== "boolean") return reply.code(400).send({ error: "invalid_library" });
+    return updateMcp({ ...(library !== undefined ? { library } : {}), ...(enabled !== undefined ? { enabled } : {}), ...(regenerate ? { regenerate } : {}) });
   });
 
   const refuse = (reply: FastifyReply, status: number, message: string) =>

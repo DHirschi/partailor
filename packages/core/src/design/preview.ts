@@ -96,6 +96,36 @@ export function renderPreview(positions: Float32Array, bbox: BoundingBox, tile =
   return encodePng(rgb, width, height);
 }
 
+/**
+ * One isometric view on a transparent background, for the library: parts saved without a browser (over MCP) have no
+ * picture of the 3D view.
+ */
+export function renderThumbnail(positions: Float32Array, bbox: BoundingBox, size = 256): Uint8Array {
+  const view = VIEWS[0]!;
+  const big = size * 2; // drawn at twice the size, then averaged: smooth edges
+  const range = (axis: Vec): [number, number] => {
+    const at = [bbox.min[0], bbox.max[0]].flatMap((x) => [bbox.min[1], bbox.max[1]].flatMap((y) => [bbox.min[2], bbox.max[2]].map((z) => dot([x, y, z], axis))));
+    return [Math.min(...at), Math.max(...at)];
+  };
+  const [r, u] = [range(view.right), range(view.up)];
+  const scale = (big * 0.85) / Math.max(r[1] - r[0], u[1] - u[0], 1e-6);
+  const center: Vec = [0, 1, 2].map((i) => (bbox.min[i]! + bbox.max[i]!) / 2) as Vec;
+  const rgb = new Uint8Array(big * big * 3);
+  const seen = drawTile(rgb, big, 0, 0, big, positions, view, center, scale);
+  const rgba = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const hits = [0, 1, big, big + 1].map((d) => 2 * y * big + 2 * x + d).filter((i) => seen[i]! >= 0);
+      if (!hits.length) continue;
+      const o = (y * size + x) * 4;
+      for (let k = 0; k < 3; k++) rgba[o + k] = hits.reduce((sum, i) => sum + rgb[i * 3 + k]!, 0) / hits.length;
+      rgba[o + 3] = Math.round((255 * hits.length) / 4);
+    }
+  }
+  return encodePng(rgba, size, size, 4);
+}
+
+/** Draws one view; returns the light per pixel, below 0 where the part is not. */
 function drawTile(
   rgb: Uint8Array,
   stride: number,
@@ -106,7 +136,7 @@ function drawTile(
   view: View,
   center: Vec,
   scale: number,
-) {
+): Float32Array {
   const half = tile / 2;
   const cx = dot(center, view.right);
   const cy = dot(center, view.up);
@@ -195,6 +225,7 @@ function drawTile(
       rgb[o + 2] = Math.min(255, PART[2] * f);
     }
   }
+  return light;
 }
 
 const CRC_TABLE = (() => {
@@ -229,12 +260,13 @@ const u32 = (n: number) => {
   return b;
 };
 
-/** PNG (RGB, 8 bit) without Node's Buffer or zlib, so it also runs in the browser. */
-export function encodePng(rgb: Uint8Array, width: number, height: number): Uint8Array {
-  const raw = new Uint8Array((width * 3 + 1) * height);
+/** PNG (RGB or RGBA, 8 bit) without Node's Buffer or zlib, so it also runs in the browser. */
+export function encodePng(pixels: Uint8Array, width: number, height: number, channels: 3 | 4 = 3): Uint8Array {
+  const row = width * channels;
+  const raw = new Uint8Array((row + 1) * height);
   for (let y = 0; y < height; y++) {
-    raw[y * (width * 3 + 1)] = 0; // filter: none
-    raw.set(rgb.subarray(y * width * 3, (y + 1) * width * 3), y * (width * 3 + 1) + 1);
+    raw[y * (row + 1)] = 0; // filter: none
+    raw.set(pixels.subarray(y * row, (y + 1) * row), y * (row + 1) + 1);
   }
   const chunk = (type: string, data: Uint8Array) => {
     const td = concat([new TextEncoder().encode(type), data]);
@@ -245,7 +277,7 @@ export function encodePng(rgb: Uint8Array, width: number, height: number): Uint8
   view.setUint32(0, width);
   view.setUint32(4, height);
   ihdr[8] = 8; // bit depth
-  ihdr[9] = 2; // colour type: RGB
+  ihdr[9] = channels === 4 ? 6 : 2; // colour type: RGBA or RGB
   return concat([
     new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk("IHDR", ihdr),
