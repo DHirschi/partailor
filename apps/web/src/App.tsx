@@ -65,7 +65,9 @@ import { plateCount, plateLayout, platePositions } from "./plate/export";
 import { oversize, SPEED_FACTOR } from "@partailor/core";
 import { usePrinterSpec } from "./printers";
 import { adoptLegacyWatts, useCosts } from "./costs";
-import { CodeEditor } from "./components/CodeEditor";
+import { isPhone } from "./phone";
+import { problemsOf } from "./editor/problems";
+import { CodeEditor, type CodeEditorHandle } from "./components/CodeEditor";
 import { DesignChat } from "./components/DesignChat";
 import { LibraryPanel } from "./components/LibraryPanel";
 import { TemplatePanel } from "./components/TemplatePanel";
@@ -116,8 +118,6 @@ type Pane = "chat" | "templates" | "library" | "code";
 const PANES: Pane[] = ["chat", "templates", "library", "code"];
 /** Icons for the phone bar. */
 const NAV_ICONS = { adjust: "sliders", chat: "chat", templates: "grid", library: "library" } as const;
-/** Phone layout (same breakpoints as styles.css): one view at a time, chosen in the bar at the bottom. */
-const isPhone = () => window.matchMedia("(max-width: 800px), (max-width: 1000px) and (max-height: 500px) and (orientation: landscape)").matches;
 
 /** What a part can start from without anything to lose. */
 const STARTING_CODES = [exampleBox, ...TEMPLATES.map((tpl) => tpl.code)];
@@ -696,6 +696,16 @@ export function App() {
     if (isPhone()) window.scrollTo({ top: 0 });
   };
   const errors = rendered?.result.errors.length ?? 0;
+  const problems = useMemo(() => problemsOf(rendered?.result.errors ?? [], rendered?.result.warnings ?? [], rendered?.code ?? ""), [rendered]);
+  const editorRef = useRef<CodeEditorHandle>(null);
+  /** Line to show in the code editor once it is there. */
+  const [goToLine, setGoToLine] = useState<{ line: number }>();
+  /** Opens the code at the first line with a problem. */
+  function showProblem() {
+    const line = problems.find((p) => p.line !== undefined && (p.severity === "error" || isMissingCode(p.text)))?.line;
+    setGoToLine(line === undefined ? undefined : { line });
+    setPane("code");
+  }
   const missingCode = !!rendered?.result.warnings.some(isMissingCode);
   /** Renders the test piece for one fit; undefined (with a message) if that fails. */
   async function renderProbe(u: FitUse) {
@@ -1061,7 +1071,7 @@ export function App() {
           )}
           {rendered?.result.ok && !slow && !stopped && <span className="muted">{t("viewer.renderedIn", { ms: rendered.result.ms })}</span>}
           {errors === 0 && missingCode && !calibration && !platePreview && (
-            <button className="link warning show-errors" onClick={() => setPane("code")} data-testid="show-missing">
+            <button className="link warning show-errors" onClick={showProblem} data-testid="show-missing">
               <Icon name="alert" size={14} /> {t("log.missing")}
             </button>
           )}
@@ -1072,7 +1082,7 @@ export function App() {
               <>
                 {failed && <span className="error render-failed" data-testid="render-failed">{t("viewer.failed")}{size && lastGood ? ` ${t("viewer.showsLast")}` : ""}</span>}
                 {backButton}
-                <button className="link error show-errors" onClick={() => setPane("code")} data-testid="show-errors">
+                <button className="link error show-errors" onClick={showProblem} data-testid="show-errors">
                   <Icon name="alert" size={14} /> {floating ? t("viewer.floating", { count: floating }) : t("log.show", { count: errors })}
                 </button>
               </>
@@ -1121,6 +1131,7 @@ export function App() {
               <div className="panel-head">
                 <h2>{t("code.title")}</h2>
                 <div className="code-actions">
+                  <button onClick={() => editorRef.current?.toggleSearch()} data-testid="code-search">{t("code.search")}</button>
                   <button onClick={() => importRef.current?.click()} disabled={chatBusy} data-testid="share-import">{t("share.import")}</button>
                   <button onClick={exportFile} disabled={!code.trim()} data-testid="share-export">{t("share.export")}</button>
                   <button onClick={exportMakerworld} disabled={!code.trim() || !!stlPart} title={t("share.makerworldTitle")} data-testid="share-makerworld">{t("share.makerworld")}</button>
@@ -1128,8 +1139,16 @@ export function App() {
               </div>
               <p className="muted share-hint">{t("share.hint")}</p>
               {importError && <p className="chat-note error">{importError}</p>}
-              <CodeEditor value={editCode.code} onChange={(c) => setCode(joinMesh(c, editCode.mesh))} />
-              <LogPanel result={rendered?.result} />
+              <CodeEditor
+                ref={editorRef}
+                value={editCode.code}
+                partKey={viewKey}
+                onChange={(c) => setCode(joinMesh(c, editCode.mesh))}
+                problems={rendered?.code === code ? problems : undefined}
+                goTo={goToLine}
+                onWent={() => setGoToLine(undefined)}
+              />
+              <LogPanel result={rendered?.result} problems={problems} onLine={(line) => setGoToLine({ line })} />
             </div>
           )}
           {pane === "templates" && (

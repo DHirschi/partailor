@@ -264,6 +264,41 @@ textarea.code {
   white-space: pre;
 }
 
+.code-editor { flex: 1; min-height: 0; display: flex; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: var(--input-bg); }
+.code-editor[hidden] { display: none; }
+.code-editor:focus-within { border-color: var(--accent); }
+.code-editor .cm-editor { flex: 1; min-width: 0; color: var(--text); }
+.code-editor .cm-editor.cm-focused { outline: none; }
+.code-editor .cm-scroller { font: 12.5px/1.5 var(--mono); }
+.code-editor .cm-content { caret-color: var(--text); }
+.code-editor .cm-gutters { background: var(--subtle); color: var(--muted); border-right: 1px solid var(--border); }
+.code-editor .cm-activeLine, .code-editor .cm-activeLineGutter { background: transparent; }
+.code-editor .cm-activeLineGutter { color: var(--text); }
+.code-editor .cm-focused .cm-activeLine { background: color-mix(in srgb, var(--active-bg) 55%, transparent); }
+.code-editor .cm-line.cm-error-line, .code-editor .cm-gutterElement.cm-error-number { background: var(--error-soft); }
+.code-editor .cm-gutterElement.cm-error-number { color: var(--error); font-weight: 600; }
+.code-editor .cm-line.cm-warning-line, .code-editor .cm-gutterElement.cm-warning-number { background: var(--warn-soft); }
+.code-editor .cm-gutterElement.cm-warning-number { color: var(--warn); font-weight: 600; }
+.code-editor .cm-matchingBracket { background: var(--info-soft); }
+.code-editor .cm-nonmatchingBracket { background: var(--error-soft); }
+.code-editor .cm-panels { background: var(--panel); color: var(--text); border-bottom: 1px solid var(--border); }
+.code-editor .cm-panel.cm-search { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 40px 8px 8px; font: inherit; }
+/* Three rows: find, replace, options. */
+.code-editor .cm-panel.cm-search br { display: none; }
+.code-editor .cm-panel.cm-search::before, .code-editor .cm-panel.cm-search::after { content: ""; flex-basis: 100%; order: 1; margin-top: -6px; }
+.code-editor .cm-panel.cm-search [name="replace"], .code-editor .cm-panel.cm-search [name="replaceAll"] { order: 2; }
+.code-editor .cm-panel.cm-search::after { order: 3; }
+.code-editor .cm-panel.cm-search label { order: 4; }
+.code-editor .cm-panel.cm-search input.cm-textfield { flex: 1 1 120px; min-width: 0; margin: 0; padding: 5px 8px; font-size: 13px; background: var(--input-bg); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--radius); }
+.code-editor .cm-panel.cm-search button.cm-button { margin: 0; padding: 5px 9px; font-size: 13px; background: var(--panel); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--radius); }
+.code-editor .cm-panel.cm-search label { display: inline-flex; align-items: center; gap: 4px; margin: 0; font-size: 12px; }
+.code-editor .cm-panel.cm-search button[name="close"] { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; font-size: 18px; color: var(--muted); }
+.code-editor .cm-searchMatch { background: var(--warn-soft); outline: 1px solid var(--warn); }
+.code-editor .cm-selectionMatch { background: var(--active-bg); }
+.code-editor .cm-searchMatch-selected { background: var(--accent-soft); outline-color: var(--accent); }
+
+.log-line { display: inline; padding: 0; border: none; background: none; font: inherit; color: inherit; text-align: left; white-space: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.log-line:hover { background: none; }
 .log { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--panel); flex: none; }
 .log-head { display: flex; gap: 10px; align-items: center; width: 100%; border: none; border-radius: 11px; text-align: left; padding: 6px 10px; }
 .log pre { margin: 0; padding: 4px 10px 10px; max-height: 180px; overflow: auto; font-size: 12px; white-space: pre-wrap; }
@@ -335,6 +370,9 @@ textarea.code {
   header:has(.outside-banner) { position: static; }
   .outside-banner { flex-wrap: wrap; }
   textarea.code { min-height: max(200px, 45vh); }
+  /* On a phone the page scrolls; the editor keeps a height of its own, so the console stays in reach. */
+  .code-editor { flex: none; height: max(200px, 45vh); }
+  .code-editor .cm-panel.cm-search [name="select"], .code-editor .cm-panel.cm-search label:has([name="re"]), .code-editor .cm-panel.cm-search label:has([name="word"]) { display: none; }
   .overlay { max-width: calc(100% - 76px); }
   /* The check results take the place of the size. */
   .stage:has([data-testid="check-readout"]) .overlay { display: none; }
@@ -622,7 +660,9 @@ button.danger-button { background: var(--error); border-color: var(--error); col
   /* Only as tall as the conversation, so an empty chat puts the input right below the hint. */
   .chat-list { min-height: 0; max-height: 55vh; }
   /* iOS zooms into any input below 16 px and stays zoomed; !important beats the "font: inherit" rules above */
-  input, select, textarea { font-size: 16px !important; }
+  input, select, textarea, .code-editor .cm-scroller { font-size: 16px !important; }
+  .code-editor .cm-panel.cm-search button.cm-button { min-height: 40px; }
+  .log-line { padding: 6px 0; }
 }
 
 /*

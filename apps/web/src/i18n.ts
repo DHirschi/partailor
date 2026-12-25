@@ -17,8 +17,8 @@ const en = {
     unknown: "Something went wrong.",
   },
   params: { title: "Parameters", none: "No customizable parameters found.", reset: "Reset", increase: "Increase {{name}}", decrease: "Decrease {{name}}", undo: "Undo", redo: "Redo", measure: "How to measure", usual: "Usual: {{min}} to {{max}}" },
-  code: { title: "OpenSCAD code", keys: "Press Escape, then Tab, to leave the editor.", show: "Show code", hide: "Hide code", open: "Code and console" },
-  log: { title: "Console", missing: "The code uses something that is missing – show", show: "{{count}} error – show", show_other: "{{count}} errors – show", errors: "{{count}} error", errors_other: "{{count}} errors", warnings: "{{count}} warning", warnings_other: "{{count}} warnings" },
+  code: { title: "OpenSCAD code", keys: "Press Escape, then Tab, to leave the editor.", show: "Show code", hide: "Hide code", open: "Code and console", search: "Find", phrases: {} as Record<string, string> },
+  log: { title: "Console", goTo: "Show line {{line}}", missing: "The code uses something that is missing – show", show: "{{count}} error – show", show_other: "{{count}} errors – show", errors: "{{count}} error", errors_other: "{{count}} errors", warnings: "{{count}} warning", warnings_other: "{{count}} warnings" },
   viewer: {
     name: "3D view of the part, {{size}} mm",
     nameEmpty: "3D view",
@@ -1071,8 +1071,11 @@ const de: typeof en = {
     unknown: "Etwas ist schiefgegangen.",
   },
   params: { title: "Parameter", none: "Keine anpassbaren Parameter gefunden.", reset: "Zurücksetzen", increase: "{{name}} erhöhen", decrease: "{{name}} verringern", undo: "Rückgängig", redo: "Wiederholen", measure: "So misst du", usual: "Üblich: {{min}} bis {{max}}" },
-  code: { title: "OpenSCAD-Code", keys: "Mit Escape und dann Tab verlässt du den Editor.", show: "Code zeigen", hide: "Code ausblenden", open: "Code und Konsole" },
-  log: { missing: "Dem Code fehlt etwas – anzeigen", title: "Konsole", show: "{{count}} Fehler – anzeigen", show_other: "{{count}} Fehler – anzeigen", errors: "{{count}} Fehler", errors_other: "{{count}} Fehler", warnings: "{{count}} Warnung", warnings_other: "{{count}} Warnungen" },
+  code: { title: "OpenSCAD-Code", keys: "Mit Escape und dann Tab verlässt du den Editor.", show: "Code zeigen", hide: "Code ausblenden", open: "Code und Konsole", search: "Suchen", phrases: {
+    Find: "Suchen", Replace: "Ersetzen", next: "weiter", previous: "zurück", all: "alle", "match case": "Groß/klein", regexp: "Regex", "by word": "Ganze Wörter", replace: "ersetzen", "replace all": "alle ersetzen", close: "Schließen",
+    "current match": "Treffer", "on line": "in Zeile", "replaced match on line $": "Treffer in Zeile $ ersetzt", "replaced $ matches": "$ Treffer ersetzt", "Go to line": "Gehe zu Zeile", go: "Los",
+  } as Record<string, string> },
+  log: { goTo: "Zeile {{line}} zeigen", missing: "Dem Code fehlt etwas – anzeigen", title: "Konsole", show: "{{count}} Fehler – anzeigen", show_other: "{{count}} Fehler – anzeigen", errors: "{{count}} Fehler", errors_other: "{{count}} Fehler", warnings: "{{count}} Warnung", warnings_other: "{{count}} Warnungen" },
   viewer: {
     name: "3D-Ansicht des Teils, {{size}} mm",
     nameEmpty: "3D-Ansicht",
