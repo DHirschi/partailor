@@ -19,7 +19,7 @@ export type ChangeItem = string | { text: string; article: string };
 
 export const CHANGES: Change[] = [
   {
-    id: "2026-12-27",
+    id: "2026-12-26-3",
     en: [
       { text: "Make downloaded models fit: under “Adapt an STL”, tap a hole the model already has and choose what goes in. Equal holes can change together.", article: "adapt-stl" },
       { text: "In Home Assistant, your phone can ask how a print fitted when the printer is done, and you answer in the notification (beta).", article: "ams" },
