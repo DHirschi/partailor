@@ -19,6 +19,21 @@ export type ChangeItem = string | { text: string; article: string };
 
 export const CHANGES: Change[] = [
   {
+    id: "2026-12-26-2",
+    en: [
+      { text: "Your fits in Claude, ChatGPT and other programs: “Copy for AI” in the profile gives them your printer's clearances as text.", article: "other-tools" },
+      { text: "Rate parts from other programs too, so your profile learns from every print.", article: "other-tools" },
+      { text: "In Home Assistant, Partailor asks how a print fitted when your Bambu Lab printer is done, instead of after two hours (beta).", article: "ams" },
+      "Stated more clearly: Partailor has not been print-tested yet. Calibrate first, and print a small test piece before a big part.",
+    ],
+    de: [
+      { text: "Deine Passungen in Claude, ChatGPT und Co.: „Für KI kopieren“ im Profil gibt ihnen die Spielmaße deines Druckers als Text.", article: "other-tools" },
+      { text: "Bewerte auch Teile aus anderen Programmen. So lernt dein Profil aus jedem Druck.", article: "other-tools" },
+      { text: "In Home Assistant fragt Partailor nach der Passung, sobald dein Bambu-Lab-Drucker fertig ist, statt nach zwei Stunden (Beta).", article: "ams" },
+      "Klarer gesagt: Partailor ist noch nicht im Druck getestet. Kalibrier zuerst und druck vor einem großen Teil ein kleines Probestück.",
+    ],
+  },
+  {
     id: "2026-12-26",
     en: [
       { text: "New: the “?” at the top explains every function in a few steps. You can search it, and “Show me” takes you to the right place.", article: "first-part" },

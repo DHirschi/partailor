@@ -39,6 +39,8 @@ export const ARTICLES: readonly Article[] = [
   { id: "ratings", group: "fits", find: { en: "feedback learn improve history undo reset", de: "rückmeldung lernen verbessern verlauf rückgängig zurücksetzen" }, show: "at:profile", see: ["test-pieces", "calibrate", "trouble"] },
   { id: "screws-threads", group: "fits", find: { en: "bolt nut m3 m4 m5 brass insert screw hole", de: "bolzen mutter m3 m4 m5 messing schraubloch gewindeeinsatz" }, show: "calibrate", see: ["calibrate", "adapt-stl"] },
 
+  { id: "other-tools", group: "fits", find: { en: "claude chatgpt gemini open maker 3d builds fusion ai export clearance copy", de: "claude chatgpt gemini open maker 3d builds fusion ki spielmaße kopieren fremd" }, show: "at:other-tools", see: ["calibrate", "ratings", "chat-subscription"] },
+
   { id: "templates", group: "design", find: { en: "model preset customise parameter size", de: "modell anpassen parameter maß größe schieberegler" }, show: "pane:templates", see: ["stock", "ai", "fits"] },
   { id: "ai", group: "design", find: { en: "claude openai gemini mistral ollama chat picture cost price model", de: "claude openai gemini mistral ollama chat bild kosten preis modell künstliche intelligenz" }, show: "pane:chat", see: ["chat-subscription", "assistants", "trouble"] },
   { id: "chat-subscription", group: "design", find: { en: "free claude chatgpt gemini copy paste", de: "kostenlos gratis kopieren einfügen abonnement" }, show: "pane:chat", see: ["ai", "code"] },

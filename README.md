@@ -15,6 +15,8 @@ part uses it instead of a guessed number, through fits such as `fit_hole(8, "sli
 - **in OpenSCAD**, with the MIT-licensed fit library [`partailor.scad`](packages/scad-lib/README.md);
 - **with your AI assistant**: Claude Code, Claude Desktop or Cursor design with your profile over MCP, on your own
   subscription;
+- **with any other AI or CAD chat** (Claude, ChatGPT, Open Maker, …): *Copy for AI* in the profile gives it your
+  clearances as text, and parts made there can be rated too, so the profile keeps learning;
 - **on MakerWorld**: *Code → MakerWorld* turns a part into one file for MakerWorld's customizer, and your **fit
   code** (a short text shown in the profile) makes any such model use your clearances when pasted there;
 - **for models from elsewhere**, the profile gives the hole compensation to set in Bambu Studio or OrcaSlicer.
@@ -53,6 +55,9 @@ learning from your real prints, on your own server, without credits.
   [scad-lib workflow](.github/workflows/scad-lib.yml) packages it with the plates as STL;
   [docs/publish](docs/publish/calibration-plate.md) has texts for Printables and MakerWorld; started by hand, the
   workflow publishes a `scad-lib-*` release.
+- **A skill for AI agents.** [`skills/partailor-fit`](skills/partailor-fit/SKILL.md) (MIT) teaches Claude Code, Codex,
+  Cursor and other agents that read `SKILL.md` files to use your fit card in any CAD (OpenSCAD, build123d, CadQuery).
+  Copy the folder into your agent's skills folder, for Claude Code `~/.claude/skills/`.
 - **The tolerance atlas.** [`atlas/`](atlas/README.md) collects calibrated clearances per printer and material,
   free of rights (CC0). After calibrating, Partailor offers a prefilled GitHub form to share yours; once three prints
   of the same printer and material are in, their medians become the starting values for everyone, shown with their
@@ -62,10 +67,10 @@ learning from your real prints, on your own server, without credits.
   field: buyers who calibrated with Partailor paste their code and the model fits their printer; everyone else gets
   starting values with a tighter/looser choice. See [docs/publish/designers.md](docs/publish/designers.md).
 
-> **Public beta.** Everything works, and details still change. Made for and tested with a Bambu Lab P2S; profiles
-> for other printers work the same way after calibration. A few things are not print-tested yet and are marked
-> *Beta* in the app: the heat-set insert and screw calibration plates, the box with snap-on lid, and the AMS
-> material (Home Assistant add-on). Tell us what fits and what does not:
+> **Public beta.** The app works, and details still change. It is designed for a Bambu Lab P2S, but **not print-tested
+> yet**: the starting clearances are only a start. So calibrate first, and print a small test piece before a big part.
+> The parts marked *Beta* in the app are the least certain: the heat-set insert and screw calibration plates, the box
+> with snap-on lid, and the AMS material (Home Assistant add-on). Tell us what fits and what does not:
 > [give feedback](https://github.com/dhirschi/partailor/issues/new/choose).
 
 ## Two editions
@@ -122,7 +127,7 @@ leave the socket out if you would rather update by hand (the app works the same,
 - **Home Assistant** (amd64, aarch64): Settings → Add-ons → Add-on Store → ⋮ → *Repositories* → add
   `https://github.com/dhirschi/partailor`, then install **Partailor Server**. It opens in the sidebar (Ingress,
   Home Assistant handles the login) and updates like any add-on. With the Bambu Lab integration (HACS) it sets the
-  material from the active AMS slot. See
+  material from the active AMS slot and asks how a print fitted when the printer is done. See
   [`homeassistant/partailor/DOCS.md`](homeassistant/partailor/DOCS.md).
 
 The app works on phones and tablets too and can be installed as an app: iPhone/iPad Safari → Share → *Add to Home Screen*;

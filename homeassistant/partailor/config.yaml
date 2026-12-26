@@ -2,7 +2,7 @@
 # publishes ghcr.io/dhirschi/partailor:<version> on every push to main, and Home Assistant offers the update
 # when this number changes.
 name: Partailor Server
-version: "2026.12.51"
+version: "2026.12.52"
 slug: partailor
 description: Calibrate once, and every 3D-printed part fits – in Partailor, OpenSCAD or your AI assistant
 url: https://github.com/dhirschi/partailor
@@ -21,8 +21,8 @@ panel_title: Partailor
 # Optional direct access, e.g. http://homeassistant.local:8080 (off by default; set a password in Partailor first).
 ports:
   8080/tcp: null
-# Partailor only reads states from Home Assistant's API: the filament loaded in a Bambu Lab printer (ha-bambulab)
-# sets the material.
+# Partailor only reads states from Home Assistant's API: the filament loaded in a Bambu Lab printer (ha-bambulab) sets
+# the material, and when the printer is done, Partailor asks how the print fitted.
 homeassistant_api: true
 # Stops the add-on for the moment of a Home Assistant backup. The database is written to while it runs, and a copy
 # taken during a write can be unreadable.

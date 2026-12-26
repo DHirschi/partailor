@@ -49,6 +49,9 @@ let latest: FilamentAnswer | undefined;
 /** The last answer from the server, for the settings. */
 export const lastFilament = () => latest;
 
+/** What the profile's printer is doing, if Home Assistant tells. */
+export const printerState = () => (latest?.available ? latest.print : undefined);
+
 /** Which printer in Home Assistant belongs to `printer`: its id, "none", or null for automatic. Takes its material right away. */
 export async function chooseAmsPrinter(printer: string, device: string | null): Promise<FilamentAnswer> {
   const answer = await setFilamentPrinter({ printer, device });

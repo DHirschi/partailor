@@ -122,7 +122,13 @@ export type FilamentAnswer =
       why?: "none" | "several" | "off";
       /** The user's choice: an id, "none", or null for automatic. */
       choice: string | null;
+      /** What the printer is doing and since when (ISO), when Home Assistant says so. */
+      print?: PrintState;
     };
+export interface PrintState {
+  state: "printing" | "finished";
+  since: string;
+}
 export const filament = (printer: string) => call<FilamentAnswer>("GET", `api/filament?printer=${encodeURIComponent(printer)}`);
 export const setFilamentPrinter = (change: { printer: string; device: string | null } | { printer: string; previous: string }) => call<FilamentAnswer>("PUT", "api/filament", change);
 

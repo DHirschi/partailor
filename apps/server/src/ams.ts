@@ -8,6 +8,8 @@
  * With several printers the slot has to come from the right one. The attributes do not name the printer, but Home
  * Assistant's device registry does: a slot belongs to an AMS, and the AMS to its printer ("via device"), whose model
  * is "P2S", "X1C", …. The states API leaves devices out, so a template (/api/template, read-only) asks for them.
+ *
+ * The printer's print status comes along: Partailor asks how a print fitted when it is really done.
  */
 import { cleanPrinterName, isListedPrinter, MAX_PRINTER_NAME, materialOfFilament, samePrinter, type Material } from "@partailor/core";
 import type { FastifyInstance } from "fastify";
@@ -17,6 +19,8 @@ import { readSettings, writeSettings } from "./settings.js";
 export interface HaState {
   entity_id: string;
   state?: string;
+  /** When the state last changed (ISO). */
+  last_changed?: string;
   attributes?: Record<string, unknown>;
 }
 
@@ -35,6 +39,34 @@ export interface ActiveFilament {
 
 const isSlot = (s: HaState) =>
   s.entity_id.startsWith("sensor.") && typeof s.attributes?.type === "string" && typeof s.attributes?.active === "boolean";
+
+/**
+ * The print status of a Bambu Lab printer: a sensor that lists its possible states, "running" and "finish" among them.
+ * Found by those, as the entity's name depends on the language.
+ */
+const isPrintStatus = (s: HaState) => {
+  const options = s.attributes?.options;
+  if (!s.entity_id.startsWith("sensor.") || !Array.isArray(options)) return false;
+  const known = options.map((o) => String(o).toLowerCase());
+  return known.includes("running") && known.includes("finish");
+};
+
+/** What a printer is doing, as far as it says when to ask about a print. */
+export interface PrintState {
+  state: "printing" | "finished";
+  /** Since when (ISO). Home Assistant starts anew when it restarts. */
+  since: string;
+}
+
+export function printState(states: HaState[]): PrintState | undefined {
+  // Several can only be there when the printers are not told apart: then none of them says anything.
+  if (states.length !== 1) return undefined;
+  const { state, last_changed } = states[0]!;
+  if (!last_changed || Number.isNaN(Date.parse(last_changed))) return undefined;
+  const now = state?.toLowerCase();
+  if (now === "finish") return { state: "finished", since: last_changed };
+  return now === "running" || now === "pause" || now === "prepare" ? { state: "printing", since: last_changed } : undefined;
+}
 
 /** The active slot's filament, if a slot is active. */
 export function activeFilament(states: HaState[]): ActiveFilament | undefined {
@@ -65,6 +97,8 @@ export interface HaPrinter {
   model: string;
   /** The entity ids of its slots. */
   entities: string[];
+  /** The entity id of its print status. */
+  status?: string;
 }
 
 /** One row per slot: the printer it belongs to. The external spool and the AMS hang off the printer. */
@@ -73,14 +107,15 @@ const DEVICES_TEMPLATE = `{% set ns = namespace(out=[]) %}{% for e in ids %}{% s
 /** "P2S_01P00A123456789", the integration's own name, as "P2S (…6789)"; names given by the user stay. */
 const shortName = (name: string) => name.replace(/^([A-Z0-9]+)_[A-Z0-9]{8,}([A-Z0-9]{4})$/, "$1 (…$2)");
 
-function printersOf(rows: unknown): HaPrinter[] {
+function printersOf(rows: unknown, statuses: ReadonlySet<string>): HaPrinter[] {
   const printers = new Map<string, HaPrinter>();
   for (const row of Array.isArray(rows) ? rows : []) {
     const { entity, id, name, model, maker } = (row ?? {}) as Record<string, unknown>;
     if (typeof entity !== "string" || typeof id !== "string" || !/bambu/i.test(String(maker))) continue;
     const text = (v: unknown) => (typeof v === "string" ? v : "");
     const printer = printers.get(id) ?? { id, name: shortName(text(name) || text(model) || id), model: text(model), entities: [] };
-    printer.entities.push(entity);
+    if (statuses.has(entity)) printer.status = entity;
+    else printer.entities.push(entity);
     printers.set(id, printer);
   }
   return [...printers.values()];
@@ -123,7 +158,7 @@ export function matchPrinter(printer: string, found: HaPrinter[], choice?: strin
 }
 
 /** What Home Assistant says: the slots, and the printers they belong to (empty when it does not tell). */
-export type AmsReading = { available: false; reason: "not_addon" | "no_api" | "error" } | { available: true; slots: HaState[]; printers: HaPrinter[] };
+export type AmsReading = { available: false; reason: "not_addon" | "no_api" | "error" } | { available: true; slots: HaState[]; printers: HaPrinter[]; statuses: HaState[] };
 
 export async function readAms(env: NodeJS.ProcessEnv = process.env, fetchFn: typeof fetch = fetch): Promise<AmsReading> {
   if (!homeAssistant(env)) return { available: false, reason: "not_addon" };
@@ -131,29 +166,31 @@ export async function readAms(env: NodeJS.ProcessEnv = process.env, fetchFn: typ
   if (!token) return { available: false, reason: "no_api" };
   const headers = { Authorization: `Bearer ${token}` };
   let slots: HaState[];
+  let statuses: HaState[];
   try {
     const res = await fetchFn("http://supervisor/core/api/states", { headers, signal: AbortSignal.timeout(5000) });
     if (!res.ok) return { available: false, reason: "error" };
     const states = (await res.json()) as HaState[];
     if (!Array.isArray(states)) return { available: false, reason: "error" };
     slots = states.filter(isSlot);
+    statuses = states.filter(isPrintStatus);
   } catch {
     return { available: false, reason: "error" };
   }
-  if (!slots.length) return { available: true, slots, printers: [] };
+  if (!slots.length) return { available: true, slots, printers: [], statuses };
   let printers: HaPrinter[] = [];
   try {
     const res = await fetchFn("http://supervisor/core/api/template", {
       method: "POST",
       headers: { ...headers, "Content-Type": "application/json" },
-      body: JSON.stringify({ template: DEVICES_TEMPLATE, variables: { ids: slots.map((s) => s.entity_id) } }),
+      body: JSON.stringify({ template: DEVICES_TEMPLATE, variables: { ids: [...slots, ...statuses].map((s) => s.entity_id) } }),
       signal: AbortSignal.timeout(5000),
     });
-    if (res.ok) printers = printersOf(await res.json());
+    if (res.ok) printers = printersOf(await res.json(), new Set(statuses.map((s) => s.entity_id))).filter((p) => p.entities.length > 0);
   } catch {
     // Without the printers it still works for one of them, see filamentFor.
   }
-  return { available: true, slots, printers };
+  return { available: true, slots, printers, statuses };
 }
 
 export type FilamentAnswer =
@@ -169,6 +206,8 @@ export type FilamentAnswer =
       why?: NoMatch;
       /** What the user chose: a printer's id, "none", or null for automatic. */
       choice: string | null;
+      /** What that printer is doing, when Home Assistant says so. */
+      print?: PrintState;
     };
 
 const keyOf = (printer: string) => cleanPrinterName(printer).toLowerCase();
@@ -181,11 +220,16 @@ export function filamentFor(ams: AmsReading, printer?: string): FilamentAnswer {
   const choice = (printer !== undefined && choices().get(keyOf(printer))) || null;
   const base = { available: true as const, slots: ams.printers.length ? ams.printers.reduce((n, p) => n + p.entities.length, 0) : ams.slots.length, printers: ams.printers.map(({ id, name }) => ({ id, name })), choice };
   if (choice === NO_AMS) return { ...base, match: null, why: "off", active: null };
-  if (printer === undefined || !ams.printers.length) return { ...base, match: null, active: activeFilament(ams.slots) ?? null };
+  const doing = (states: HaState[]) => {
+    const print = printState(states);
+    return print ? { print } : {};
+  };
+  if (printer === undefined || !ams.printers.length) return { ...base, match: null, active: activeFilament(ams.slots) ?? null, ...doing(ams.statuses) };
   const { id, why } = matchPrinter(printer, ams.printers, choice ?? undefined);
   if (!id) return { ...base, match: null, why: why!, active: null };
-  const own = new Set(ams.printers.find((p) => p.id === id)!.entities);
-  return { ...base, match: id, active: activeFilament(ams.slots.filter((s) => own.has(s.entity_id))) ?? null };
+  const { entities, status } = ams.printers.find((p) => p.id === id)!;
+  const own = new Set(entities);
+  return { ...base, match: id, active: activeFilament(ams.slots.filter((s) => own.has(s.entity_id))) ?? null, ...doing(ams.statuses.filter((s) => s.entity_id === status)) };
 }
 
 /** Keeps the choice when a printer gets another name. */

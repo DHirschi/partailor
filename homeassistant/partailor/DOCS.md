@@ -22,6 +22,9 @@ hand stays until the AMS changes again; ⚙︎ → *AMS* shows the slot and swit
 printers, the one chosen in the profile counts, found by its model; for two of the same model, or a printer that is
 not found, choose it under ⚙︎ → *AMS*. Partailor only reads states and device names from Home Assistant for this (`homeassistant_api`); restart the add-on once after the update that brings it.
 
+When the printer reports a finished print, Partailor asks how it fitted (beta). Without a print status it asks two hours
+after the export.
+
 ## AI design
 
 AI design uses Claude or any OpenAI-compatible API. Enter an Anthropic API key in the AI tab (create one in the

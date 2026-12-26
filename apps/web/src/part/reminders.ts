@@ -1,11 +1,13 @@
 /**
  * "Did you print it?": every export remembers the saved version, and a while later the app asks how it fitted.
  * The answers feed the profile suggestions, so this is what makes the profile learn from real prints.
+ * In Home Assistant the printer says when it is done, and the app asks then.
  */
 import { fitKey, type FitUse } from "@partailor/core";
 import { useCallback, useEffect, useState } from "react";
 import { storageKey } from "../mode";
 import { readJson, writeJson } from "../storage";
+import type { PrintState } from "../system/api";
 
 /** A printed test piece: the fit it has and what it was made with. */
 export interface ProbePrint {
@@ -13,6 +15,8 @@ export interface ProbePrint {
   use: FitUse;
   /** The fit's clearance (mm) at that time. */
   clearance: number;
+  /** Set for a part from another program: what it was. */
+  part?: string;
 }
 
 export interface PrintReminder {
@@ -31,6 +35,10 @@ export interface PrintReminder {
 const HOUR = 60 * 60 * 1000;
 /** A print of a small part takes about this long; asking earlier only interrupts. */
 export const REMIND_AFTER = 2 * HOUR;
+/** A print that ended sooner after the export was another one: slicing and printing take longer. */
+export const MIN_PRINT = 5 * 60 * 1000;
+/** So long the app waits for a printer that is still printing. */
+export const MAX_WAIT = 24 * HOUR;
 export const SNOOZE = 24 * HOUR;
 /** After this the print is either rated, forgotten or never happened. */
 export const EXPIRE = 30 * 24 * HOUR;
@@ -62,9 +70,15 @@ export function pruneReminders(list: PrintReminder[], now: number): PrintReminde
   return list.filter((x) => now - x.at < EXPIRE);
 }
 
-/** The oldest reminder that is due now, if any. */
-export function dueReminder(list: PrintReminder[], now: number): PrintReminder | undefined {
-  return list.find((x) => now - x.at < EXPIRE && now >= (x.snoozedUntil ?? x.at + REMIND_AFTER));
+/** The oldest reminder that is due now, if any; `print` is what the printer is doing, when it is known. */
+export function dueReminder(list: PrintReminder[], now: number, print?: PrintState): PrintReminder | undefined {
+  return list.find((x) => {
+    if (now - x.at >= EXPIRE) return false;
+    if (x.snoozedUntil !== undefined) return now >= x.snoozedUntil;
+    if (print?.state === "finished" && Date.parse(print.since) - x.at >= MIN_PRINT) return true;
+    if (print?.state === "printing" && now - x.at < MAX_WAIT) return false;
+    return now >= x.at + REMIND_AFTER;
+  });
 }
 
 /** What to remember when a test piece is exported. A new clearance makes it another print. */
@@ -83,7 +97,7 @@ function valid(x: unknown): x is PrintReminder {
   return !!r && typeof r.partId === "string" && Number.isInteger(r.n) && typeof r.name === "string" && Number.isFinite(r.at);
 }
 
-export function usePrintReminders() {
+export function usePrintReminders(print?: PrintState) {
   const [list, setList] = useState<PrintReminder[]>(() => {
     const raw = readJson<unknown[]>(KEY, []);
     return pruneReminders(Array.isArray(raw) ? raw.filter(valid) : [], Date.now());
@@ -107,5 +121,5 @@ export function usePrintReminders() {
   }, []);
   const forget = useCallback((partId: string, n?: number) => setList((l) => removeReminder(l, partId, n)), []);
   const snooze = useCallback((partId: string, n?: number) => setList((l) => snoozeReminder(l, partId, Date.now(), n)), []);
-  return { list, due: dueReminder(list, now), remember, forget, snooze };
+  return { list, due: dueReminder(list, now, print), remember, forget, snooze };
 }

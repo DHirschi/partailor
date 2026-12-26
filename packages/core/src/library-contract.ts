@@ -206,6 +206,22 @@ export function libraryContract(name: string, make: () => Promise<LibraryStore>)
       expect(await store.probeRatings(PETG.id)).toHaveLength(1);
     });
 
+    it("keeps ratings of parts from other programs, with their name, also through a backup", async () => {
+      const GAP = { kind: "gap", size: [], fit: "slide", mate: "printed", clearance: PLA.printed.slide, rating: "tight" };
+      const named = await store.addProbeRating(PLA.id, { ...GAP, part: `  ${"Box ".repeat(40)}` });
+      expect(named.part).toHaveLength(79); // cut at 80, without the space at the end
+      await tick();
+      const unnamed = await store.addProbeRating(PLA.id, { ...GAP, part: "" });
+      expect(unnamed.part).toBe("");
+      expect(await store.probeRatings(PLA.id)).toEqual([named, unnamed]);
+      await expect(store.addProbeRating(PLA.id, { ...GAP, part: 5 as unknown as string })).rejects.toThrow(/part/);
+      const file = await store.exportBackup();
+      await store.deleteProbeRating(named.id);
+      await store.deleteProbeRating(unnamed.id);
+      await store.restoreBackup(file);
+      expect(await store.probeRatings(PLA.id)).toEqual([named, unnamed]);
+    });
+
     it("refuses ratings of test pieces that say nothing about a fit", async () => {
       const add = (extra: object, id = PLA.id) => store.addProbeRating(id, { ...RING, rating: "fits", ...extra });
       await expect(add({ rating: "great" })).rejects.toThrow(/rating/);

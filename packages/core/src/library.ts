@@ -94,15 +94,19 @@ export interface ProbeRatingInput {
   clearance: number;
   rating: string;
   severity?: number;
+  /** Set (maybe empty) for a part designed in another program: what it was. */
+  part?: string;
 }
 
-/** The rating of a test piece. It belongs to a profile (by id), not to a part. */
+/** The rating of a test piece, or of a part from another program. It belongs to a profile (by id), not to a part. */
 export interface ProbeRating extends FitUse {
   id: string;
   profileId: string;
   clearance: number;
   rating: Rating;
   severity: Severity;
+  /** Set (maybe empty) for a part designed in another program: what it was. */
+  part?: string;
   createdAt: string;
 }
 
@@ -456,18 +460,22 @@ export function checkFeedback(input: FeedbackInput): Omit<BackupFeedback, "creat
   return { rating: rating as Rating, mate: mate as Mate | null, fit: fit as Fit | null, severity, note: optionalText(input.note, "note")?.slice(0, 1000) ?? null };
 }
 
+/** Longest name of a part from another program. */
+export const MAX_OTHER_PART = 80;
+
 /** A new rating of a test piece, checked; with `id` and `createdAt` one from a backup. */
 export function checkProbeRating(profileId: unknown, input: ProbeRatingInput & { id?: unknown; createdAt?: unknown }): ProbeRating {
   if (!isText(profileId, 300) || !profileId.trim()) throw new InputError("profile id missing");
   const { rating, mate, fit, severity } = checkFeedback(input);
   if (mate === null || fit === null) throw new InputError("mate and fit required");
   const { kind, size, clearance, id, createdAt } = input;
+  const part = input.part === undefined ? undefined : (optionalText(input.part, "part")?.slice(0, MAX_OTHER_PART).trim() ?? "");
   if (typeof kind !== "string" || !Object.hasOwn(FIT_SIZES, kind)) throw new InputError(`kind must be one of ${Object.keys(FIT_SIZES).join(", ")}`);
   const sizes = FIT_SIZES[kind as FitUse["kind"]];
   if (!Array.isArray(size) || size.length !== sizes || !size.every((n) => Number.isFinite(n) && n > 0 && n <= 10_000)) throw new InputError(`size must be a list of ${sizes} positive numbers`);
   if (!Number.isFinite(clearance) || clearance < -1 || clearance > 2) throw new InputError("clearance must be between -1 and 2 mm");
   if (id !== undefined && (!isText(id, 100) || !id)) throw new InputError("id missing");
-  return { id: (id as string | undefined) ?? randomId(), profileId, kind: kind as FitUse["kind"], size: [...size], fit, mate, clearance, rating, severity, createdAt: iso(createdAt) };
+  return { id: (id as string | undefined) ?? randomId(), profileId, kind: kind as FitUse["kind"], size: [...size], fit, mate, clearance, rating, severity, ...(part === undefined ? {} : { part }), createdAt: iso(createdAt) };
 }
 
 const isText = (v: unknown, max = 1000): v is string => typeof v === "string" && v.length <= max;

@@ -90,7 +90,7 @@ import { SupportCard } from "./components/SupportCard";
 import { noteDownload } from "./support";
 import { makePieces } from "./library/batch";
 import type { BatchState, BatchTrouble } from "./components/BatchBar";
-import { renameAmsPrinter, useAmsMaterial } from "./ams";
+import { printerState, renameAmsPrinter, useAmsMaterial } from "./ams";
 import { SafariHint } from "./components/SafariHint";
 import { InAppWarning } from "./components/InAppWarning";
 import { OutsideBanner } from "./components/OutsideBanner";
@@ -231,7 +231,7 @@ export function App() {
   });
 
   const { suggestion, dismiss: dismissSuggestion, rated: ratedPrints, counts: ratedCounts, probes: ratedProbes } = useFitSuggestion(ownProfile, profileStore, libraryRevision);
-  const reminders = usePrintReminders();
+  const reminders = usePrintReminders(printerState());
   /** Parts being made from the library, and what did not work the last time. */
   const [batch, setBatch] = useState<BatchState>();
   const [batchTrouble, setBatchTrouble] = useState<BatchTrouble>();
@@ -280,6 +280,9 @@ export function App() {
   /** Feedback was saved for a part: its reminder is answered, and the profile suggestion may change. */
   const onRated = (partId: string, n: number) => {
     reminders.forget(partId, n);
+    rated();
+  };
+  const rated = () => {
     setLibraryRevision((r) => r + 1);
     setThanks(true);
     toast(t("toast.rated"));
@@ -1003,7 +1006,7 @@ export function App() {
           onMaterial={setMaterial}
           ownMaterials={ownMaterials}
           {...(calibration ? {} : { onOwnMaterial: () => setSettingsOpen("materials") })}
-          {...(calibration ? {} : { onPrinter: setPrinter, onNozzle: setNozzle, savedPrinters, rated: ratedPrints, counts: ratedCounts, probes: ratedProbes, onRemoveProbe: removeProbe, start: profileStart, onUndo: undoProfile, ...(profileSaved ? { onReset: startOver } : {}) })}
+          {...(calibration ? {} : { onPrinter: setPrinter, onNozzle: setNozzle, savedPrinters, rated: ratedPrints, counts: ratedCounts, probes: ratedProbes, onRemoveProbe: removeProbe, start: profileStart, onUndo: undoProfile, ...(profileStore === "library" ? { onRatedOther: rated, onError: (e: Error) => toast(errorText(e)) } : {}), ...(profileSaved ? { onReset: startOver } : {}) })}
           onCalibrate={calibration ? undefined : () => setCalibration({ kind: "printed", nominal: 8 })}
           {...(suggestion && !calibration
             ? {

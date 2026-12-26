@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026.12.52
+
+- **Your fits in Claude, ChatGPT and other programs:** profile → *Use in other programs* → *Copy for AI* gives them your
+  printer's clearances as text.
+- **Rate parts from other programs** in the same place, so your profile learns from every print.
+- **Asks when the print is done (beta):** with the Bambu Lab integration, Partailor asks how a print fitted when the
+  printer has finished, instead of after two hours. Not tried on a real printer yet: tell us if it asks too early or
+  not at all.
+- Stated more clearly: Partailor has not been print-tested yet. Calibrate first, and print a small test piece before a
+  big part.
+
 ## 2026.12.51
 
 - **New help:** the *?* at the top opens short articles for every function, with a search. *Show me* leads to the right

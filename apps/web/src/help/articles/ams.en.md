@@ -4,5 +4,6 @@ In Home Assistant, Partailor can take the material from the active AMS slot of y
 2. Open Partailor as an add-on and there ⚙︎ → **AMS**.
 3. Leave **Set the material from the active AMS slot** switched on.
 4. If you have several printers, choose there which one belongs to the profile.
+5. When the printer is done, Partailor asks how your part fitted.
 
 **Tip:** A material you choose by hand stays until another AMS slot becomes active. This feature is still beta.

@@ -24,7 +24,7 @@ export function RateProbe({ probe, name, label, extra, onSaved, onError }: Props
 
   function save(rating: Rating, severity: Severity) {
     setBusy(true);
-    library.addProbeRating(probe.profileId, { ...probe.use, clearance: probe.clearance, rating, severity }).then(onSaved, (e: Error) => {
+    library.addProbeRating(probe.profileId, { ...probe.use, clearance: probe.clearance, rating, severity, ...(probe.part === undefined ? {} : { part: probe.part }) }).then(onSaved, (e: Error) => {
       setBusy(false);
       onError(e);
     });

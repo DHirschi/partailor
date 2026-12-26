@@ -6,6 +6,7 @@ import { SOURCE_URL } from "../mode";
 import { useClearanceLabel, useHoleLabel } from "./holeLabel";
 import { useFitSize } from "./fitLabel";
 import { Icon } from "./Icon";
+import { OtherTools } from "./OtherTools";
 import { RatingText } from "./RatingText";
 import { HelpLink } from "../help/HelpLink";
 import { fixed, signedMm } from "../num";
@@ -32,6 +33,9 @@ interface Props {
   /** Rated test pieces made with this profile, oldest first. */
   probes?: readonly ProbeRating[];
   onRemoveProbe?: (id: string) => void;
+  /** A part from another program was rated; absent while ratings cannot be saved. */
+  onRatedOther?: () => void;
+  onError?: (e: Error) => void;
   /** Takes back the last change; offered while the profile knows what was before. */
   onUndo?: () => void;
   /** Forgets everything learned; absent while nothing is saved. */
@@ -46,7 +50,7 @@ interface Props {
 const OWN = "own:";
 const ADD_OWN = "+own";
 
-export function ProfilePanel({ profile, material, onMaterial, ownMaterials, onOwnMaterial, onPrinter, onNozzle, savedPrinters = [], rated, counts, start, onUndo, onReset, onCalibrate, suggestion, probes = [], onRemoveProbe }: Props) {
+export function ProfilePanel({ profile, material, onMaterial, ownMaterials, onOwnMaterial, onPrinter, onNozzle, savedPrinters = [], rated, counts, start, onUndo, onReset, onCalibrate, suggestion, probes = [], onRemoveProbe, onRatedOther, onError }: Props) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const mm = signedMm;
@@ -122,6 +126,7 @@ export function ProfilePanel({ profile, material, onMaterial, ownMaterials, onOw
         </button>
         {onCalibrate && <button onClick={onCalibrate} data-testid="calibrate">{t("profile.calibrate")}</button>}
       </div>
+      {onPrinter && <OtherTools profile={profile} onRated={onRatedOther} onError={onError} />}
       {open && (
         <table className="profile-table" data-testid="profile-table">
           <thead>
@@ -390,7 +395,7 @@ function Probes({ probes, onRemove }: { probes: readonly ProbeRating[]; onRemove
         {[...probes].reverse().map((p) => (
           <li key={p.id} className={`rating rating-${p.rating}`}>
             <span>
-              <span className="muted">{new Date(p.createdAt).toLocaleDateString(i18n.language)}</span> {size(p)} · {fixed(p.clearance, 2)} mm: <RatingText f={p} />
+              <span className="muted">{new Date(p.createdAt).toLocaleDateString(i18n.language)}</span> {p.part === undefined ? size(p) : p.part || t("otherTools.unnamed")} · {fixed(p.clearance, 2)} mm: <RatingText f={p} />
             </span>
             <button className="link" aria-label={t("library.removeFeedback")} onClick={() => onRemove(p.id)}><Icon name="x" /></button>
           </li>
