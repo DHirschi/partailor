@@ -1,4 +1,4 @@
-import { addStlFeature, newStlPart, parseStl, parseStlPart, stlPartCode, type StlFeature } from "@partailor/core";
+import { addStlFeature, findRoundHoles, newStlPart, parseStl, parseStlPart, sameHoles, stlHole, stlPartCode, stlPartMesh, type StlFeature } from "@partailor/core";
 import { describe, expect, it } from "vitest";
 import { render } from "./render";
 
@@ -76,5 +76,33 @@ describe("adapted STL parts", () => {
     expect(await solid([19, 0, 8])).toBe(false);
     expect(await solid([19, 0, 6])).toBe(true);
     expect(await solid([24, 0, 8], ["-D", 'magnet1_size="custom"', "-D", "magnet1_d=20"])).toBe(false);
+  });
+
+  it("makes holes of the model wider or smaller, equal ones together, and leaves the others alone", async () => {
+    const stl = await stlOf("difference() { cube([60, 30, 10]); for (x = [10, 30]) translate([x, 15, -1]) cylinder(d = 5, h = 12, $fn = 64); translate([50, 15, -1]) cylinder(d = 3, h = 12, $fn = 64); }");
+    const part = parseStlPart(newStlPart("plate", parseStl(stl)).code)!;
+    const holes = findRoundHoles(stlPartMesh(part));
+    expect(holes).toHaveLength(3);
+    const first = stlHole(holes.find((h) => h.diameter > 4)!);
+    const [f] = addStlFeature([], { kind: "hole", pos: first.pos, dir: first.dir, holes: [first] });
+    const both = { ...f!, holes: [first, ...sameHoles(f!, holes, [f!])] };
+    const code = stlPartCode({ ...part, features: [both] });
+    // Measured in the result: the narrowest is the 3 mm hole, which nothing was asked of.
+    const measured = async (d: number) => findRoundHoles({ positions: (await render(code.replace("hole1_d = 5;", `hole1_d = ${d};`))).positions! }).map((h) => h.clear).sort((x, y) => x - y);
+    const r = await render(code);
+    expect(r.errors).toEqual([]);
+    expect(r.warnings).toEqual([]);
+    expect(r.bodies).toBe(1);
+    expect(r.bbox!.size).toEqual([60, 30, 10]);
+    expect(both.holes).toHaveLength(2);
+    for (const d of [4, 5, 8]) {
+      const [small, ...changed] = await measured(d);
+      expect(small).toBeCloseTo(3, 1);
+      expect(changed).toHaveLength(2);
+      for (const c of changed) {
+        expect(c).toBeGreaterThan(d);
+        expect(c).toBeLessThan(d + 0.6);
+      }
+    }
   });
 });

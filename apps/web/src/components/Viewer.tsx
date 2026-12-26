@@ -1,4 +1,4 @@
-import { faceDown, featureGroup, noticeable, overhangs, quarterTurn, STL_FEATURE_KINDS, thinWalls, type Mat3, type BoundingBox, type StlFeature, type StlFeatureKind, type PrintSettings, minWall, type Nozzle } from "@partailor/core";
+import { faceDown, featureGroup, noticeable, overhangs, quarterTurn, STL_FEATURE_KINDS, thinWalls, type Mat3, type BoundingBox, type StlFeature, type StlFeatureKind, type PrintSettings, minWall, type Nozzle, holeInUse, sameHoles, stlHole, type RoundHole, type StlHole } from "@partailor/core";
 import { Bounds, Grid, Html, Line, OrbitControls, useBounds } from "@react-three/drei";
 import { Canvas, useThree, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
@@ -11,6 +11,7 @@ import { sectionRegions } from "../viewer/sectionCap";
 import { useTheme, type Theme } from "../theme";
 import { turnView } from "../viewer/keys";
 import { snapToCorner } from "../viewer/snap";
+import { useHoles } from "../viewer/useHoles";
 import { fixed } from "../num";
 import { Icon } from "./Icon";
 
@@ -44,6 +45,10 @@ export interface FeatureTools {
   editable: boolean;
   onAdd: (f: Omit<StlFeature, "n" | "sizes">) => void;
   onRemove: (f: StlFeature) => void;
+  /** The imported mesh's block, to find the holes the model already has. */
+  mesh: string;
+  /** Changes further holes of the model together with this feature's. */
+  onMoreHoles: (f: StlFeature, holes: StlHole[]) => void;
   /** Rotates the model (and its features). */
   onOrient: (m: Mat3) => void;
 }
@@ -64,6 +69,9 @@ export function Viewer({ positions, bbox, onCanvas, viewKey = 0, features, print
   const { t, i18n } = useTranslation();
   const [placing, setPlacing] = useState<StlFeatureKind | null>(null);
   const [orienting, setOrienting] = useState(false);
+  const allHoles = useHoles(placing && features?.editable ? features.mesh : undefined);
+  const list = features?.list;
+  const freeHoles = useMemo(() => (allHoles && list ? allHoles.filter((h) => !holeInUse(h, list)) : []), [allHoles, list]);
   // Leaving an adapted STL ends placing and orienting.
   useEffect(() => {
     if (!features) {
@@ -188,6 +196,13 @@ export function Viewer({ positions, bbox, onCanvas, viewKey = 0, features, print
     setPoints((prev) => (prev.length >= 2 ? [p] : [...prev, p]));
   }
 
+  function pickHole(e: ThreeEvent<MouseEvent>, hole: RoundHole, end: 0 | 1) {
+    if (!placing || !features || e.delta > ((e.nativeEvent as PointerEvent).pointerType !== "mouse" ? 12 : 6)) return;
+    e.stopPropagation();
+    const h = stlHole(hole, end);
+    features.onAdd({ kind: placing, pos: h.pos, dir: h.dir, holes: [h] });
+  }
+
   const [a, b] = points;
   const delta = a && b ? ([b[0] - a[0], b[1] - a[1], b[2] - a[2]] as Vec) : undefined;
   const distance = delta ? Math.hypot(...delta) : undefined;
@@ -252,6 +267,7 @@ export function Viewer({ positions, bbox, onCanvas, viewKey = 0, features, print
           </>
         )}
       </Bounds>
+      {placing && freeHoles.flatMap((h, i) => ([0, 1] as const).filter((end) => h.ends[end].open).map((end) => <HoleMark key={`${i}-${end}`} hole={h} end={end} color={scene.measure} onPick={(e) => pickHole(e, h, end)} />))}
       {dims && bbox && <Dimensions bbox={bbox} label={(n) => mm(n)} color={scene.dim} />}
       {points.map((p, i) => (
         <mesh key={i} position={p}>
@@ -424,17 +440,33 @@ export function Viewer({ positions, bbox, onCanvas, viewKey = 0, features, print
                     </button>
                   ))}
                 </div>
-                <span>{t(`viewer.featureTap.${placing}`)}</span>
+                {/* One line: on a phone every further one covers the part to tap on. */}
+                {freeHoles.length > 0 ? (
+                  <span data-testid="holes-found"><i className="swatch" style={{ background: scene.measure }} />{t("viewer.holesFound")}</span>
+                ) : (
+                  <span>{t(allHoles ? `viewer.featureTap.${placing}` : "viewer.holesSearch")}</span>
+                )}
                 {features.list.length > 0 && (
                   <ul className="feature-list">
-                    {features.list.map((f) => (
+                    {features.list.map((f) => {
+                      const more = allHoles ? sameHoles(f, allHoles, features.list) : [];
+                      return (
                       <li key={`${f.kind}${f.n}`}>
                         {featureGroup(f, i18n.language)}
+                        {f.holes && f.holes.length > 1 && <span>×{f.holes.length}</span>}
+                        {f.holes && <span className="muted hole-was">{t("viewer.holeWas", { d: fixed(f.holes[0]!.d, 1) })}</span>}
+                        {f.holes?.some((h) => !h.fill) && <span className="muted">{t("viewer.holeWider")}</span>}
+                        {more.length > 0 && (
+                          <button className="more-holes" onClick={() => features.onMoreHoles(f, more)} data-testid={`feature-same-${f.kind}${f.n}`}>
+                            {t("viewer.holesSame", { count: more.length + f.holes!.length })}
+                          </button>
+                        )}
                         <button className="link" onClick={() => features.onRemove(f)} aria-label={t("viewer.featureRemove", { name: featureGroup(f, i18n.language) })} data-testid={`feature-remove-${f.kind}${f.n}`}>
                           <Icon name="x" size={14} />
                         </button>
                       </li>
-                    ))}
+                      );
+                    })}
                   </ul>
                 )}
               </>
@@ -483,6 +515,30 @@ function surfacePoint(mesh: THREE.Mesh, point: THREE.Vector3, normal: THREE.Vect
     dir: [d(n.x), d(n.y), d(n.z)],
     ...(exit ? { thickness: Math.round((exit.distance + 0.01) * 100) / 100 } : {}),
   };
+}
+
+/** A hole the model has, marked at one of its ends; the area to tap is a little wider for small ones. */
+function HoleMark({ hole, end, color, onPick }: { hole: RoundHole; end: 0 | 1; color: string; onPick: (e: ThreeEvent<MouseEvent>) => void }) {
+  const { position, quaternion } = useMemo(() => {
+    const out = new THREE.Vector3(...hole.axis).multiplyScalar(end ? -1 : 1);
+    return {
+      position: new THREE.Vector3(...hole.center).addScaledVector(out, hole.depth / 2 + 0.03),
+      quaternion: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), out),
+    };
+  }, [hole, end]);
+  const r = hole.diameter / 2;
+  return (
+    <group position={position} quaternion={quaternion}>
+      <mesh onClick={onPick}>
+        <circleGeometry args={[r + Math.min(1.5, r / 2), 32]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
+      <mesh raycast={() => null}>
+        <circleGeometry args={[r, 48]} />
+        <meshBasicMaterial color={color} toneMapped={false} transparent opacity={0.85} depthWrite={false} />
+      </mesh>
+    </group>
+  );
 }
 
 /** Dimension lines along the part's width (X), depth (Y) and height (Z), just outside its box. */

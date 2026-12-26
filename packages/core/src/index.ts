@@ -15,6 +15,7 @@ export * from "./library.js";
 export * from "./prompt.js";
 export * from "./atlas.js";
 export * from "./stlpart.js";
+export * from "./stlhole.js";
 export * from "./inspect.js";
 export * from "./probe.js";
 export * from "./plate.js";

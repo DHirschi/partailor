@@ -6,11 +6,28 @@
  * the end, which the code view and the AI see as a single placeholder line.
  */
 import type { TriangleSoup } from "./mesh.js";
-import { stockOptions } from "./stock.js";
+import type { RoundHole } from "./stlhole.js";
+import { STOCK, stockOptions } from "./stock.js";
 
 export type Vec3 = [number, number, number];
 export type StlFeatureKind = "hole" | "magnet" | "bearing" | "screw";
 export const STL_FEATURE_KINDS: readonly StlFeatureKind[] = ["hole", "magnet", "bearing", "screw"];
+
+/** A round hole the imported model already has, and that a feature changes. */
+export interface StlHole {
+  /** Middle of the end the feature is seen from. */
+  pos: Vec3;
+  /** Out of the hole there (unit length). */
+  dir: Vec3;
+  /** Its diameter and depth (mm). */
+  d: number;
+  depth: number;
+  /** Free length above that end, and how far to cut on below the other end (mm). */
+  up: number;
+  down: number;
+  /** False where the wall does not go all the way round: a filling would stick out, so the hole can only get wider. */
+  fill: boolean;
+}
 
 export interface StlFeature {
   kind: StlFeatureKind;
@@ -24,6 +41,8 @@ export interface StlFeature {
   thickness?: number;
   /** A magnet chosen from the list of sizes. Missing in parts from before the list: their code stays the same. */
   sizes?: true;
+  /** Set when it changes holes of the model instead of cutting a new one; `pos` and `dir` are then the first one's. */
+  holes?: StlHole[];
 }
 
 export interface StlMesh {
@@ -50,9 +69,9 @@ const MESH_END = "// @mesh end";
 const MESH_PLACEHOLDER = /^\/\/ @mesh \(.*\)$/m;
 const FEATURES = /^\/\/ @stl-part (\{.*\})$/m;
 
-const round = (v: number, step = 0.001) => {
+const round = (v: number, step = 0.001, digits = 3) => {
   const r = Math.round(v / step) * step;
-  return Object.is(r, -0) ? 0 : +r.toFixed(3);
+  return Object.is(r, -0) ? 0 : +r.toFixed(digits);
 };
 const num = (v: number) => String(round(v));
 
@@ -184,6 +203,10 @@ export function orientStlPart(part: StlPart, m: Mat3): StlPart {
   const faces = part.mesh.slice(mid + 12, end).match(/\[\d+,\d+,\d+\]/g)!;
   const features = part.features.map((f) => {
     const pos = apply(m, f.pos);
+    if (f.holes) {
+      const holes = f.holes.map((h) => ({ ...h, pos: apply(m, h.pos).map((x, k) => round(x + shift[k]!)) as Vec3, dir: apply(m, h.dir).map((x) => round(x, 0.00001, 5)) as Vec3 }));
+      return { ...f, pos: holes[0]!.pos, dir: holes[0]!.dir, holes };
+    }
     return { ...f, pos: pos.map((x, k) => round(x + shift[k]!, 0.1)) as Vec3, dir: apply(m, f.dir).map((x) => round(x)) as Vec3 };
   });
   const size: Vec3 = [round(max[0]! - min[0]!), round(max[1]! - min[1]!), round(max[2]! - min[2]!)];
@@ -221,26 +244,33 @@ export const featureGroup = (f: Pick<StlFeature, "kind" | "n">, lang = "en") => 
 /** Default depth of a through cut: the measured thickness plus a little, so it surely comes out. */
 const throughDepth = (f: StlFeature) => round(Math.max(1, (f.thickness ?? 10) + 1), 0.1);
 
+/** The entry of a list that is nearest to a size. */
+const nearest = <T>(list: readonly T[], size: (x: T) => number, d: number): T => list.reduce((a, b) => (Math.abs(size(b) - d) < Math.abs(size(a) - d) ? b : a));
+const METRIC = [2, 2.5, 3, 4, 5, 6, 8];
+
 function featureParams(f: StlFeature, size: Vec3): string[] {
   const p = featureName(f);
+  // A hole that is there already keeps its place and depth, and the sizes start with what is nearest to it.
+  const old = f.holes?.[0]?.d;
+  const stock = (kind: "magnet" | "bearing", usual: string) => (old === undefined ? usual : nearest(STOCK.filter((x) => x.kind === kind), (x) => x.d, old).name);
   const span = Math.ceil(Math.max(...size) + 10);
   const pos = (axis: "x" | "y" | "z", i: number, lo: number, hi: number) => [
     `// Position ${axis.toUpperCase()} (mm)`,
     `${p}_${axis} = ${num(f.pos[i]!)}; // [${Math.floor(lo)}:0.1:${Math.ceil(hi)}]`,
   ];
-  const place = [
+  const place = f.holes ? [] : [
     ...pos("x", 0, -size[0] / 2 - 5, size[0] / 2 + 5),
     ...pos("y", 1, -size[1] / 2 - 5, size[1] / 2 + 5),
     ...pos("z", 2, -5, size[2] + 5),
   ];
-  const depth = (what: string) => [`// ${what} (mm)`, `${p}_depth = ${throughDepth(f)}; // [0.5:0.1:${span}]`];
+  const depth = (what: string) => f.holes ? [] : [`// ${what} (mm)`, `${p}_depth = ${throughDepth(f)}; // [0.5:0.1:${span}]`];
   // Only asked for when the size is not one of the list.
   const own = f.kind === "bearing" || f.sizes ? [`// @show ${p}_size == "custom"`] : [];
   switch (f.kind) {
     case "hole":
       return [
         "// Diameter of the object that goes in (mm)",
-        `${p}_d = 8; // [1:0.1:60]`,
+        `${p}_d = ${old === undefined ? 8 : num(round(old, 0.1))}; // [1:0.1:${Math.max(60, Math.ceil((old ?? 0) * 1.5))}]`,
         "// How it fits",
         `${p}_fit = "slide"; // [loose:Loose, slide:Slides, press:Press fit]`,
         ...depth("Depth"),
@@ -248,7 +278,7 @@ function featureParams(f: StlFeature, size: Vec3): string[] {
       ];
     case "magnet":
       return [
-        ...(f.sizes ? ["// Magnet size (diameter × height)", `${p}_size = "magnet10x3"; // [${stockOptions("magnet")}, custom:Custom]`] : []),
+        ...(f.sizes ? ["// Magnet size (diameter × height)", `${p}_size = "${stock("magnet", "magnet10x3")}"; // [${stockOptions("magnet")}, custom:Custom]`] : []),
         ...own,
         "// Magnet diameter (mm)",
         `${p}_d = 10; // [2:0.5:40]`,
@@ -262,7 +292,7 @@ function featureParams(f: StlFeature, size: Vec3): string[] {
     case "bearing":
       return [
         "// Bearing type (bore × outside × width, mm)",
-        `${p}_size = "608"; // [${stockOptions("bearing")}, custom:Custom]`,
+        `${p}_size = "${stock("bearing", "608")}"; // [${stockOptions("bearing")}, custom:Custom]`,
         ...own,
         "// Bearing bore (mm)",
         `${p}_bore = 8; // [2:0.5:40]`,
@@ -283,7 +313,7 @@ function featureParams(f: StlFeature, size: Vec3): string[] {
     case "screw":
       return [
         "// Screw size",
-        `${p}_size = "M3"; // [M2, M2.5, M3, M4, M5, M6, M8, wood3:Wood screw 3 mm, wood3.5:Wood screw 3.5 mm, wood4:Wood screw 4 mm, wood4.5:Wood screw 4.5 mm, wood5:Wood screw 5 mm, wood6:Wood screw 6 mm]`,
+        `${p}_size = "M${old === undefined ? 3 : nearest(METRIC, (m) => m + 0.4, old)}"; // [M2, M2.5, M3, M4, M5, M6, M8, wood3:Wood screw 3 mm, wood3.5:Wood screw 3.5 mm, wood4:Wood screw 4 mm, wood4.5:Wood screw 4.5 mm, wood5:Wood screw 5 mm, wood6:Wood screw 6 mm]`,
         "// Kind of hole (heat-set inserts only for M sizes)",
         `${p}_type = "through"; // [through:Screw passes through, insert:Heat-set insert, tap:Screw cuts its thread]`,
         "// Recess for the screw head",
@@ -294,7 +324,39 @@ function featureParams(f: StlFeature, size: Vec3): string[] {
   }
 }
 
+/** What is known of the model's holes, for the code: [pos, dir, diameter, depth, up, down, fill]. */
+const holeRow = (h: StlHole) => `[${[h.pos, h.dir.map((v) => round(v, 0.00001, 5))].map((v) => `[${v.join(", ")}]`).join(", ")}, ${[h.d, h.depth, h.up, h.down].map(num).join(", ")}, ${h.fill}]`;
+
+/** Fills the model's holes, so what is cut there next can be smaller or shallower too. */
+const holeFill = (f: StlFeature) => `    for (h = ${featureName(f)}_at) if (h[6]) p2f_place(h[0], h[1]) translate([0, 0, -h[3]]) p2f_cyl(h[2] + 0.02, h[3], extend = false);`;
+
+/** Cuts into holes of the model: open upwards as far as there is room, so what goes in gets there. */
+function holeCut(f: StlFeature): string {
+  const p = featureName(f);
+  const size = (what: "d" | "h" | "bore") => `(${p}_size == "custom" ? ${p}_${what} : stock_${what}(${p}_size))`;
+  const at = `  for (h = ${p}_at) p2f_place(h[0], h[1])`;
+  const below = "translate([0, 0, -h[3] - h[5]])";
+  const length = "h[3] + h[5] + h[4]";
+  switch (f.kind) {
+    case "hole":
+      return `${at} ${below} fit_hole(${p}_d, ${length}, ${p}_fit);`;
+    case "magnet":
+      return `${at} translate([0, 0, -${size("h")}]) fit_hole(${size("d")}, ${size("h")} + h[4], ${p}_fit);`;
+    case "bearing":
+      return [
+        `${at} translate([0, 0, -${size("h")}]) fit_hole(${size("d")}, ${size("h")} + h[4], ${p}_fit);`,
+        `  if (${p}_shaft) for (h = ${p}_at) p2f_place(h[0], h[1]) ${below} p2f_cyl((${size("bore")} + ${size("d")}) / 2, h[3] + h[5]);`,
+      ].join("\n");
+    case "screw":
+      return [
+        `${at} ${below} screw_hole(${p}_size, h[3] + h[5], ${p}_type, ${p}_head);`,
+        `${at} ${below} p2f_cyl(screw_hole_d(${p}_size, ${p}_type), ${length});`,
+      ].join("\n");
+  }
+}
+
 function featureCut(f: StlFeature): string {
+  if (f.holes) return holeCut(f);
   const p = featureName(f);
   const size = (what: "d" | "h" | "bore") => `(${p}_size == "custom" ? ${p}_${what} : stock_${what}(${p}_size))`;
   const at = `p2f_place([${p}_x, ${p}_y, ${p}_z], ${p}_dir)`;
@@ -387,10 +449,14 @@ export function stlPartCode(part: StlPart): string {
   }
   if (part.features.length) {
     out.push("/* [Hidden] */");
-    for (const f of part.features) out.push(`${featureName(f)}_dir = [${f.dir.map(num).join(", ")}];`);
+    for (const f of part.features) {
+      if (f.holes) out.push("// Holes of the model: [position, direction, diameter, depth, free above, free below, can be filled]", `${featureName(f)}_at = [\n  ${f.holes.map(holeRow).join(",\n  ")},\n];`);
+      else out.push(`${featureName(f)}_dir = [${f.dir.map(num).join(", ")}];`);
+    }
     out.push("");
   }
-  out.push("difference() {", "  stl_model();", ...part.features.map(featureCut), "}", "");
+  const fills = part.features.filter((f) => f.holes);
+  out.push("difference() {", ...(fills.length ? ["  union() {", "    stl_model();", ...fills.map(holeFill), "  }"] : ["  stl_model();"]), ...part.features.map(featureCut), "}", "");
   if (part.features.length) {
     const shown = part.features.flatMap((f) => featureParams(f, part.size));
     const names = shown.flatMap((l) => /^(\w+?)_(\w+) = /.exec(l) ?? []).filter((_, i) => i % 3 !== 0);
@@ -437,6 +503,55 @@ export function nextFeatureNumber(features: StlFeature[], kind: StlFeatureKind):
 /** The list with a feature tapped onto the surface. */
 export function addStlFeature(features: StlFeature[], f: Omit<StlFeature, "n" | "sizes">): StlFeature[] {
   return [...features, { ...f, n: nextFeatureNumber(features, f.kind), ...(f.kind === "magnet" ? { sizes: true as const } : {}) }];
+}
+
+/** One of the model's holes as a feature changes it, seen from the end its axis points to, or from the other one. */
+export function stlHole(hole: RoundHole, end: 0 | 1 = 0): StlHole {
+  const s = end ? -1 : 1;
+  const [above, below] = [hole.ends[end]!, hole.ends[end ? 0 : 1]!];
+  const at = (k: number) => round(hole.center[k]! + (s * hole.axis[k]! * hole.depth) / 2);
+  return {
+    pos: [at(0), at(1), at(2)],
+    dir: hole.axis.map((v) => round(s * v, 0.00001, 5)) as Vec3,
+    d: round(hole.diameter),
+    depth: round(hole.depth),
+    // Not quite up to what is there.
+    up: round(Math.max(0.01, above.room - 0.05)),
+    // Through a slanted surface or a chamfer, so a wider hole comes out cleanly there too.
+    down: below.open ? round(Math.max(0, Math.min(below.room - 0.05, 1 + 2 * below.slant))) : 0,
+    fill: hole.round > 0.95,
+  };
+}
+
+/** Whether a feature changes this hole already. */
+export function holeInUse(hole: RoundHole, features: readonly StlFeature[]): boolean {
+  return features.some((f) => f.holes?.some((h) => Math.hypot(...h.pos.map((v, k) => v - (h.dir[k]! * h.depth) / 2 - hole.center[k]!)) < 0.05));
+}
+
+/** The model's other holes as wide as the ones a feature changes, for changing them together; not those in use. */
+export function sameHoles(f: StlFeature, holes: readonly RoundHole[], features: readonly StlFeature[]): StlHole[] {
+  const first = f.holes?.[0];
+  if (!first) return [];
+  return holes
+    .filter((h) => Math.abs(h.diameter - first.d) <= 0.05 && !holeInUse(h, features))
+    // From the same side where they can be: magnets then all sit on one face.
+    .map((h) => stlHole(h, h.through && h.axis.reduce((s, v, k) => s + v * first.dir[k]!, 0) < -0.5 ? 1 : 0));
+}
+
+/** The imported mesh, without what the features cut. */
+export function stlPartMesh(part: Pick<StlPart, "mesh">): TriangleSoup {
+  const mid = part.mesh.indexOf("], faces = [");
+  const start = part.mesh.indexOf("points = [");
+  const end = part.mesh.indexOf("], convexity", mid);
+  if (start < 0 || mid < 0 || end < 0) return { positions: new Float32Array(0) };
+  const points = part.mesh.slice(start + 10, mid).match(/-?[\d.]+(?:e-?\d+)?/g)!.map(Number);
+  const faces = part.mesh.slice(mid + 12, end).match(/\d+/g)!.map(Number);
+  const positions = new Float32Array(faces.length * 3);
+  // OpenSCAD's faces run clockwise: back to the way of an STL.
+  for (let i = 0; i < faces.length; i += 3)
+    for (const [to, from] of [[0, 0], [1, 2], [2, 1]] as const)
+      for (let k = 0; k < 3; k++) positions[(i + to) * 3 + k] = points[faces[i + from]! * 3 + k]!;
+  return { positions };
 }
 
 /** A new part from an imported mesh. */

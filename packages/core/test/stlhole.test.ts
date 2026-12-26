@@ -36,6 +36,16 @@ describe("findRoundHoles", () => {
     expect(hole!.triangles).toHaveLength(96);
   });
 
+  it("tells how much room there is in front of a hole", () => {
+    const [free] = find(wall(4, 0, 10));
+    expect(free!.ends.map((e) => e.open)).toEqual([true, true]);
+    // Something hangs 6 mm above the upper end, its underside facing down.
+    const [hole] = find(wall(4, 0, 10), flip(floor(16)));
+    const up = hole!.ends[hole!.axis[2] > 0 ? 0 : 1];
+    expect(up.open).toBe(true);
+    expect(up.room).toBeCloseTo(6, 1);
+  });
+
   it("tells the open end of a blind hole", () => {
     const [hole] = find(wall(4, 0, 10), floor(0));
     expect(hole!.through).toBe(false);

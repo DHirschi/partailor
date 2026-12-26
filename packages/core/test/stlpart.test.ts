@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseCustomizer } from "../src/customizer.js";
-import { addStlFeature, faceDown, isGeneratedStlPart, joinMesh, orientStlPart, quarterTurn, type Mat3, type StlPart, meshBlock, newStlPart, nextFeatureNumber, parseStlPart, splitMesh, stlPartCode, type StlFeature } from "../src/stlpart.js";
+import { addStlFeature, faceDown, isGeneratedStlPart, joinMesh, orientStlPart, quarterTurn, type Mat3, type StlPart, meshBlock, newStlPart, nextFeatureNumber, parseStlPart, splitMesh, stlPartCode, stlPartMesh, stlHole, sameHoles, holeInUse, type StlFeature } from "../src/stlpart.js";
+import type { RoundHole } from "../src/stlhole.js";
 import { parseTranslations } from "../src/translations.js";
 
 /** Triangle soup of an axis-aligned box, counter-clockwise seen from outside (as STL files have it). */
@@ -155,5 +156,52 @@ describe("orienting an adapted STL", () => {
     for (let i = 0; i < 4; i++) p = orientStlPart(p, quarterTurn(2));
     expect(p.mesh).toBe(withHole.mesh);
     expect(p.features).toEqual(withHole.features);
+  });
+});
+
+describe("changing holes the model has", () => {
+  const open = { open: true, room: 50, slant: 0 };
+  const hole = (x: number, more: Partial<RoundHole> = {}): RoundHole => ({ center: [x, 0, 5], axis: [0, 0, 1], ends: [open, open], diameter: 5, clear: 5, depth: 10, through: true, round: 1, triangles: [], ...more });
+  const holes = [hole(-10), hole(0, { axis: [0, 0, -1] }), hole(10), hole(15, { diameter: 3 })];
+  const part = parseStlPart(newStlPart("plate", box([0, 0, 0], [40, 30, 10])).code)!;
+  const add = (kind: StlFeature["kind"], h = stlHole(holes[0]!)) => addStlFeature([], { kind, pos: h.pos, dir: h.dir, holes: [h] });
+
+  it("knows a hole from both ends", () => {
+    expect(stlHole(holes[0]!)).toEqual({ pos: [-10, 0, 10], dir: [0, 0, 1], d: 5, depth: 10, up: 49.95, down: 1, fill: true });
+    expect(stlHole(holes[0]!, 1)).toMatchObject({ pos: [-10, 0, 0], dir: [0, 0, -1] });
+    // A blind hole is not cut deeper, one open at the side is not filled.
+    expect(stlHole(hole(0, { ends: [open, { open: false, room: 0, slant: 0 }], round: 0.8 }))).toMatchObject({ down: 0, fill: false });
+  });
+
+  it("offers the equal ones that are still free, all from the same side", () => {
+    const list = add("magnet");
+    const same = sameHoles(list[0]!, holes, list);
+    expect(same.map((h) => [h.pos, h.dir])).toEqual([[[0, 0, 10], [0, 0, 1]], [[10, 0, 10], [0, 0, 1]]]);
+    const all = [{ ...list[0]!, holes: [...list[0]!.holes!, ...same] }];
+    expect(sameHoles(all[0]!, holes, all)).toEqual([]);
+    expect(holes.map((h) => holeInUse(h, all))).toEqual([true, true, true, false]);
+  });
+
+  it("starts with the size nearest to the hole and has no sliders for its place", () => {
+    for (const [kind, name, value] of [["hole", "hole1_d", 5], ["magnet", "magnet1_size", "magnet5x2"], ["bearing", "bearing1_size", "693"], ["screw", "screw1_size", "M5"]] as const) {
+      const code = stlPartCode({ ...part, features: add(kind) });
+      expect(isGeneratedStlPart(code)).toBe(true);
+      const params = parseCustomizer(code);
+      expect(params.find((p) => p.name === name)!.default, kind).toBe(value);
+      expect(params.filter((p) => /_(x|y|z|at|dir)$/.test(p.name))).toEqual([]);
+    }
+  });
+
+  it("turns with the model", () => {
+    const turned = orientStlPart({ ...part, features: add("hole") }, quarterTurn(0));
+    const f = turned.features[0]!;
+    expect(f.pos).toEqual(f.holes![0]!.pos);
+    expect(Math.abs(f.holes![0]!.dir[1])).toBe(1);
+  });
+
+  it("reads the mesh back as it was imported", () => {
+    const mesh = stlPartMesh(part);
+    expect(mesh.positions).toHaveLength(12 * 9);
+    expect(meshBlock(mesh).mesh.block).toBe(part.mesh);
   });
 });

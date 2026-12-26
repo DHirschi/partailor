@@ -3,14 +3,24 @@
  * holes, only triangles: a hole is a wall of facets that bend towards each other around one axis, at one distance.
  * Slots, rounded corners, hexagonal pockets and cones are not round holes and are left out.
  */
-import type { TriangleSoup } from "./mesh.js";
+import { boundingBox, type TriangleSoup } from "./mesh.js";
 import type { Vec3 } from "./stlpart.js";
+
+export interface HoleEnd {
+  open: boolean;
+  /** Free length in front of the hole's rim (mm), at most the size of the model: a tool can come from there. */
+  room: number;
+  /** How much further the wall goes on one side only, where the surface is slanted or curved (mm). */
+  slant: number;
+}
 
 export interface RoundHole {
   /** Middle of the hole on its axis. */
   center: Vec3;
   /** Unit vector along the hole; the end it points to is open, if only one is. */
   axis: Vec3;
+  /** What lies beyond the end the axis points to, and beyond the other one. */
+  ends: [HoleEnd, HoleEnd];
   /** Diameter of the circle through the wall's corners (mm). */
   diameter: number;
   /** Free width between the flats: what really fits through a coarse hole (mm). */
@@ -202,7 +212,8 @@ function onCircle(facets: Facet[], [x, y, r]: [number, number, number]) {
     return true;
   });
   const hit = from.flatMap((v, i) => (v === Infinity ? [] : [i]));
-  return { on, round: hit.length / BINS, widest, from: Math.max(...hit.map((i) => from[i]!)), to: Math.min(...hit.map((i) => to[i]!)) };
+  const [starts, stops] = [hit.map((i) => from[i]!), hit.map((i) => to[i]!)];
+  return { on, round: hit.length / BINS, widest, from: Math.max(...starts), to: Math.min(...stops), first: Math.min(...starts), last: Math.max(...stops) };
 }
 
 /** The circle most of the facets lie on: from points spread over the wall, as a teardrop has flat sides too. */
@@ -245,13 +256,13 @@ function smoothlyOn(topo: Topology, inside: ReadonlySet<number>): number {
   return rim ? smooth / rim : 0;
 }
 
-/** Distance along a ray to the first triangle it meets. */
-function firstHit(topo: Topology, from: Vec3, dir: Vec3): number {
+/** Distance along a ray to the first triangle it meets; `entering` counts only surfaces that face the ray. */
+function firstHit(topo: Topology, from: Vec3, dir: Vec3, entering = false): number {
   let best = Infinity;
   for (let t = 0; t < topo.count; t++) {
     const n = topo.normals[t]!;
     const slope = dot(n, dir);
-    if (Math.abs(slope) < 1e-9) continue;
+    if (Math.abs(slope) < 1e-9 || (entering && slope > 0)) continue;
     const a = topo.corner(t, 0);
     const d = dot(sub(a, from), n) / slope;
     if (d <= 1e-6 || d >= best) continue;
@@ -345,20 +356,37 @@ export function findRoundHoles(soup: TriangleSoup): RoundHole[] {
     walls.push(wall);
   }
 
+  const { size } = boundingBox(soup.positions);
+  const far = Math.hypot(...size);
   return walls.flatMap(({ axis, center, r, got }): RoundHole[] => {
     const depth = got.to - got.from;
     if (got.round < MIN_ROUND || depth < 0.2 || r < MIN_DIAMETER / 2) return [];
-    // A floor may be a cone, from a drill or for printing without supports.
-    const closed = (dir: Vec3) => firstHit(topo, center, dir) < depth / 2 + r * 1.2 + 0.05;
+    const side = unit(Math.abs(axis[0]) < 0.9 ? cross(axis, [1, 0, 0]) : cross(axis, [0, 1, 0]));
+    const other = cross(axis, side);
+    const end = (dir: Vec3, slant: number): HoleEnd => {
+      // A floor may be a cone, from a drill or for printing without supports.
+      const open = firstHit(topo, center, dir) >= depth / 2 + r * 1.2 + 0.05;
+      if (!open) return { open, room: 0, slant: 0 };
+      // From just inside the rim, so a ledge right at the end counts.
+      let room = far;
+      for (let i = 0; i < 8; i++) {
+        const [c, s] = [Math.cos((i * Math.PI) / 4) * (r + 0.05), Math.sin((i * Math.PI) / 4) * (r + 0.05)];
+        const rim = along(along(along(center, dir, depth / 2 - 0.02), side, c), other, s);
+        room = Math.min(room, Math.max(0, firstHit(topo, rim, dir, true) - 0.02));
+      }
+      return { open, room, slant };
+    };
     const back: Vec3 = [-axis[0], -axis[1], -axis[2]];
-    const [up, down] = [!closed(axis), !closed(back)];
+    const [front, rear] = [end(axis, got.last - got.to), end(back, got.from - got.first)];
+    const turned = !front.open && rear.open;
     return [{
       center,
-      axis: up || !down ? axis : back,
+      axis: turned ? back : axis,
+      ends: turned ? [rear, front] : [front, rear],
       diameter: 2 * r,
       clear: 2 * r * Math.cos(got.widest / 2),
       depth,
-      through: up && down,
+      through: front.open && rear.open,
       round: got.round,
       triangles: got.on.map((f) => f.t),
     }];

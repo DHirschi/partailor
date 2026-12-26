@@ -212,8 +212,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .section-controls input[type="range"] { width: 100%; accent-color: var(--accent); }
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
 .feature-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 10px; }
-.feature-list li { display: flex; align-items: center; gap: 2px; }
+.feature-list li { display: flex; align-items: center; gap: 4px; }
 .viewer-tools .feature-list button { padding: 2px 6px; background: none; color: var(--muted); }
+.viewer-tools .feature-list button.more-holes { margin-left: 4px; padding: 2px 10px; background: var(--active-bg); color: var(--text); }
 .stl-note { padding: 12px 16px 0; }
 .stl-note p { margin: 0 0 8px; font-size: 13px; }
 .template.template-stl { border-style: dashed; grid-template-columns: 1fr; align-content: start; }
@@ -370,12 +371,19 @@ textarea.code {
   header { position: sticky; top: 0; z-index: 15; padding-top: calc(8px + env(safe-area-inset-top)); }
   .viewer-tools { left: auto; right: 8px; top: 8px; max-width: 62%; }
   .viewer-tools { justify-content: flex-end; }
+  /* While adding: beside the button and flat, as what is under it cannot be tapped. The gaps let taps through. */
+  .viewer-tools:has([data-testid="feature-readout"]) { left: 8px; max-width: none; flex-wrap: nowrap; pointer-events: none; }
+  .viewer-tools:has([data-testid="feature-readout"]) > * { pointer-events: auto; }
+  .viewer-tools:has([data-testid="feature-readout"]) > .tools-toggle { flex: none; }
+  .viewer-tools [data-testid="feature-readout"] { order: -1; flex: 1 1 0; min-width: 0; }
+  .viewer-tools [data-testid="feature-readout"] .hole-was { display: none; }
   /* The four kinds side by side: a second row would cover the part to tap on. */
   .viewer-tools .feature-kinds { gap: 3px; }
   .viewer-tools .feature-kinds button { flex: 1 1 auto; padding: 6px 3px; }
   .viewer-tools button.tools-toggle:not(.group-toggle) { display: inline-flex; }
   .tool-buttons { display: none; }
   .tool-buttons.open { display: flex; flex-direction: column; align-items: stretch; gap: 4px; flex-basis: 100%; padding: 6px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--border); box-sizing: border-box; }
+  .viewer-tools:has([data-testid="feature-readout"]) .tool-buttons.open { position: absolute; top: 46px; right: 0; z-index: 1; }
   /* One compact row: logo, name, status dot, help and settings; the language sits in the settings. */
   header { flex-wrap: wrap; gap: 6px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; }
   /* The banner takes much of a small screen: the header then scrolls away with it. */

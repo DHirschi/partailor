@@ -41,6 +41,7 @@ import {
   type Mat3,
   type ScadValue,
   type StlFeature,
+  type StlHole,
   parseFitEchoes,
   printLine,
   probeCode,
@@ -550,10 +551,13 @@ export function App() {
         list: stlPart.features,
         editable: stlEditable,
         onAdd: (f: Omit<StlFeature, "n" | "sizes">) => setStlFeatures(addStlFeature(stlPart.features, f)),
+        mesh: stlPart.mesh,
+        onMoreHoles: (f: StlFeature, holes: StlHole[]) => setStlFeatures(stlPart.features.map((x) => (x === f && x.holes ? { ...x, holes: [...x.holes, ...holes] } : x))),
         onRemove: (f: StlFeature) => setStlFeatures(stlPart.features.filter((x) => x !== f)),
         onOrient: (m: Mat3) => {
           // Positions moved with the sliders turn too: they go into the features, and the sliders start over.
           const moved = stlPart.features.map((f) => {
+            if (f.holes) return f; // holes of the model stay where they are in it
             const name = featureName(f);
             const at = (axis: "x" | "y" | "z", i: number) => {
               const v = values[`${name}_${axis}`];

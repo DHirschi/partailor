@@ -19,6 +19,15 @@ export type ChangeItem = string | { text: string; article: string };
 
 export const CHANGES: Change[] = [
   {
+    id: "2026-12-27",
+    en: [
+      { text: "Make downloaded models fit: under “Adapt an STL”, tap a hole the model already has and choose what goes in. Equal holes can change together.", article: "adapt-stl" },
+    ],
+    de: [
+      { text: "Heruntergeladene Modelle passend machen: Tippe bei „STL anpassen“ auf ein vorhandenes Loch und wähle, was hinein soll. Gleiche Löcher ändern sich auf Wunsch zusammen.", article: "adapt-stl" },
+    ],
+  },
+  {
     id: "2026-12-26-2",
     en: [
       { text: "Your fits in Claude, ChatGPT and other programs: “Copy for AI” in the profile gives them your printer's clearances as text.", article: "other-tools" },
