@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026.12.55
+
+- **Phone question:** on an iPhone, tapping an answer should no longer open Partailor; tapping the notification itself
+  still does. The result of a test stays visible when you close the settings.
+- Home Assistant offers a new version only once it can be downloaded.
+
 ## 2026.12.54
 
 - **Fixed:** in the Home Assistant sidebar, buttons that send nothing but the click failed: *Send a test* for the phone

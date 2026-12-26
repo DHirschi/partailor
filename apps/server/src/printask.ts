@@ -175,8 +175,9 @@ export class PrintAsker {
   private async ask(key: string, message: string, buttons: boolean): Promise<boolean> {
     const t = TEXT[this.settings.lang];
     const page = await this.page();
-    // `url` is read by iPhones, `clickAction` by Android. Three buttons are as many as Android shows.
-    return this.send(message, { tag: `partailor-${key}`, ...(page ? { url: page, clickAction: page } : {}), ...(buttons ? { actions: RATINGS.map((r) => ({ action: `PARTAILOR_${key}_${r.toUpperCase()}`, title: t[r] })) } : {}) }, t.title);
+    // `url` is read by iPhones, `clickAction` by Android. On an iPhone a plain `url` also opened Partailor when an answer
+    // was tapped, so with buttons it is given for the notification itself only ("_"). Android shows three buttons at most.
+    return this.send(message, { tag: `partailor-${key}`, ...(page ? { url: buttons ? { _: page } : page, clickAction: page } : {}), ...(buttons ? { actions: RATINGS.map((r) => ({ action: `PARTAILOR_${key}_${r.toUpperCase()}`, title: t[r] })) } : {}) }, t.title);
   }
   /** Takes the question away on every phone. */
   clear(key: string) {

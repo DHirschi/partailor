@@ -30,7 +30,7 @@ class FakeSocket extends EventTarget {
 
 let dir: string, store: Store, app: FastifyInstance, asker: PrintAsker, sockets: FakeSocket[];
 let status: { state: string; last_changed: string };
-let sent: { phone: string; title?: string; message: string; data: { tag: string; url?: string; clickAction?: string; actions?: { action: string; title: string }[] } }[];
+let sent: { phone: string; title?: string; message: string; data: { tag: string; url?: string | { _: string }; clickAction?: string; actions?: { action: string; title: string }[] } }[];
 const at = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
 
 async function build(env: NodeJS.ProcessEnv = ENV) {
@@ -101,7 +101,7 @@ describe("asking on the phone how a print fitted", () => {
     await tell([{ partId: p.id, n: 1, name: "Clip", at: Date.now() }]);
     await print();
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatchObject({ phone: PHONE, title: "Wie hat es gepasst?", message: "„Clip“ ist fertig gedruckt.", data: { url: "/a1b2c3d4_partailor", clickAction: "/a1b2c3d4_partailor" } });
+    expect(sent[0]).toMatchObject({ phone: PHONE, title: "Wie hat es gepasst?", message: "„Clip“ ist fertig gedruckt.", data: { url: { _: "/a1b2c3d4_partailor" }, clickAction: "/a1b2c3d4_partailor" } });
     expect(sent[0]!.data.actions!.map((a) => a.title)).toEqual(["Passt", "Zu eng", "Zu locker"]);
     // Once, not every minute; and the web app sees it as done.
     await asker.tick();
@@ -125,7 +125,7 @@ describe("asking on the phone how a print fitted", () => {
     await print();
     await tap(button("LOOSE"));
     expect(store.profileFeedback(profile.id)).toEqual([]);
-    expect(sent.at(-1)).toMatchObject({ message: "“Box”: Too loose. Tap to say in Partailor which fit it was.", data: { tag: sent[0]!.data.tag } });
+    expect(sent.at(-1)).toMatchObject({ message: "“Box”: Too loose. Tap to say in Partailor which fit it was.", data: { tag: sent[0]!.data.tag, url: "/a1b2c3d4_partailor" } });
     expect(sent.at(-1)!.data.actions).toBeUndefined();
     expect((await open()).prints[0]).toMatchObject({ rating: "loose" });
     // Answered there: the notification goes.
