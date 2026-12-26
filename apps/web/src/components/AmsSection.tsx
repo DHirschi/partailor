@@ -157,7 +157,8 @@ function PhoneQuestion() {
           {t("ams.ask.test")}
         </button>
       )}
-      {testing !== undefined && <p className="small" role="status" data-testid="print-ask-status">{answer ? t("ams.ask.answered", { answer: t(`feedback.${answer}`) }) : t("ams.ask.sent")}</p>}
+      {/* The server keeps the answer: also shown when the settings were closed meanwhile. */}
+      {(testing !== undefined || answer) && <p className="small" role="status" data-testid="print-ask-status">{answer ? t("ams.ask.answered", { answer: t(`feedback.${answer}`) }) : t("ams.ask.sent")}</p>}
       {error && <p className="error small">{error}</p>}
     </div>
   );
