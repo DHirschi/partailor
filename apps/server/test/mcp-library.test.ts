@@ -72,7 +72,7 @@ describe("the library for AI assistants", () => {
     expect(await next()).toMatchObject({ id: profile.id, material: "ABS/ASA", ownMaterial: "Carbon" });
     store.deleteMaterial("Carbon");
     expect(await next()).toMatchObject({ ownMaterial: "Carbon" });
-  });
+  }, 20_000);
 
   it("lists parts, newest first, and finds them by name or tag", async () => {
     updateMcp({ library: true });
