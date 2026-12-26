@@ -39,6 +39,12 @@ export async function buildApp(opts: AppOptions = {}): Promise<FastifyInstance> 
     req.log.error(err);
     return reply.code(500).send({ error: "internal" });
   });
+  // Home Assistant's Ingress passes a request without content on as a stream of unknown length, without a type. Fastify
+  // answers that with 415, so an empty one is let through here; anything with content still needs a known type.
+  app.addContentTypeParser("*", { parseAs: "string" }, (_req, body, done) => {
+    if (body.length === 0) done(null, undefined);
+    else done(Object.assign(new Error("Unsupported Media Type"), { statusCode: 415 }), undefined);
+  });
   // The app may only be framed by itself (Home Assistant shows it through Ingress, on its own origin).
   app.addHook("onSend", async (req, reply) => {
     reply.header("X-Content-Type-Options", "nosniff");

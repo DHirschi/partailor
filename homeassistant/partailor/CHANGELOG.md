@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026.12.54
+
+- **Fixed:** in the Home Assistant sidebar, buttons that send nothing but the click failed: *Send a test* for the phone
+  question, deleting parts, profiles, materials and ratings, and cancelling an AI design.
+
 ## 2026.12.53
 
 - **Make downloaded models fit:** *Adapt an STL* marks the holes a model already has. Tap one and choose what goes in: a
