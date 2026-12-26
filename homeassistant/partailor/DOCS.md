@@ -20,10 +20,17 @@ With the [Bambu Lab integration](https://github.com/greghesp/ha-bambulab) (HACS)
 slot is active and sets the material (PLA, PETG, ABS/ASA, TPU) for you, with a short note. A material you pick by
 hand stays until the AMS changes again; ⚙︎ → *AMS* shows the slot and switches this off. With several Bambu Lab
 printers, the one chosen in the profile counts, found by its model; for two of the same model, or a printer that is
-not found, choose it under ⚙︎ → *AMS*. Partailor only reads states and device names from Home Assistant for this (`homeassistant_api`); restart the add-on once after the update that brings it.
+not found, choose it under ⚙︎ → *AMS*. For this, Partailor reads states and device names from Home Assistant (`homeassistant_api`); restart the add-on once after the update that brings it.
 
 When the printer reports a finished print, Partailor asks how it fitted (beta). Without a print status it asks two hours
 after the export.
+
+**On the phone (beta):** choose one or more phones with the Home Assistant app under ⚙︎ → *AMS* → *Ask on the phone*,
+and they get a notification with *Fits*, *Too tight* and *Too loose* when the print is done. The answer goes into the
+part's ratings. If a part has several fits, a second notification leads to Partailor, where you choose the one that was
+too tight or too loose. Off until you choose a phone; *Send a test* checks the way there and back. These notifications
+are the only thing Partailor sends to Home Assistant. Like all notifications of the app they pass through its push
+service, with the part's name in them.
 
 ## AI design
 

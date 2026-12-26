@@ -4,10 +4,10 @@
  * In Home Assistant the printer says when it is done, and the app asks then.
  */
 import { fitKey, type FitUse } from "@partailor/core";
-import { useCallback, useEffect, useState } from "react";
-import { storageKey } from "../mode";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { STATIC, storageKey } from "../mode";
 import { readJson, writeJson } from "../storage";
-import type { PrintState } from "../system/api";
+import { closePrint, openPrints, tellPrints, type OpenPrints, type PrintState } from "../system/api";
 
 /** A printed test piece: the fit it has and what it was made with. */
 export interface ProbePrint {
@@ -30,6 +30,10 @@ export interface PrintReminder {
   at: number;
   /** "Not yet": ask again after this time (ms). */
   snoozedUntil?: number;
+  /** The server saw the printer finish it (ISO). */
+  finished?: string;
+  /** Answered in the phone's notification; which fit it was is still to be said. */
+  rating?: "tight" | "loose";
 }
 
 const HOUR = 60 * 60 * 1000;
@@ -75,10 +79,30 @@ export function dueReminder(list: PrintReminder[], now: number, print?: PrintSta
   return list.find((x) => {
     if (now - x.at >= EXPIRE) return false;
     if (x.snoozedUntil !== undefined) return now >= x.snoozedUntil;
+    if (x.finished) return true;
     if (print?.state === "finished" && Date.parse(print.since) - x.at >= MIN_PRINT) return true;
     if (print?.state === "printing" && now - x.at < MAX_WAIT) return false;
     return now >= x.at + REMIND_AFTER;
   });
+}
+
+/**
+ * This browser's list and the server's as one (Home Assistant add-on): what was exported elsewhere is asked here too,
+ * and what was answered elsewhere, or on the phone, no more. `untold`: exports the server does not know yet, as a
+ * phone can cut the request off when the download starts.
+ */
+export function mergeReminders(list: PrintReminder[], remote: Extract<OpenPrints, { available: true }>, now: number): { list: PrintReminder[]; answered: number; untold: PrintReminder[] } {
+  const kept = list.filter((x) => !remote.closed.some((c) => c.partId === x.partId && c.n === x.n && c.at >= x.at));
+  const known = (x: PrintReminder) => remote.prints.find((p) => p.partId === x.partId && p.n === x.n && p.at === x.at);
+  const newer = (x: { partId: string; at: number }) => remote.prints.some((p) => p.partId === x.partId && p.at > x.at);
+  const merged = kept
+    .filter((x) => !newer(x))
+    .map((x) => {
+      const p = known(x);
+      return p ? { ...x, ...(p.finished ? { finished: p.finished } : {}), ...(p.rating ? { rating: p.rating } : {}) } : x;
+    });
+  const added = remote.prints.filter((p) => !merged.some((x) => x.partId === p.partId && x.at >= p.at));
+  return { list: pruneReminders([...merged, ...added], now), answered: list.length - kept.length, untold: merged.filter((x) => !known(x)) };
 }
 
 /** What to remember when a test piece is exported. A new clearance makes it another print. */
@@ -97,13 +121,45 @@ function valid(x: unknown): x is PrintReminder {
   return !!r && typeof r.partId === "string" && Number.isInteger(r.n) && typeof r.name === "string" && Number.isFinite(r.at);
 }
 
-export function usePrintReminders(print?: PrintState) {
+/** `onElsewhere`: something was answered on the phone or in another browser, so the ratings have changed. */
+export function usePrintReminders(printer: string, print?: PrintState, onElsewhere?: () => void) {
   const [list, setList] = useState<PrintReminder[]>(() => {
     const raw = readJson<unknown[]>(KEY, []);
     return pruneReminders(Array.isArray(raw) ? raw.filter(valid) : [], Date.now());
   });
   const [now, setNow] = useState(Date.now);
   useEffect(() => void writeJson(KEY, list), [list]);
+  const latest = useRef({ list, printer, onElsewhere });
+  latest.current = { list, printer, onElsewhere };
+  /** Undefined until the server has answered; false where it does not ask on phones. */
+  const shared = useRef<boolean>(undefined);
+  const take = useCallback((remote: OpenPrints) => {
+    shared.current = remote.available;
+    if (!remote.available) return [];
+    const { list: next, answered, untold } = mergeReminders(latest.current.list, remote, Date.now());
+    if (JSON.stringify(next) !== JSON.stringify(latest.current.list)) setList(next);
+    if (answered) latest.current.onElsewhere?.();
+    return untold;
+  }, []);
+  const sync = useCallback(async () => {
+    if (STATIC || shared.current === false) return;
+    try {
+      const untold = take(await openPrints());
+      if (untold.length) take(await tellPrints(latest.current.printer, untold));
+    } catch {
+      // Without the server the browser still asks by itself.
+    }
+  }, [take]);
+  useEffect(() => {
+    const look = () => document.visibilityState === "visible" && void sync();
+    look();
+    const timer = setInterval(look, 60 * 1000);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, [sync]);
   // Re-check now and then, and when the app comes back to the front (e.g. the phone after printing).
   useEffect(() => {
     const tick = () => setNow(Date.now());
@@ -117,9 +173,14 @@ export function usePrintReminders(print?: PrintState) {
 
   const remember = useCallback((prints: Pick<PrintReminder, "partId" | "n" | "name" | "probe">[]) => {
     const at = Date.now();
-    setList((l) => addReminders(l, prints.map(({ partId, n, name, probe }) => ({ partId, n, name, ...(probe ? { probe } : {}), at }))));
+    const added = prints.map(({ partId, n, name, probe }) => ({ partId, n, name, ...(probe ? { probe } : {}), at }));
+    setList((l) => addReminders(l, added));
+    if (!STATIC && shared.current !== false) void tellPrints(latest.current.printer, added).catch(() => undefined);
   }, []);
-  const forget = useCallback((partId: string, n?: number) => setList((l) => removeReminder(l, partId, n)), []);
+  const forget = useCallback((partId: string, n?: number) => {
+    setList((l) => removeReminder(l, partId, n));
+    if (!STATIC && shared.current !== false) void closePrint(partId, n).catch(() => undefined);
+  }, []);
   const snooze = useCallback((partId: string, n?: number) => setList((l) => snoozeReminder(l, partId, Date.now(), n)), []);
   return { list, due: dueReminder(list, now, print), remember, forget, snooze };
 }

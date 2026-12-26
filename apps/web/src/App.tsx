@@ -232,7 +232,7 @@ export function App() {
   });
 
   const { suggestion, dismiss: dismissSuggestion, rated: ratedPrints, counts: ratedCounts, probes: ratedProbes } = useFitSuggestion(ownProfile, profileStore, libraryRevision);
-  const reminders = usePrintReminders(printerState());
+  const reminders = usePrintReminders(printer, printerState(), () => setLibraryRevision((r) => r + 1));
   /** Parts being made from the library, and what did not work the last time. */
   const [batch, setBatch] = useState<BatchState>();
   const [batchTrouble, setBatchTrouble] = useState<BatchTrouble>();

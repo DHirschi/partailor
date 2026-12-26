@@ -48,6 +48,7 @@ export function PrintReminderCard({ reminder, onRated, onSnooze, onForget, onErr
         n={reminder.n}
         label={t("remind.how")}
         extra={later}
+        {...(reminder.rating ? { answered: reminder.rating } : {})}
         onSaved={onRated}
         // The part or version is gone: nothing left to rate.
         onError={onForget}

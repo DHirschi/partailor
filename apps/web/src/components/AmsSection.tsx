@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { errorText } from "../errorText";
 import { chooseAmsPrinter, followAms, lastFilament, setFollowAms } from "../ams";
-import { filament, type FilamentAnswer } from "../system/api";
+import { filament, printAsk, setPrintAsk, testPrintAsk, type FilamentAnswer, type PrintAsk } from "../system/api";
 
 /** Home Assistant add-on: which filament the AMS of the profile's printer has loaded, and whether the material follows it. */
 export function AmsSection({ printer }: { printer: string }) {
@@ -74,6 +74,91 @@ export function AmsSection({ printer }: { printer: string }) {
           {t("ams.follow")}
         </label>
       )}
+      <PhoneQuestion />
     </section>
+  );
+}
+
+/** "mobile_app_annas_iphone" as "annas iphone". */
+const phoneName = (service: string) => service.replace(/^mobile_app_/, "").replaceAll("_", " ");
+
+/** Which phones Home Assistant asks how a print fitted, when the printer is done. Nothing is sent before one is chosen. */
+function PhoneQuestion() {
+  const { t, i18n } = useTranslation();
+  const [state, setState] = useState<PrintAsk>();
+  const [error, setError] = useState<string>();
+  /** The time of the test, while its answer is awaited. */
+  const [testing, setTesting] = useState<number>();
+  useEffect(() => {
+    let current = true;
+    printAsk().then((s) => current && setState(s), () => undefined);
+    return () => {
+      current = false;
+    };
+  }, []);
+  const answer = state?.available ? state.testAnswer : undefined;
+  useEffect(() => {
+    if (testing === undefined || answer) return;
+    const timer = setInterval(() => {
+      if (Date.now() - testing > 5 * 60_000) setTesting(undefined);
+      else printAsk().then(setState, () => undefined);
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [testing, answer]);
+  if (!state?.available) return null;
+  const act = async (what: () => Promise<void>) => {
+    setError(undefined);
+    try {
+      await what();
+    } catch (e) {
+      setError(errorText(e));
+    }
+  };
+  const { chosen, phones } = state;
+  return (
+    <div data-testid="print-ask">
+      <h4>{t("ams.ask.title")}</h4>
+      <p className="muted small">{t("ams.ask.text")}</p>
+      {phones.length === 0 && <p className="small">{t(state.reachable ? "ams.ask.noPhones" : "ams.error")}</p>}
+      {phones.map((p) => (
+        <label key={p} className="choice">
+          <input
+            type="checkbox"
+            checked={chosen.includes(p)}
+            data-testid={`print-ask-${p}`}
+            onChange={(e) => {
+              const next = e.target.checked ? [...chosen, p] : chosen.filter((x) => x !== p);
+              void act(async () => {
+                setTesting(undefined);
+                setState({ ...state, chosen: next });
+                try {
+                  setState(await setPrintAsk(next, i18n.language));
+                } catch (err) {
+                  setState(state);
+                  throw err;
+                }
+              });
+            }}
+          />
+          {phoneName(p)}
+        </label>
+      ))}
+      {chosen.length > 0 && (
+        <button
+          data-testid="print-ask-test"
+          onClick={() => void act(async () => {
+            await testPrintAsk().catch(() => {
+              throw new Error(t("ams.ask.notSent"));
+            });
+            setState(await printAsk());
+            setTesting(Date.now());
+          })}
+        >
+          {t("ams.ask.test")}
+        </button>
+      )}
+      {testing !== undefined && <p className="small" role="status" data-testid="print-ask-status">{answer ? t("ams.ask.answered", { answer: t(`feedback.${answer}`) }) : t("ams.ask.sent")}</p>}
+      {error && <p className="error small">{error}</p>}
+    </div>
   );
 }

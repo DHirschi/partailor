@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026.12.53
+
+- **Make downloaded models fit:** *Adapt an STL* marks the holes a model already has. Tap one and choose what goes in: a
+  rod, magnet, bearing or screw. Equal holes can change together.
+- **Asks on the phone (beta):** choose a phone under ⚙︎ → *AMS*, and Home Assistant asks there how a print fitted when the
+  printer is done. You answer in the notification. Off until you choose a phone. Not tried on a real printer yet.
+
 ## 2026.12.52
 
 - **Your fits in Claude, ChatGPT and other programs:** profile → *Use in other programs* → *Copy for AI* gives them your

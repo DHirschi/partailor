@@ -679,6 +679,15 @@ const en = {
     noSlots: "No Bambu Lab printer found. It needs the Bambu Lab integration (HACS) in Home Assistant.",
     noApi: "Partailor has no access to Home Assistant. Restart the add-on after the update.",
     error: "Home Assistant could not be reached.",
+    ask: {
+      title: "Ask on the phone",
+      text: "When the printer is done, Home Assistant asks on the chosen phones how your part fitted. You answer in the notification. Partailor sends nothing to phones you have not chosen.",
+      noPhones: "No phone found. It needs the Home Assistant app, with notifications allowed.",
+      test: "Send a test",
+      notSent: "The notification could not be sent. Check in Home Assistant whether the phone is still connected.",
+      sent: "Sent. Tap an answer in the notification.",
+      answered: "It works: “{{answer}}” has arrived.",
+    },
   },
   support: {
     title: "Do you like Partailor?",
@@ -1717,6 +1726,15 @@ const de: typeof en = {
     noSlots: "Kein Bambu-Lab-Drucker gefunden. Dafür braucht es die Bambu-Lab-Integration (HACS) in Home Assistant.",
     noApi: "Partailor hat keinen Zugriff auf Home Assistant. Starte das Add-on nach dem Update neu.",
     error: "Home Assistant war nicht erreichbar.",
+    ask: {
+      title: "Auf dem Handy fragen",
+      text: "Ist der Drucker fertig, fragt Home Assistant auf den gewählten Handys, wie dein Teil gepasst hat. Du antwortest direkt in der Mitteilung. An andere Handys sendet Partailor nichts.",
+      noPhones: "Kein Handy gefunden. Dafür braucht es die Home-Assistant-App mit erlaubten Mitteilungen.",
+      test: "Test senden",
+      notSent: "Die Mitteilung ließ sich nicht senden. Prüf in Home Assistant, ob das Handy noch verbunden ist.",
+      sent: "Gesendet. Tippe in der Mitteilung auf eine Antwort.",
+      answered: "Es klappt: „{{answer}}“ ist angekommen.",
+    },
   },
   support: {
     title: "Gefällt dir Partailor?",

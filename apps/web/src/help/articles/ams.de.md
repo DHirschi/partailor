@@ -4,6 +4,6 @@ In Home Assistant kann Partailor das Material aus dem aktiven AMS-Fach deines Ba
 2. Öffne Partailor als Add-on und dort ⚙︎ → **AMS**.
 3. Lass **Material aus dem aktiven AMS-Fach übernehmen** eingeschaltet.
 4. Hast du mehrere Drucker, wähle dort, welcher zum Profil gehört.
-5. Ist der Drucker fertig, fragt Partailor, wie dein Teil gepasst hat.
+5. Ist der Drucker fertig, fragt Partailor, wie dein Teil gepasst hat. Unter **Auf dem Handy fragen** wählst du Handys, die auch eine Mitteilung bekommen. Prüf es mit **Test senden**.
 
 **Tipp:** Wählst du das Material von Hand, bleibt es, bis im AMS ein anderes Fach aktiv wird. Diese Funktion ist noch Beta.

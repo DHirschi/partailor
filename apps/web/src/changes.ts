@@ -22,9 +22,11 @@ export const CHANGES: Change[] = [
     id: "2026-12-27",
     en: [
       { text: "Make downloaded models fit: under “Adapt an STL”, tap a hole the model already has and choose what goes in. Equal holes can change together.", article: "adapt-stl" },
+      { text: "In Home Assistant, your phone can ask how a print fitted when the printer is done, and you answer in the notification (beta).", article: "ams" },
     ],
     de: [
       { text: "Heruntergeladene Modelle passend machen: Tippe bei „STL anpassen“ auf ein vorhandenes Loch und wähle, was hinein soll. Gleiche Löcher ändern sich auf Wunsch zusammen.", article: "adapt-stl" },
+      { text: "In Home Assistant kann dein Handy nach dem Druck fragen, wie es gepasst hat. Du antwortest direkt in der Mitteilung (Beta).", article: "ams" },
     ],
   },
   {

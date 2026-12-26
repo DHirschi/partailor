@@ -1,5 +1,5 @@
 import { detectFits, FITS, MATES, parseCustomizer, type DetectedFit, type Fit, type Mate, type Severity } from "@partailor/core";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { library, RATINGS, type Rating } from "../library/api";
 
@@ -13,6 +13,8 @@ interface Props {
   label?: ReactNode;
   /** More buttons next to the ratings, e.g. "Not yet" on the reminder card. */
   extra?: ReactNode;
+  /** Answered on the phone already: only the fit is still to be chosen. */
+  answered?: Rating;
   onSaved: () => void;
   onError: (e: Error) => void;
 }
@@ -21,7 +23,7 @@ interface Props {
  * Print feedback for one saved version: pick how it fitted, then which fit and against what, so the feedback can
  * refine the profile the part was printed with.
  */
-export function RateVersion({ partId, n, label, extra, onSaved, onError }: Props) {
+export function RateVersion({ partId, n, label, extra, answered, onSaved, onError }: Props) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState<Draft>();
 
@@ -36,6 +38,11 @@ export function RateVersion({ partId, n, label, extra, onSaved, onError }: Props
     }
     setDraft({ rating, fit: detected[0]?.fit ?? "", mate: detected[0]?.mate ?? "external", severity: 1, note: "", detected });
   }
+
+  useEffect(() => {
+    if (answered) void startRating(answered);
+    // Only when the answer arrives; going back to the buttons stays possible.
+  }, [answered, partId, n]);
 
   function save(d: Draft) {
     library.addFeedback(partId, n, {

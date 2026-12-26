@@ -1,4 +1,5 @@
 /** Client for login, password and in-app updates. */
+import type { ProbePrint } from "../part/reminders";
 
 export interface AuthStatus {
   passwordSet: boolean;
@@ -131,6 +132,31 @@ export interface PrintState {
 }
 export const filament = (printer: string) => call<FilamentAnswer>("GET", `api/filament?printer=${encodeURIComponent(printer)}`);
 export const setFilamentPrinter = (change: { printer: string; device: string | null } | { printer: string; previous: string }) => call<FilamentAnswer>("PUT", "api/filament", change);
+
+/** Exported and not rated yet, as the server keeps it to ask on the phone (Home Assistant add-on only). */
+export interface OpenPrint {
+  partId: string;
+  n: number;
+  name: string;
+  probe?: ProbePrint;
+  at: number;
+  /** The printer was done then, and the phones were asked. */
+  finished?: string;
+  /** Answered on the phone, but not yet for which fit. */
+  rating?: "tight" | "loose";
+}
+export type OpenPrints = { available: false } | { available: true; prints: OpenPrint[]; closed: { partId: string; n: number; at: number }[] };
+export const openPrints = () => call<OpenPrints>("GET", "api/prints");
+export const tellPrints = (printer: string, prints: OpenPrint[]) => call<OpenPrints>("POST", "api/prints", { printer, prints });
+export const closePrint = (partId: string, n?: number) => call<OpenPrints>("POST", "api/prints/close", { partId, n });
+
+/** Which phones Home Assistant asks how a print fitted. */
+export type PrintAsk =
+  | { available: false }
+  | { available: true; reachable: boolean; listening: boolean; phones: string[]; chosen: string[]; testAnswer?: "fits" | "tight" | "loose" };
+export const printAsk = () => call<PrintAsk>("GET", "api/print-ask");
+export const setPrintAsk = (phones: string[], lang: string) => call<PrintAsk>("PUT", "api/print-ask", { phones, lang });
+export const testPrintAsk = () => call<{ ok: true }>("POST", "api/print-ask/test");
 
 export interface McpState {
   enabled: boolean;
