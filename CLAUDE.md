@@ -47,5 +47,6 @@ the browser). `/online/` in the server image stays only until Partailor Online i
 - The web app uses relative paths (`api/...`, Vite base `./`) so it also runs in a sub-folder, as behind the Home
   Assistant sidebar (Ingress). Never use absolute `/api` or `/assets` URLs in the web app.
 - Home Assistant add-on: `repository.yaml` and `homeassistant/partailor/`. When a change should reach add-on users,
-  bump `version` in its `config.yaml` (YYYY.M.N) and add a `CHANGELOG.md` entry; the image workflow publishes that
-  tag.
+  add an entry with the next version (YYYY.M.N) at the top of `CHANGELOG.md`. Never change `version` in `config.yaml` by
+  hand: the image workflow publishes the image, then commits the version to `main`, so Home Assistant never offers an
+  update that cannot be downloaded yet. Fetch and merge `main` before the next change.

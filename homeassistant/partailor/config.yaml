@@ -2,6 +2,7 @@
 # publishes ghcr.io/dhirschi/partailor:<version> on every push to main, and Home Assistant offers the update
 # when this number changes.
 name: Partailor Server
+# Set by the image workflow once the image is published (from the top entry of CHANGELOG.md), never by hand.
 version: "2026.12.54"
 slug: partailor
 description: Calibrate once, and every 3D-printed part fits – in Partailor, OpenSCAD or your AI assistant

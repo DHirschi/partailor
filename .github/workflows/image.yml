@@ -27,6 +27,8 @@ jobs:
   image:
     needs: test
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.addon.outputs.version }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
@@ -36,10 +38,11 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # The Home Assistant add-on pulls ghcr.io/dhirschi/partailor:<version from its config.yaml>.
+      # The Home Assistant add-on pulls ghcr.io/dhirschi/partailor:<version>.
       - id: addon
         run: |
-          echo "version=$(sed -n 's/^version: *"\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' homeassistant/partailor/config.yaml)" >> "$GITHUB_OUTPUT"
+          version=$(.github/scripts/addon-version.sh next)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - id: meta
         uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
         with:
@@ -65,3 +68,19 @@ jobs:
             ONLINE_URL=${{ vars.ONLINE_URL }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # Only now does Home Assistant hear of the new version. The commit starts no further workflows (GITHUB_TOKEN).
+  offer:
+    needs: image
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          .github/scripts/addon-version.sh offer "$VERSION"
+        env:
+          VERSION: ${{ needs.image.outputs.version }}
