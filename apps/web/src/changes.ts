@@ -19,6 +19,17 @@ export type ChangeItem = string | { text: string; article: string };
 
 export const CHANGES: Change[] = [
   {
+    id: "2026-12-27",
+    en: [
+      { text: "Fit check for models from elsewhere: Partailor lists all round holes of a downloaded or AI-made model, says whether your screw, magnet or bearing fits on your printer, and changes them with one tap.", article: "adapt-stl" },
+      { text: "“Adapt an STL” now opens 3MF files too. If there are several parts in it, you choose one.", article: "adapt-stl" },
+    ],
+    de: [
+      { text: "Passungs-Check für fremde Modelle: Partailor listet alle runden Löcher eines heruntergeladenen oder von einer KI gemachten Modells auf, sagt dir, ob Schraube, Magnet oder Lager auf deinem Drucker passen, und ändert sie mit einem Tipp.", article: "adapt-stl" },
+      { text: "„STL anpassen“ öffnet jetzt auch 3MF-Dateien. Sind mehrere Teile darin, wählst du eins aus.", article: "adapt-stl" },
+    ],
+  },
+  {
     id: "2026-12-26-3",
     en: [
       { text: "Make downloaded models fit: under “Adapt an STL”, tap a hole the model already has and choose what goes in. Equal holes can change together.", article: "adapt-stl" },

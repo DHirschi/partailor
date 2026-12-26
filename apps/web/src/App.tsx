@@ -33,6 +33,7 @@ import {
   newStlPart,
   addStlFeature,
   parseStl,
+  read3mf,
   parseStlPart,
   splitMesh,
   stlPartCode,
@@ -41,6 +42,9 @@ import {
   type Mat3,
   type ScadValue,
   type StlFeature,
+  type Model3mf,
+  type RoundHole,
+  type TriangleSoup,
   type StlHole,
   parseFitEchoes,
   printLine,
@@ -80,6 +84,9 @@ import { PrintPanel } from "./components/PrintPanel";
 import { PartBar, type OpenPart } from "./components/PartBar";
 import { ProfilePanel } from "./components/ProfilePanel";
 import { Viewer } from "./components/Viewer";
+import { FitCheck } from "./components/FitCheck";
+import { ModelPick } from "./components/ModelPick";
+import { useHoles } from "./viewer/useHoles";
 import exampleBox from "@partailor/scad-lib/templates/sliding-lid-box.scad?raw";
 import { useRender } from "./scad/useRender";
 import { EMPTY_CHAT, loadChat, saveChat, settledChat, type ChatState } from "./design/chat";
@@ -167,6 +174,8 @@ export function App() {
   /** File name of an imported part; names it when it is saved on export. */
   const [importName, setImportName] = useState<string>();
   const [importError, setImportError] = useState<string>();
+  /** The objects of an imported 3MF, while one is chosen. */
+  const [pickModel, setPickModel] = useState<Model3mf[]>();
   /** A note on an imported STL, e.g. that it is not closed. */
   const [importNote, setImportNote] = useState<{ text: string; warn: boolean }>();
   const importRef = useRef<HTMLInputElement>(null);
@@ -482,24 +491,50 @@ export function App() {
     if (different.length) toast(t("scadLibs.importKept", { names: different.join(", ") }));
   }
 
-  /** Opens a .scad file or a zip holding one as a new, unsaved part; an .stl file becomes an adapted STL. */
+  /** Opens a mesh from a file as an adapted STL. */
+  function openMesh(name: string, mesh: TriangleSoup, skipped = 0) {
+    let made: ReturnType<typeof newStlPart>;
+    try {
+      made = newStlPart(name, mesh);
+    } catch (e) {
+      const why = (e as Error).message;
+      throw new Error(["too_big", "empty"].includes(why) ? `stl_${why}` : "stl_invalid");
+    }
+    if (!discardOk()) return;
+    switchPart({ code: made.code, importName: name });
+    const notes = [t(made.openEdges ? "stl.open" : "stl.imported", { count: made.openEdges || made.triangles }), ...(skipped ? [t("stl.skipped", { count: skipped })] : [])];
+    setImportNote({ text: notes.join(" "), warn: made.openEdges > 0 || skipped > 0 });
+    showPart();
+  }
+  const importFailed = (e: unknown) => {
+    const code = (e as Error).message;
+    setImportError(t(["no_scad", "not_zip", "not_text", "stl_too_big", "stl_empty", "stl_invalid", "m3mf_empty", "m3mf_invalid"].includes(code) ? `share.error.${code}` : "share.error.other"));
+  };
+
+  /** Opens a .scad file or a zip holding one as a new, unsaved part; an .stl or .3mf file becomes an adapted STL. */
   async function importFile(file: File) {
     setImportError(undefined);
     setImportNote(undefined);
     try {
       if (/\.stl$/i.test(file.name)) {
-        const data = new Uint8Array(await file.arrayBuffer());
-        let made: ReturnType<typeof newStlPart>;
+        let mesh: TriangleSoup;
         try {
-          made = newStlPart(file.name.replace(/\.stl$/i, ""), parseStl(data));
+          mesh = parseStl(new Uint8Array(await file.arrayBuffer()));
+        } catch {
+          throw new Error("stl_invalid");
+        }
+        return openMesh(file.name.replace(/\.stl$/i, ""), mesh);
+      }
+      if (/\.3mf$/i.test(file.name)) {
+        let models: Model3mf[];
+        try {
+          models = read3mf(new Uint8Array(await file.arrayBuffer()));
         } catch (e) {
           const why = (e as Error).message;
-          throw new Error(["too_big", "empty"].includes(why) ? `stl_${why}` : "stl_invalid");
+          throw new Error(why === "too_big" ? "stl_too_big" : why === "empty" ? "m3mf_empty" : "m3mf_invalid");
         }
-        if (!discardOk()) return;
-        switchPart({ code: made.code, importName: file.name.replace(/\.stl$/i, "") });
-        setImportNote({ text: t(made.openEdges ? "stl.open" : "stl.imported", { count: made.openEdges || made.triangles }), warn: made.openEdges > 0 });
-        showPart();
+        if (models.length > 1) setPickModel(models);
+        else openMesh(file.name.replace(/(\.gcode)?\.3mf$/i, ""), models[0]!.mesh, models[0]!.skipped);
         return;
       }
       const part = readShareFile(file.name, new Uint8Array(await file.arrayBuffer()));
@@ -508,8 +543,7 @@ export function App() {
       switchPart({ code: part.code, importName: part.name });
       showPart();
     } catch (e) {
-      const code = (e as Error).message;
-      setImportError(t(["no_scad", "not_zip", "not_text", "stl_too_big", "stl_empty", "stl_invalid"].includes(code) ? `share.error.${code}` : "share.error.other"));
+      importFailed(e);
     } finally {
       if (importRef.current) importRef.current.value = "";
     }
@@ -546,14 +580,27 @@ export function App() {
   const stlEditable = useMemo(() => !!stlPart && isGeneratedStlPart(code), [stlPart, code]);
   const editCode = useMemo(() => splitMesh(code), [code]);
   const setStlFeatures = (features: StlFeature[]) => stlPart && setCode(stlPartCode({ ...stlPart, features }));
+  /** The round holes the imported model has, and those the fit check marks in the 3D view. */
+  const modelHoles = useHoles(stlEditable ? stlPart?.mesh : undefined);
+  const [markedHoles, setMarkedHoles] = useState<RoundHole[]>();
+  const addFeature = (f: Omit<StlFeature, "n" | "sizes">) => {
+    if (!stlPart) return;
+    const features = addStlFeature(stlPart.features, f);
+    // A removed one of the same name may have left its slider values behind.
+    const old = `${featureName(features.at(-1)!)}_`;
+    setValues((prev) => (Object.keys(prev).some((k) => k.startsWith(old)) ? Object.fromEntries(Object.entries(prev).filter(([k]) => !k.startsWith(old))) : prev));
+    setStlFeatures(features);
+  };
+  const removeFeature = (f: StlFeature) => stlPart && setStlFeatures(stlPart.features.filter((x) => x !== f));
   const featureTools = stlPart
     ? {
         list: stlPart.features,
         editable: stlEditable,
-        onAdd: (f: Omit<StlFeature, "n" | "sizes">) => setStlFeatures(addStlFeature(stlPart.features, f)),
-        mesh: stlPart.mesh,
+        onAdd: addFeature,
+        holes: modelHoles,
+        marked: markedHoles,
         onMoreHoles: (f: StlFeature, holes: StlHole[]) => setStlFeatures(stlPart.features.map((x) => (x === f && x.holes ? { ...x, holes: [...x.holes, ...holes] } : x))),
-        onRemove: (f: StlFeature) => setStlFeatures(stlPart.features.filter((x) => x !== f)),
+        onRemove: removeFeature,
         onOrient: (m: Mat3) => {
           // Positions moved with the sliders turn too: they go into the features, and the sliders start over.
           const moved = stlPart.features.map((f) => {
@@ -1080,16 +1127,20 @@ export function App() {
                 {importNote && <p className={`chat-note${importNote.warn ? " error" : ""}`}>{importNote.text}</p>}
                 {stlPart.features.length === 0 && <p className="muted">{t("stl.hint")}</p>}
                 {!stlEditable && <p className="muted">{t("viewer.featureEdited")}</p>}
+                {modelHoles && modelHoles.length > 0 && <FitCheck key={viewKey} holes={modelHoles} features={stlPart.features} profile={profile} onFit={addFeature} onRemove={removeFeature} onMark={setMarkedHoles} />}
               </div>
             )}
-            <ParamPanel
-              params={params}
-              values={effectiveValues}
-              onChange={(name, v) => setValues((prev) => ({ ...prev, [name]: v }))}
-              onReset={() => setValues({})}
-              undo={{ canUndo: history.current.past.length > 0, canRedo: history.current.future.length > 0, onUndo: () => step(undo), onRedo: () => step(redo) }}
-              tr={paramTr}
-            />
+            {/* A model just imported has no sliders yet; the note above says what to do. */}
+            {!(stlEditable && params.length === 0) && (
+              <ParamPanel
+                params={params}
+                values={effectiveValues}
+                onChange={(name, v) => setValues((prev) => ({ ...prev, [name]: v }))}
+                onReset={() => setValues({})}
+                undo={{ canUndo: history.current.past.length > 0, canRedo: history.current.future.length > 0, onUndo: () => step(undo), onRedo: () => step(redo) }}
+                tr={paramTr}
+              />
+            )}
             <PrintPanel settings={print.settings} fromCode={print.found} onChange={(next) => setCode((c) => setPrintSettings(c, next))} estimate={filament} {...(printTime !== undefined ? { time: printTime } : {})} material={profile.material} {...(profile.ownMaterial === undefined ? {} : { ownMaterial: profile.ownMaterial })} nozzle={nozzle} printer={printerSpec} onCosts={() => setSettingsOpen("costs")} />
             <div className="export" ref={exportRef}>{exportButtons}</div>
             <button className="link phone-only open-code" onClick={() => setPane("code")} data-testid="open-code">{t("code.open")}</button>
@@ -1099,7 +1150,20 @@ export function App() {
       </aside>
       {STATIC && legalPage && <LegalDialog page={legalPage} onClose={() => setLegalPage(undefined)} />}
 
-      <input ref={importRef} type="file" accept=".scad,.zip,.stl,text/plain,application/zip,model/stl" hidden data-testid="share-file" onChange={(e) => e.target.files?.[0] && void importFile(e.target.files[0])} />
+      <input ref={importRef} type="file" accept=".scad,.zip,.stl,.3mf,text/plain,application/zip,model/stl,model/3mf" hidden data-testid="share-file" onChange={(e) => e.target.files?.[0] && void importFile(e.target.files[0])} />
+      {pickModel && (
+        <ModelPick
+          models={pickModel}
+          onPick={(m) => {
+            try {
+              openMesh(m.name || t("stl.unnamed", { n: pickModel.indexOf(m) + 1 }), m.mesh, m.skipped);
+            } catch (e) {
+              importFailed(e);
+            }
+          }}
+          onClose={() => setPickModel(undefined)}
+        />
+      )}
       {/* The result of a render, for screen readers: the 3D view says nothing. */}
       <div className="sr-only" role="status" data-testid="render-status">
         {!busy && rendered && (errors > 0 ? t("log.errors", { count: errors }) : size ? `${t("viewer.size")}: ${size.map((n) => fixed(n, 1)).join(" × ")} mm` : "")}

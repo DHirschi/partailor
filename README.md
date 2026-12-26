@@ -192,7 +192,8 @@ Mac Safari → File → *Add to Dock*; Chrome/Edge: install icon in the address 
   set the hole size per type and size; `screw_hole` uses it, with the average of a type for untested sizes.
 - **Snap fits**: `snap_hook` and `snap_window` size a cantilever hook for the material's strain (PLA stiff, TPU
   soft), removable or permanent; the snap-lid box template uses them.
-- **Adapt an STL**: load an STL (e.g. from Printables), tap *+ Feature* in the 3D view and then the surface where a
+- **Adapt an STL**: load an STL or 3MF (e.g. from Printables). *Check the fit* lists its round holes, says whether your screw, magnet or
+  bearing fits on your printer, and changes them. For new ones, tap *+ Feature* in the 3D view and then the surface where a
   fitted hole, a pocket for a magnet or ball bearing, or a screw hole (through, heat-set insert or tapped, with socket or countersunk head)
   goes in. Each feature sits square to the surface, goes as deep as the material there and is fine-tuned with
   sliders. The mesh is stored in the part code (up to 250,000 triangles), so library, backup and export keep working;

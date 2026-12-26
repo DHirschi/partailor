@@ -44,7 +44,7 @@ export const ARTICLES: readonly Article[] = [
   { id: "templates", group: "design", find: { en: "model preset customise parameter size", de: "modell anpassen parameter maß größe schieberegler" }, show: "pane:templates", see: ["stock", "ai", "fits"] },
   { id: "ai", group: "design", find: { en: "claude openai gemini mistral ollama chat picture cost price model", de: "claude openai gemini mistral ollama chat bild kosten preis modell künstliche intelligenz" }, show: "pane:chat", see: ["chat-subscription", "assistants", "trouble"] },
   { id: "chat-subscription", group: "design", find: { en: "free claude chatgpt gemini copy paste", de: "kostenlos gratis kopieren einfügen abonnement" }, show: "pane:chat", see: ["ai", "code"] },
-  { id: "adapt-stl", group: "design", find: { en: "import file mesh thingiverse printables makerworld drill", de: "importieren datei netz thingiverse printables makerworld bohren loch" }, show: "pane:templates", see: ["stock", "check", "fits"] },
+  { id: "adapt-stl", group: "design", find: { en: "import file mesh 3mf thingiverse printables makerworld drill fit check", de: "importieren datei netz 3mf thingiverse printables makerworld bohren loch passungscheck" }, show: "pane:templates", see: ["stock", "check", "fits"] },
   { id: "stock", group: "design", find: { en: "608 cr2032 aa aaa 18650 coin cell standard parts", de: "608 cr2032 aa aaa 18650 knopfzelle normteile akku lager" }, show: "pane:templates", see: ["fits", "adapt-stl", "templates"] },
   { id: "code", group: "design", find: { en: "openscad scad library bosl2 editor include error", de: "openscad scad bibliothek bosl2 editor einbinden fehler programmieren" }, show: "pane:code", see: ["share", "templates"] },
 

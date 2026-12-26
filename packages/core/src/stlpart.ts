@@ -43,6 +43,8 @@ export interface StlFeature {
   sizes?: true;
   /** Set when it changes holes of the model instead of cutting a new one; `pos` and `dir` are then the first one's. */
   holes?: StlHole[];
+  /** What its settings start with, when that was chosen beforehand (the fit check): the sliders go on from there. */
+  start?: { d?: number; size?: string; fit?: string; type?: string };
 }
 
 export interface StlMesh {
@@ -252,7 +254,8 @@ function featureParams(f: StlFeature, size: Vec3): string[] {
   const p = featureName(f);
   // A hole that is there already keeps its place and depth, and the sizes start with what is nearest to it.
   const old = f.holes?.[0]?.d;
-  const stock = (kind: "magnet" | "bearing", usual: string) => (old === undefined ? usual : nearest(STOCK.filter((x) => x.kind === kind), (x) => x.d, old).name);
+  const start = f.start ?? {};
+  const stock = (kind: "magnet" | "bearing", usual: string) => start.size ?? (old === undefined ? usual : nearest(STOCK.filter((x) => x.kind === kind), (x) => x.d, old).name);
   const span = Math.ceil(Math.max(...size) + 10);
   const pos = (axis: "x" | "y" | "z", i: number, lo: number, hi: number) => [
     `// Position ${axis.toUpperCase()} (mm)`,
@@ -270,9 +273,9 @@ function featureParams(f: StlFeature, size: Vec3): string[] {
     case "hole":
       return [
         "// Diameter of the object that goes in (mm)",
-        `${p}_d = ${old === undefined ? 8 : num(round(old, 0.1))}; // [1:0.1:${Math.max(60, Math.ceil((old ?? 0) * 1.5))}]`,
+        `${p}_d = ${num(round(start.d ?? old ?? 8, 0.1))}; // [1:0.1:${Math.max(60, Math.ceil((old ?? 0) * 1.5), Math.ceil(start.d ?? 0))}]`,
         "// How it fits",
-        `${p}_fit = "slide"; // [loose:Loose, slide:Slides, press:Press fit]`,
+        `${p}_fit = "${start.fit ?? "slide"}"; // [loose:Loose, slide:Slides, press:Press fit]`,
         ...depth("Depth"),
         ...place,
       ];
@@ -286,7 +289,7 @@ function featureParams(f: StlFeature, size: Vec3): string[] {
         "// Magnet height (mm)",
         `${p}_h = 3; // [0.5:0.5:20]`,
         "// How the magnet sits in its pocket",
-        `${p}_fit = "press"; // [press:Press fit, slide:Slides (to glue in)]`,
+        `${p}_fit = "${start.fit ?? "press"}"; // [press:Press fit, slide:Slides (to glue in)]`,
         ...place,
       ];
     case "bearing":
@@ -303,7 +306,7 @@ function featureParams(f: StlFeature, size: Vec3): string[] {
         "// Bearing width (mm)",
         `${p}_h = 7; // [2:0.5:25]`,
         "// How the bearing sits in its pocket",
-        `${p}_fit = "press"; // [press:Press fit, slide:Slides (to glue in)]`,
+        `${p}_fit = "${start.fit ?? "press"}"; // [press:Press fit, slide:Slides (to glue in)]`,
         "// Hole behind the bearing, for the shaft",
         `${p}_shaft = true;`,
         `// @show ${p}_shaft`,
@@ -313,9 +316,9 @@ function featureParams(f: StlFeature, size: Vec3): string[] {
     case "screw":
       return [
         "// Screw size",
-        `${p}_size = "M${old === undefined ? 3 : nearest(METRIC, (m) => m + 0.4, old)}"; // [M2, M2.5, M3, M4, M5, M6, M8, wood3:Wood screw 3 mm, wood3.5:Wood screw 3.5 mm, wood4:Wood screw 4 mm, wood4.5:Wood screw 4.5 mm, wood5:Wood screw 5 mm, wood6:Wood screw 6 mm]`,
+        `${p}_size = "${start.size ?? `M${old === undefined ? 3 : nearest(METRIC, (m) => m + 0.4, old)}`}"; // [M2, M2.5, M3, M4, M5, M6, M8, wood3:Wood screw 3 mm, wood3.5:Wood screw 3.5 mm, wood4:Wood screw 4 mm, wood4.5:Wood screw 4.5 mm, wood5:Wood screw 5 mm, wood6:Wood screw 6 mm]`,
         "// Kind of hole (heat-set inserts only for M sizes)",
-        `${p}_type = "through"; // [through:Screw passes through, insert:Heat-set insert, tap:Screw cuts its thread]`,
+        `${p}_type = "${start.type ?? "through"}"; // [through:Screw passes through, insert:Heat-set insert, tap:Screw cuts its thread]`,
         "// Recess for the screw head",
         `${p}_head = "none"; // [none:None, socket:Socket head, countersunk:Countersunk]`,
         ...depth("Depth of the hole"),

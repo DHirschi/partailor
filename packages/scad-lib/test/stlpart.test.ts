@@ -1,4 +1,4 @@
-import { addStlFeature, findRoundHoles, newStlPart, parseStl, parseStlPart, sameHoles, stlHole, stlPartCode, stlPartMesh, type StlFeature } from "@partailor/core";
+import { addStlFeature, checkHole, defaultFit, defaultProfile, findRoundHoles, fitHoles, holeGroups, suggestItems, newStlPart, parseStl, parseStlPart, sameHoles, stlHole, stlPartCode, stlPartMesh, type StlFeature } from "@partailor/core";
 import { describe, expect, it } from "vitest";
 import { render } from "./render";
 
@@ -103,6 +103,49 @@ describe("adapted STL parts", () => {
         expect(c).toBeGreaterThan(d);
         expect(c).toBeLessThan(d + 0.6);
       }
+    }
+  });
+
+  it("fits after the fit check has changed a hole, whatever goes in", async () => {
+    // Straight from a drawing: every hole has just the size of what goes in, coarse as many downloads are.
+    const stl = await stlOf("difference() { cube([90, 30, 10]); translate([10, 15, -1]) cylinder(d = 8, h = 12, $fn = 24); translate([25, 15, -1]) cylinder(d = 3.2, h = 12, $fn = 16); translate([45, 15, 3]) cylinder(d = 22, h = 8, $fn = 64); translate([70, 15, 7]) cylinder(d = 10, h = 4, $fn = 32); }");
+    const part = parseStlPart(newStlPart("plate", parseStl(stl)).code)!;
+    // The starting values the library renders with here.
+    const profile = defaultProfile("PLA");
+    const groups = holeGroups(findRoundHoles(stlPartMesh(part)), []);
+    const chosen = groups.map((g) => ({ g, item: suggestItems(g)[0]! }));
+    expect(chosen.map(({ item }) => ("size" in item ? item.size : item.d))).toEqual(["M3", 8, "magnet10x3", "608"]);
+    const tight = chosen.filter(({ g, item }) => checkHole(g, item, defaultFit(item), profile).verdict === "tight");
+    expect(tight.length).toBeGreaterThanOrEqual(3);
+    let features: StlFeature[] = [];
+    for (const { g, item } of chosen) features = addStlFeature(features, fitHoles(g, item, defaultFit(item)));
+    const r = await render(stlPartCode({ ...part, features }));
+    expect(r.errors).toEqual([]);
+    expect(r.warnings).toEqual([]);
+    expect(r.bodies).toBe(1);
+    const after = holeGroups(findRoundHoles({ positions: r.positions! }), []);
+    expect(after).toHaveLength(4);
+    after.forEach((g, i) => expect(checkHole(g, chosen[i]!.item, defaultFit(chosen[i]!.item), profile)).toMatchObject({ verdict: "fits" }));
+  });
+
+  it("keeps the shoulder a bearing sits on", async () => {
+    // A seat from above, a narrower hole through the last millimetre.
+    const stl = await stlOf("difference() { cube([40, 40, 8]); translate([20, 20, 1]) cylinder(d = 22, h = 9, $fn = 72); translate([20, 20, -1]) cylinder(d = 12, h = 9, $fn = 48); }");
+    const part = parseStlPart(newStlPart("seat", parseStl(stl)).code)!;
+    const [narrow, seat, ...more] = holeGroups(findRoundHoles(stlPartMesh(part)), []);
+    expect(more).toEqual([]);
+    expect(seat).toMatchObject({ through: false, depth: 7 });
+    expect(narrow!.through).toBe(true);
+    // Entered from above, not from the shoulder's side.
+    expect(stlHole(seat!.holes[0]!)).toMatchObject({ dir: [0, 0, 1], down: 0 });
+    expect(suggestItems(seat!)[0]).toEqual({ kind: "bearing", size: "608" });
+    for (const item of [{ kind: "bearing", size: "608" }, { kind: "hole", d: 22 }] as const) {
+      const r = await render(stlPartCode({ ...part, features: addStlFeature([], fitHoles(seat!, item, "press")) }));
+      expect(r.errors).toEqual([]);
+      const wide = findRoundHoles({ positions: r.positions! }).filter((h) => h.diameter > 20);
+      expect(wide).toHaveLength(1);
+      expect(wide[0]!.depth).toBeCloseTo(7, 1);
+      expect(wide[0]!.through).toBe(false);
     }
   });
 });

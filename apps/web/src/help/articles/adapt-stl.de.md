@@ -1,10 +1,9 @@
 # STL anpassen
-Du hast ein fertiges Modell, zum Beispiel von Printables, und ein Loch passt nicht oder fehlt.
-1. Tippe unter **Vorlagen** auf **STL anpassen** und wähle die Datei.
-2. Leg das Modell bei Bedarf mit **Ausrichten** richtig aufs Druckbett.
-3. Tippe in der 3D-Ansicht auf **+ Element** und wähle Loch, Magnet, Lager oder Schraube.
-4. Tippe auf ein markiertes Loch, um es zu ändern, oder auf die Fläche, in die ein neues soll.
-5. Gibt es das Loch mehrfach, nimmt „Alle … gleichen“ die anderen dazu.
-6. Stell Größe und Sitz mit den Reglern ein.
+Du hast ein fertiges Modell, von Printables oder einer KI, und ein Loch passt nicht oder fehlt.
+1. Tippe unter **Vorlagen** auf **STL anpassen** und wähle eine STL- oder 3MF-Datei.
+2. Tippe auf **Passung prüfen** und wähle, was in jedes Loch kommt. Partailor sagt dir, ob es auf deinem Drucker passt.
+3. **Passend machen** ändert alle Löcher dieser Größe. Feineinstellen kannst du mit den Reglern.
+4. Für ein neues Loch tippe in der 3D-Ansicht auf **+ Element**, wähle Loch, Magnet, Lager oder Schraube und tippe auf die Fläche. Auch markierte Löcher kannst du antippen.
+5. Leg das Modell bei Bedarf mit **Ausrichten** aufs Druckbett.
 
-**Tipp:** Am Handy findest du beide Knöpfe unter **Werkzeuge**. Wer den Code von Hand ändert, kann Elemente danach nur noch im Code ändern.
+**Tipp:** Am Handy sind **+ Element** und **Ausrichten** unter **Werkzeuge**. Partailor kennt nur die Lochgröße, was hineinkommt, ist ein Vorschlag. Wer den Code von Hand ändert, kann Elemente danach nur noch im Code ändern.

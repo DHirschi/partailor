@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026.12.56
+
+- **Fit check for models from elsewhere:** *Adapt an STL* lists all round holes of a downloaded or AI-made model, says
+  whether your screw, magnet or bearing fits on your printer, and changes them with one tap.
+- *Adapt an STL* also opens **3MF** files; if there are several parts in it, you choose one.
+- **Fixed:** changing a stepped hole, such as the seat of a bearing, no longer cuts away the shoulder below it.
+
 ## 2026.12.55
 
 - **Phone question:** on an iPhone, tapping an answer should no longer open Partailor; tapping the notification itself

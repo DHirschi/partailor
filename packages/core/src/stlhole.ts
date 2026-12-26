@@ -27,7 +27,7 @@ export interface RoundHole {
   clear: number;
   /** Length over which the wall goes all the way round (mm). */
   depth: number;
-  /** Open at both ends. */
+  /** Open at both ends, and not narrower behind one of them. */
   through: boolean;
   /**
    * Share of the circle that has a wall: 1, or less for a teardrop or a hole cut by an edge. Such a hole can be bored
@@ -363,17 +363,19 @@ export function findRoundHoles(soup: TriangleSoup): RoundHole[] {
     if (got.round < MIN_ROUND || depth < 0.2 || r < MIN_DIAMETER / 2) return [];
     const side = unit(Math.abs(axis[0]) < 0.9 ? cross(axis, [1, 0, 0]) : cross(axis, [0, 1, 0]));
     const other = cross(axis, side);
+    const clear = r * Math.cos(got.widest / 2);
+    /** Eight points around the hole at a distance from its axis, that far along `dir` from its middle. */
+    const around = (dir: Vec3, at: number, t: number) =>
+      Array.from({ length: 8 }, (_, i) => along(along(along(center, dir, t), side, Math.cos((i * Math.PI) / 4) * at), other, Math.sin((i * Math.PI) / 4) * at));
     const end = (dir: Vec3, slant: number): HoleEnd => {
+      // A narrower hole goes on behind: a bearing's seat ends at its shoulder, and nothing gets in from there.
+      const shoulder = around(dir, clear - Math.min(0.1, r * 0.1), depth / 2 - 0.05).filter((p) => firstHit(topo, p, dir, true) <= 0.2 + slant).length >= 6;
       // A floor may be a cone, from a drill or for printing without supports.
-      const open = firstHit(topo, center, dir) >= depth / 2 + r * 1.2 + 0.05;
+      const open = !shoulder && firstHit(topo, center, dir) >= depth / 2 + r * 1.2 + 0.05;
       if (!open) return { open, room: 0, slant: 0 };
       // From just inside the rim, so a ledge right at the end counts.
       let room = far;
-      for (let i = 0; i < 8; i++) {
-        const [c, s] = [Math.cos((i * Math.PI) / 4) * (r + 0.05), Math.sin((i * Math.PI) / 4) * (r + 0.05)];
-        const rim = along(along(along(center, dir, depth / 2 - 0.02), side, c), other, s);
-        room = Math.min(room, Math.max(0, firstHit(topo, rim, dir, true) - 0.02));
-      }
+      for (const rim of around(dir, r + 0.05, depth / 2 - 0.02)) room = Math.min(room, Math.max(0, firstHit(topo, rim, dir, true) - 0.02));
       return { open, room, slant };
     };
     const back: Vec3 = [-axis[0], -axis[1], -axis[2]];
@@ -384,7 +386,7 @@ export function findRoundHoles(soup: TriangleSoup): RoundHole[] {
       axis: turned ? back : axis,
       ends: turned ? [rear, front] : [front, rear],
       diameter: 2 * r,
-      clear: 2 * r * Math.cos(got.widest / 2),
+      clear: 2 * clear,
       depth,
       through: front.open && rear.open,
       round: got.round,

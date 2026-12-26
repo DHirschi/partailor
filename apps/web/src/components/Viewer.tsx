@@ -11,7 +11,6 @@ import { sectionRegions } from "../viewer/sectionCap";
 import { useTheme, type Theme } from "../theme";
 import { turnView } from "../viewer/keys";
 import { snapToCorner } from "../viewer/snap";
-import { useHoles } from "../viewer/useHoles";
 import { fixed } from "../num";
 import { Icon } from "./Icon";
 
@@ -45,8 +44,10 @@ export interface FeatureTools {
   editable: boolean;
   onAdd: (f: Omit<StlFeature, "n" | "sizes">) => void;
   onRemove: (f: StlFeature) => void;
-  /** The imported mesh's block, to find the holes the model already has. */
-  mesh: string;
+  /** The round holes the imported model already has; undefined while they are looked for. */
+  holes: RoundHole[] | undefined;
+  /** Holes to mark, as the fit check asks about them. */
+  marked: RoundHole[] | undefined;
   /** Changes further holes of the model together with this feature's. */
   onMoreHoles: (f: StlFeature, holes: StlHole[]) => void;
   /** Rotates the model (and its features). */
@@ -69,7 +70,7 @@ export function Viewer({ positions, bbox, onCanvas, viewKey = 0, features, print
   const { t, i18n } = useTranslation();
   const [placing, setPlacing] = useState<StlFeatureKind | null>(null);
   const [orienting, setOrienting] = useState(false);
-  const allHoles = useHoles(placing && features?.editable ? features.mesh : undefined);
+  const allHoles = placing && features?.editable ? features.holes : undefined;
   const list = features?.list;
   const freeHoles = useMemo(() => (allHoles && list ? allHoles.filter((h) => !holeInUse(h, list)) : []), [allHoles, list]);
   // Leaving an adapted STL ends placing and orienting.
@@ -268,6 +269,7 @@ export function Viewer({ positions, bbox, onCanvas, viewKey = 0, features, print
         )}
       </Bounds>
       {placing && freeHoles.flatMap((h, i) => ([0, 1] as const).filter((end) => h.ends[end].open).map((end) => <HoleMark key={`${i}-${end}`} hole={h} end={end} color={scene.measure} onPick={(e) => pickHole(e, h, end)} />))}
+      {!placing && features?.marked?.flatMap((h, i) => ([0, 1] as const).filter((end) => h.ends[end].open).map((end) => <HoleMark key={`m${i}-${end}`} hole={h} end={end} color={scene.measure} />))}
       {dims && bbox && <Dimensions bbox={bbox} label={(n) => mm(n)} color={scene.dim} />}
       {points.map((p, i) => (
         <mesh key={i} position={p}>
@@ -518,7 +520,7 @@ function surfacePoint(mesh: THREE.Mesh, point: THREE.Vector3, normal: THREE.Vect
 }
 
 /** A hole the model has, marked at one of its ends; the area to tap is a little wider for small ones. */
-function HoleMark({ hole, end, color, onPick }: { hole: RoundHole; end: 0 | 1; color: string; onPick: (e: ThreeEvent<MouseEvent>) => void }) {
+function HoleMark({ hole, end, color, onPick }: { hole: RoundHole; end: 0 | 1; color: string; onPick?: (e: ThreeEvent<MouseEvent>) => void }) {
   const { position, quaternion } = useMemo(() => {
     const out = new THREE.Vector3(...hole.axis).multiplyScalar(end ? -1 : 1);
     return {
@@ -529,10 +531,12 @@ function HoleMark({ hole, end, color, onPick }: { hole: RoundHole; end: 0 | 1; c
   const r = hole.diameter / 2;
   return (
     <group position={position} quaternion={quaternion}>
-      <mesh onClick={onPick}>
-        <circleGeometry args={[r + Math.min(1.5, r / 2), 32]} />
-        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
-      </mesh>
+      {onPick && (
+        <mesh onClick={onPick}>
+          <circleGeometry args={[r + Math.min(1.5, r / 2), 32]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
+      )}
       <mesh raycast={() => null}>
         <circleGeometry args={[r, 48]} />
         <meshBasicMaterial color={color} toneMapped={false} transparent opacity={0.85} depthWrite={false} />

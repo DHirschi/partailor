@@ -1152,3 +1152,35 @@ dialog.share-dialog { width: min(420px, calc(100vw - 24px)); }
   button.link::after, .header-actions button::after { content: ""; position: absolute; inset: -5px -2px; }
   .header-actions .status::after { inset: -12px -10px; }
 }
+/* The fit check of an adapted STL */
+.fit-check { margin-bottom: 8px; border: 1px solid var(--border); border-radius: var(--radius); }
+.fit-check-open { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; padding: 10px 12px; border: 0; background: none; text-align: left; font-size: 13px; }
+.fit-check-open strong { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); white-space: nowrap; }
+.fit-check-open[aria-expanded="true"] .icon { transform: rotate(180deg); }
+.fit-check > p { padding: 0 12px; }
+.fit-check ul { list-style: none; margin: 0; padding: 0; }
+.fit-check li { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--border); }
+.fit-check-hole, .fit-check-result { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
+.fit-check-hole button { font-weight: 600; font-variant-numeric: tabular-nums; }
+.fit-check-choice { display: flex; flex-wrap: wrap; gap: 6px; }
+.fit-check-choice select, .fit-check-own input { min-width: 0; font: inherit; font-size: 13px; padding: 7px 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); }
+.fit-check-choice select { flex: 1 1 90px; }
+.fit-check-choice select:first-child { flex: 3 1 180px; }
+.fit-check-own { display: flex; align-items: center; gap: 4px; }
+.fit-check-own input { width: 72px; }
+.fit-check-result .primary { padding: 6px 12px; }
+.fit-check .fit-check-changed li { flex-direction: row; align-items: center; font-size: 13px; }
+.fit-check-changed button { margin-left: auto; }
+.model-pick ul { list-style: none; margin: 0; padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 8px; }
+.model-pick li button { width: 100%; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px 12px; text-align: left; padding: 10px 12px; }
+@media (pointer: coarse) {
+  .fit-check-choice select, .fit-check-own input, .fit-check-result .primary, .fit-check-hole button, .fit-check-changed button { min-height: 40px; }
+}
+/* On a phone held upright the model stays in sight while the list below it scrolls. */
+@media (max-width: 800px) and (orientation: portrait) {
+  .app.pane-none:has(.fit-check-open[aria-expanded="true"]) { grid-template-rows: auto auto 30vh auto; }
+  .app.pane-none:has(.fit-check-open[aria-expanded="true"]) .stage:not(.stage-fullscreen) {
+    grid-row: 3 / 5; position: sticky; top: calc(52px + env(safe-area-inset-top)); align-self: start; height: 30vh; z-index: 6; border-bottom: 1px solid var(--border);
+  }
+  .app.pane-none:has(.fit-check-open[aria-expanded="true"]) .stage .overlay { display: none; }
+}
