@@ -6,3 +6,4 @@ data/
 apps/web/public/vendor/
 .DS_Store
 dist-static/
+__pycache__/

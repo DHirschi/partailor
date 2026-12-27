@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no" ?>
+<!-- SPDX-License-Identifier: MIT -->
+<package format="1" xmlns="https://wiki.freecad.org/Package_Metadata">
+    <name>Partailor</name>
+    <description>Holes, pegs and pockets that fit the first time: dimensions follow your 3D printer's calibrated clearances.</description>
+    <version>0.1.0</version>
+    <date>2026-12-27</date>
+    <maintainer email="noreply@github.com">DHirschi</maintainer>
+    <license file="LICENSE">MIT</license>
+    <url type="repository" branch="main">https://github.com/DHirschi/partailor-freecad</url>
+    <url type="bugtracker">https://github.com/dhirschi/partailor/issues</url>
+    <url type="readme">https://github.com/DHirschi/partailor-freecad/blob/main/README.md</url>
+    <icon>freecad/partailor/resources/icons/partailor.svg</icon>
+    <content>
+        <workbench>
+            <name>Partailor</name>
+            <classname>PartailorWorkbench</classname>
+            <subdirectory>./</subdirectory>
+            <tag>3d printing</tag>
+            <tag>tolerance</tag>
+            <tag>clearance</tag>
+            <tag>fit</tag>
+            <freecadmin>1.0.0</freecadmin>
+        </workbench>
+    </content>
+</package>
