@@ -358,6 +358,7 @@ export function findRoundHoles(soup: TriangleSoup): RoundHole[] {
 
   const { size } = boundingBox(soup.positions);
   const far = Math.hypot(...size);
+  // Holes that are closed at both ends are left out: nothing gets in.
   return walls.flatMap(({ axis, center, r, got }): RoundHole[] => {
     const depth = got.to - got.from;
     if (got.round < MIN_ROUND || depth < 0.2 || r < MIN_DIAMETER / 2) return [];
@@ -367,19 +368,20 @@ export function findRoundHoles(soup: TriangleSoup): RoundHole[] {
     /** Eight points around the hole at a distance from its axis, that far along `dir` from its middle. */
     const around = (dir: Vec3, at: number, t: number) =>
       Array.from({ length: 8 }, (_, i) => along(along(along(center, dir, t), side, Math.cos((i * Math.PI) / 4) * at), other, Math.sin((i * Math.PI) / 4) * at));
-    const end = (dir: Vec3, slant: number): HoleEnd => {
-      // A narrower hole goes on behind: a bearing's seat ends at its shoulder, and nothing gets in from there.
+    const end = (dir: Vec3, slant: number): HoleEnd & { closed: boolean } => {
+      // A floor, or a narrower hole goes on behind: a bearing's seat ends at its shoulder, and nothing gets in from there.
       const shoulder = around(dir, clear - Math.min(0.1, r * 0.1), depth / 2 - 0.05).filter((p) => firstHit(topo, p, dir, true) <= 0.2 + slant).length >= 6;
       // A floor may be a cone, from a drill or for printing without supports.
       const open = !shoulder && firstHit(topo, center, dir) >= depth / 2 + r * 1.2 + 0.05;
-      if (!open) return { open, room: 0, slant: 0 };
+      if (!open) return { open, room: 0, slant: 0, closed: shoulder };
       // From just inside the rim, so a ledge right at the end counts.
       let room = far;
       for (const rim of around(dir, r + 0.05, depth / 2 - 0.02)) room = Math.min(room, Math.max(0, firstHit(topo, rim, dir, true) - 0.02));
-      return { open, room, slant };
+      return { open, room, slant, closed: false };
     };
     const back: Vec3 = [-axis[0], -axis[1], -axis[2]];
-    const [front, rear] = [end(axis, got.last - got.to), end(back, got.from - got.first)];
+    const [{ closed: c1, ...front }, { closed: c2, ...rear }] = [end(axis, got.last - got.to), end(back, got.from - got.first)];
+    if (c1 && c2) return [];
     const turned = !front.open && rear.open;
     return [{
       center,

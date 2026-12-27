@@ -20,9 +20,9 @@ export function ModelPick({ models, onPick, onClose }: { models: Model3mf[]; onP
       <ul>
         {models.map((m, i) => (
           <li key={i}>
-            <button onClick={() => { ref.current?.close(); onPick(m); }}>
+            <button disabled={!!m.tooBig} onClick={() => { ref.current?.close(); onPick(m); }}>
               <strong>{m.name || t("stl.unnamed", { n: i + 1 })}</strong>
-              <span className="muted small">{m.size.map((v) => fixed(v, 1)).join(" × ")} mm</span>
+              <span className="muted small">{m.tooBig ? t("stl.tooBig") : `${m.size.map((v) => fixed(v, 1)).join(" × ")} mm`}</span>
             </button>
           </li>
         ))}

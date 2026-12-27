@@ -106,14 +106,16 @@ export function FitCheck({ holes, features, profile, onFit, onRemove, onMark }: 
           <div className="fit-check-result" role="status">
             <span className={`badge ${check.verdict === "fits" ? "badge-ok" : "badge-warn"}`} data-testid="fit-check-verdict">{t(`fitCheck.verdict.${check.verdict}`)}</span>
             <span className="small">
-              {check.verdict === "shallow"
-                ? t("fitCheck.shallow", { has: fixed(g.depth, 1), needs: fixed(STOCK.find((p) => "size" in item && p.name === item.size)!.h, 1) })
+              {check.verdict === "blind"
+                ? t("fitCheck.blind", { has: fixed(g.depth, 1) })
+                : check.verdict === "shallow"
+                ? t("fitCheck.shallow", { has: fixed(g.depth, 1), needs: fixed(check.minDepth!, 1) })
                 : t(check.verdict === "fits" ? "fitCheck.has" : "fitCheck.needs", { has: fixed(check.has, 2), needs: fixed(check.needs, 2) })}
             </span>
             {check.verdict !== "fits" && (check.fixable ? (
               <button className="primary" onClick={() => onFit(fitHoles(g, item, fit))} data-testid="fit-check-fix">{t("fitCheck.fix")}</button>
             ) : (
-              <span className="muted small">{t("viewer.holeWider")}</span>
+              <span className="muted small">{t(check.verdict === "loose" ? "viewer.holeWider" : "fitCheck.notDeeper")}</span>
             ))}
           </div>
         )}

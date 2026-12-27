@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026.12.57
+
+- **Fit check looks at the depth too:** it says when a screw cannot get through a hole, or a hole is too shallow for an
+  insert or a bearing. An own diameter such as 6.35 mm is cut exactly.
+- **Fixed:** the fit check no longer disappears when you change print settings, no longer hides errors and the stop
+  button on a phone, and one hole open at the side no longer blocks *Make it fit* for the others.
+- **Fixed:** **3MF** files with many parts open; only a part that is too big itself cannot be chosen.
+
 ## 2026.12.56
 
 - **Fit check for models from elsewhere:** *Adapt an STL* lists all round holes of a downloaded or AI-made model, says

@@ -6,6 +6,7 @@
  * the end, which the code view and the AI see as a single placeholder line.
  */
 import type { TriangleSoup } from "./mesh.js";
+import { takePrintLine } from "./print.js";
 import type { RoundHole } from "./stlhole.js";
 import { STOCK, stockOptions } from "./stock.js";
 
@@ -44,7 +45,7 @@ export interface StlFeature {
   /** Set when it changes holes of the model instead of cutting a new one; `pos` and `dir` are then the first one's. */
   holes?: StlHole[];
   /** What its settings start with, when that was chosen beforehand (the fit check): the sliders go on from there. */
-  start?: { d?: number; size?: string; fit?: string; type?: string };
+  start?: { d?: number; size?: string; fit?: string; type?: string; /** `d` is not a multiple of 0.1 mm from 1 mm on. Missing in older parts: their code stays the same. */ exact?: true };
 }
 
 export interface StlMesh {
@@ -60,6 +61,8 @@ export interface StlPart {
   /** Size of the imported mesh after centring, for the slider ranges. */
   size: Vec3;
   features: StlFeature[];
+  /** The `// @print` line, if the part has print settings. */
+  print?: string;
   mesh: string;
 }
 
@@ -273,7 +276,7 @@ function featureParams(f: StlFeature, size: Vec3): string[] {
     case "hole":
       return [
         "// Diameter of the object that goes in (mm)",
-        `${p}_d = ${num(round(start.d ?? old ?? 8, 0.1))}; // [1:0.1:${Math.max(60, Math.ceil((old ?? 0) * 1.5), Math.ceil(start.d ?? 0))}]`,
+        `${p}_d = ${num(round(start.d ?? old ?? 8, start.exact ? 0.001 : 0.1))}; // [${start.exact && start.d! < 1 ? "0.5" : "1"}:${start.exact ? "0.01" : "0.1"}:${Math.max(60, Math.ceil((old ?? 0) * 1.5), Math.ceil(start.d ?? 0))}]`,
         "// How it fits",
         `${p}_fit = "${start.fit ?? "slide"}"; // [loose:Loose, slide:Slides, press:Press fit]`,
         ...depth("Depth"),
@@ -438,6 +441,7 @@ const DE: Record<string, string> = {
 export function stlPartCode(part: StlPart): string {
   const meta = { name: part.name, size: part.size, features: part.features };
   const out = [
+    ...(part.print ? [part.print] : []),
     `// Adapted STL: ${part.name.replace(/[\r\n]/g, " ")}`,
     "// The imported model with fitted holes, magnet pockets and screw holes cut in. Add more with",
     '// "+ Feature" in the 3D view; editing this code by hand turns that off.',
@@ -486,16 +490,19 @@ export function parseStlPart(code: string): StlPart | undefined {
   try {
     const meta = JSON.parse(m[1]!) as Omit<StlPart, "mesh">;
     if (typeof meta.name !== "string" || !Array.isArray(meta.features) || !Array.isArray(meta.size)) return undefined;
-    return { name: meta.name, size: meta.size, features: meta.features, mesh };
+    const print = takePrintLine(code).line;
+    return { name: meta.name, size: meta.size, features: meta.features, ...(print === undefined ? {} : { print }), mesh };
   } catch {
     return undefined;
   }
 }
 
-/** True when the code is exactly what the generator writes, so features can be added and removed. */
+/** True when the code is exactly what the generator writes, print settings aside, so features can be added and removed. */
 export function isGeneratedStlPart(code: string): boolean {
   const part = parseStlPart(code);
-  return !!part && stlPartCode(part) === code;
+  if (!part) return false;
+  const { print: _, ...bare } = part;
+  return stlPartCode(bare) === takePrintLine(code).rest;
 }
 
 /** Next free number for a feature of this kind. */

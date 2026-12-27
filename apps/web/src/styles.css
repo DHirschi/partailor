@@ -1182,5 +1182,7 @@ dialog.share-dialog { width: min(420px, calc(100vw - 24px)); }
   .app.pane-none:has(.fit-check-open[aria-expanded="true"]) .stage:not(.stage-fullscreen) {
     grid-row: 3 / 5; position: sticky; top: calc(52px + env(safe-area-inset-top)); align-self: start; height: 30vh; z-index: 6; border-bottom: 1px solid var(--border);
   }
-  .app.pane-none:has(.fit-check-open[aria-expanded="true"]) .stage .overlay { display: none; }
+  /* No room for the size and the render time; errors, warnings and the stop button stay. */
+  .app.pane-none:has(.fit-check-open[aria-expanded="true"]) .stage:not(.stage-fullscreen) .overlay:not(:has(> :not(:first-child):not(.muted))),
+  .app.pane-none:has(.fit-check-open[aria-expanded="true"]) .stage:not(.stage-fullscreen) .overlay > :is(:first-child, .muted) { display: none; }
 }

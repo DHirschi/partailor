@@ -81,6 +81,13 @@ export function parsePrintSettings(code: string, nozzle: Nozzle = DEFAULT_NOZZLE
   return { settings, found: true };
 }
 
+/** The code without its `// @print` line, and that line. */
+export function takePrintLine(code: string): { line?: string; rest: string } {
+  const m = LINE.exec(code);
+  if (!m) return { rest: code };
+  return { line: m[0], rest: code.slice(0, m.index) + code.slice(m.index + m[0].length).replace(/^\n/, "") };
+}
+
 export function printLine(s: PrintSettings): string {
   return `// @print layer=${s.layer} walls=${s.walls} infill=${s.infill}% pattern=${s.pattern} support=${s.support} brim=${s.brim}`;
 }

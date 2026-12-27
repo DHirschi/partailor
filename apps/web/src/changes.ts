@@ -19,6 +19,19 @@ export type ChangeItem = string | { text: string; article: string };
 
 export const CHANGES: Change[] = [
   {
+    id: "2026-12-27-2",
+    en: [
+      { text: "The fit check now also looks at the depth: it says when a screw cannot get through a hole, or a hole is too shallow for an insert or a bearing. An own diameter such as 6.35 mm is cut exactly.", article: "adapt-stl" },
+      { text: "The fit check stays when you change print settings, and on a phone it no longer hides errors and the stop button.", article: "adapt-stl" },
+      { text: "3MF files with many parts now open: only a part that is too big itself cannot be chosen.", article: "adapt-stl" },
+    ],
+    de: [
+      { text: "Die Passungsprüfung achtet jetzt auch auf die Tiefe: Sie sagt dir, wenn eine Schraube nicht durch ein Loch kommt oder ein Loch für Einschmelzmutter oder Lager zu flach ist. Ein eigener Durchmesser wie 6,35 mm wird genau geschnitten.", article: "adapt-stl" },
+      { text: "Die Passungsprüfung bleibt, wenn du Druckeinstellungen änderst, und verdeckt am Handy keine Fehler und keinen Stopp-Knopf mehr.", article: "adapt-stl" },
+      { text: "3MF-Dateien mit vielen Teilen lassen sich öffnen: Nur ein Teil, das selbst zu groß ist, kannst du nicht wählen.", article: "adapt-stl" },
+    ],
+  },
+  {
     id: "2026-12-27",
     en: [
       { text: "Fit check for models from elsewhere: Partailor lists all round holes of a downloaded or AI-made model, says whether your screw, magnet or bearing fits on your printer, and changes them with one tap.", article: "adapt-stl" },

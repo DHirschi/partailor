@@ -53,6 +53,24 @@ describe("findRoundHoles", () => {
     expect(find(wall(4, 0, 10), floor(10))[0]!.axis[2]).toBeCloseTo(-1, 4);
   });
 
+  it("leaves out a wide section nothing can get into", () => {
+    const ring = (r: number, R: number, z: number) => {
+      const out: number[] = [];
+      for (let i = 0; i < 48; i++) {
+        const at = (rr: number, k: number): P => [rr * Math.cos((2 * Math.PI * k) / 48), rr * Math.sin((2 * Math.PI * k) / 48), z];
+        out.push(...quad(at(r, i), at(R, i), at(R, i + 1), at(r, i + 1)));
+      }
+      return out;
+    };
+    const widths = (...parts: number[][]) => find(...parts).map((h) => Math.round(h.diameter)).sort((a, b) => a - b);
+    const neck = [wall(2, 10, 15), flip(ring(2, 5, 10))];
+    expect(widths(wall(2, 0, 5), ring(2, 5, 5), wall(5, 5, 10), ...neck)).toEqual([4, 4]);
+    // The same behind a neck on one side only, with a floor.
+    expect(widths(floor(5), wall(5, 5, 10), ...neck)).toEqual([4]);
+    // A pocket close to a wall: a flat magnet still gets in from the side.
+    expect(widths(floor(5), wall(5, 5, 10), flip(floor(14)))).toEqual([10]);
+  });
+
   it("finds coarse holes down to an octagon, not a hexagon", () => {
     expect(find(wall(4, 0, 10, { n: 8 }))[0]!.diameter).toBeCloseTo(8, 2);
     expect(find(wall(4, 0, 10, { n: 6 }))).toEqual([]);

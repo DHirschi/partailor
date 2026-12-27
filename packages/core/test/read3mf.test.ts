@@ -65,6 +65,17 @@ describe("reading a 3MF", () => {
     expect(boundingBox(m!.mesh.positions).max[0]).toBeCloseTo(10, 5);
   });
 
+  it("counts triangles per object, and marks one that is too big instead of refusing the file", () => {
+    // Objects of 4 · 50,000 and 4 · 70,000 triangles, put together from smaller ones.
+    const times = (id: number, child: number, n: number) => `<object id="${id}" name="o${id}"><components>${`<component objectid="${child}"/>`.repeat(n)}</components></object>`;
+    const resources = `<object id="1">${tetra()}</object>${times(2, 1, 1000)}${[3, 4, 5, 6, 7, 8].map((id) => times(id, 2, 50)).join("")}${times(9, 2, 70)}`;
+    const items = (...ids: number[]) => ids.map((id) => `<item objectid="${id}"/>`).join("");
+    const models = read3mf(single(resources, items(3, 9, 4, 5, 6, 7, 8)));
+    expect(models.map((m) => [m.name, !!m.tooBig])).toEqual([["o3", false], ["o9", true], ["o4", false], ["o5", false], ["o6", false], ["o7", false], ["o8", false]]);
+    expect(models[2]!.mesh.positions).toHaveLength(200_000 * 9);
+    expect(() => read3mf(single(resources, items(9)))).toThrow("too_big");
+  }, 60_000);
+
   it("refuses what is no 3MF, has no shape, or never ends", () => {
     expect(() => read3mf(strToU8("solid x"))).toThrow("invalid");
     expect(() => read3mf(file({ "a.txt": "x" }))).toThrow("invalid");

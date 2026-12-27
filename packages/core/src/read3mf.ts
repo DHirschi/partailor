@@ -5,6 +5,7 @@
  */
 import { strFromU8, unzipSync } from "fflate";
 import type { TriangleSoup } from "./mesh.js";
+import { MAX_STL_TRIANGLES } from "./stlpart.js";
 
 export interface Model3mf {
   name: string;
@@ -13,12 +14,15 @@ export interface Model3mf {
   size: [number, number, number];
   /** Helper volumes left out, negative parts among them. */
   skipped: number;
+  /** Too many triangles to adapt: no mesh and no size, only for telling the user. */
+  tooBig?: true;
 }
 
 const UNIT: Record<string, number> = { micron: 0.001, millimeter: 1, centimeter: 10, inch: 25.4, foot: 304.8, meter: 1000 };
 /** Unpacked, all model files together: more would fill a phone's memory. */
 const MAX_UNPACKED = 120_000_000;
-const MAX_TRIANGLES = 1_000_000;
+/** Of all objects together: a small file can place the same shape again and again. */
+const MAX_TRIANGLES = 3_000_000;
 const MAX_DEPTH = 16;
 
 /** Row-major 3×4: x' = x·m0 + y·m3 + z·m6 + m9, as 3MF writes it. */
@@ -54,7 +58,10 @@ interface Shape {
   body: string;
 }
 
-/** The objects a 3MF's build places, each once, in the order they are placed. Throws "invalid", "empty" or "too_big". */
+/**
+ * The objects a 3MF's build places, each once, in the order they are placed. One with too many triangles is only
+ * marked, unless there is no other. Throws "invalid", "empty" or "too_big".
+ */
 export function read3mf(data: Uint8Array): Model3mf[] {
   let files: Record<string, Uint8Array>;
   let unpacked = 0;
@@ -114,7 +121,7 @@ export function read3mf(data: Uint8Array): Model3mf[] {
       for (const m of shape.body.matchAll(/<(?:\w+:)?triangle\b([^>]*)>/g)) {
         const n = i++;
         if (helpers.some(([a, b]) => n >= a && n <= b)) continue;
-        if (++triangles > MAX_TRIANGLES) throw new Error("too_big");
+        if (++triangles > MAX_TRIANGLES || out.length >= MAX_STL_TRIANGLES * 9) throw new Error("too_big");
         for (const v of order) {
           const k = Number(attribute(m[1]!, v)) * 3;
           if (!(k >= 0 && k < points.length)) throw new Error("invalid");
@@ -144,7 +151,15 @@ export function read3mf(data: Uint8Array): Model3mf[] {
     if (!id || seen.has(`${file}#${id}`)) continue;
     seen.add(`${file}#${id}`);
     const corners: number[] = [];
-    const skipped = collect(file, id, transformOf(m[1]!), corners, id);
+    const name = (settings.names.get(id) ?? shapesOf(file).get(id)?.name ?? "").trim().replace(/\.(stl|3mf|obj|stp|step)$/i, "");
+    let skipped: number;
+    try {
+      skipped = collect(file, id, transformOf(m[1]!), corners, id);
+    } catch (e) {
+      if ((e as Error).message !== "too_big" || triangles > MAX_TRIANGLES) throw e;
+      out.push({ name, mesh: { positions: new Float32Array(0) }, size: [0, 0, 0], skipped: 0, tooBig: true });
+      continue;
+    }
     if (!corners.length) continue;
     if (!corners.every(Number.isFinite)) throw new Error("invalid");
     const min = [Infinity, Infinity, Infinity];
@@ -154,7 +169,7 @@ export function read3mf(data: Uint8Array): Model3mf[] {
       max[i % 3] = Math.max(max[i % 3]!, v);
     });
     out.push({
-      name: (settings.names.get(id) ?? shapesOf(file).get(id)?.name ?? "").trim().replace(/\.(stl|3mf|obj|stp|step)$/i, ""),
+      name,
       // From its own corner: far out on the plate a 32-bit number is too coarse for small holes.
       mesh: { positions: Float32Array.from(corners, (v, i) => v - min[i % 3]!) },
       size: [max[0]! - min[0]!, max[1]! - min[1]!, max[2]! - min[2]!],
@@ -162,6 +177,7 @@ export function read3mf(data: Uint8Array): Model3mf[] {
     });
   }
   if (!out.length) throw new Error("empty");
+  if (out.every((m) => m.tooBig)) throw new Error("too_big");
   return out;
 }
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseCustomizer } from "../src/customizer.js";
+import { DEFAULT_PRINT, printLine, setPrintSettings } from "../src/print.js";
 import { addStlFeature, faceDown, isGeneratedStlPart, joinMesh, orientStlPart, quarterTurn, type Mat3, type StlPart, meshBlock, newStlPart, nextFeatureNumber, parseStlPart, splitMesh, stlPartCode, stlPartMesh, stlHole, sameHoles, holeInUse, type StlFeature } from "../src/stlpart.js";
 import type { RoundHole } from "../src/stlhole.js";
 import { parseTranslations } from "../src/translations.js";
@@ -62,6 +63,20 @@ describe("adapted STL part code", () => {
     expect(isGeneratedStlPart(code)).toBe(true);
     expect(isGeneratedStlPart(code.replace("difference() {", "difference() { // mine"))).toBe(false);
     expect(parseStlPart("cube(1);")).toBeUndefined();
+  });
+
+  it("stays adaptable with print settings, and keeps them", () => {
+    const line = printLine({ ...DEFAULT_PRINT, walls: 5 });
+    const printed = setPrintSettings(code, { ...DEFAULT_PRINT, walls: 5 });
+    expect(isGeneratedStlPart(printed)).toBe(true);
+    expect(isGeneratedStlPart(printed.replace("difference() {", "difference() { // mine"))).toBe(false);
+    const read = parseStlPart(printed)!;
+    for (const next of [stlPartCode({ ...read, features: [] }), stlPartCode(orientStlPart(read, quarterTurn(2)))]) {
+      expect(next.match(/@print.*/g)).toEqual([line.slice(3)]);
+      expect(isGeneratedStlPart(next)).toBe(true);
+    }
+    // Moved elsewhere by hand, it is still only a print setting.
+    expect(isGeneratedStlPart(code.replace("include <partailor.scad>", `include <partailor.scad>\n${line}`))).toBe(true);
   });
 
   it("gives each feature a Customizer group with sliders for its position", () => {
