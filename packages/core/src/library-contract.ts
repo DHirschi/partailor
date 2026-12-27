@@ -4,7 +4,7 @@
  * a fresh, empty store each time.
  */
 import { beforeEach, describe, expect, it } from "vitest";
-import type { LibraryStore, VersionInput } from "./library.js";
+import { ConflictError, type LibraryStore, type VersionInput } from "./library.js";
 import { defaultProfile, undoLastChange, withHistory } from "./profile.js";
 
 const PLA = defaultProfile("PLA");
@@ -349,6 +349,50 @@ export function libraryContract(name: string, make: () => Promise<LibraryStore>)
       await expect(store.putCosts({ perKg: { PLA: -1 } })).rejects.toThrow(/costs/);
       expect(await store.putCosts({ currency: "€", perKg: {} })).toMatchObject({ currency: "€", perKg: {} });
       expect((await store.getCosts()).perKwh).toBeUndefined();
+    });
+
+    describe("profiles changed in two places", () => {
+      const stored = async (id: string) => (await store.listProfiles()).find((p) => p.id === id);
+
+      it("refuses a change to a profile that is stored differently meanwhile", async () => {
+        const seen = await store.putProfile(PLA);
+        await store.putProfile({ ...seen, holeComp: 0.2 }, seen);
+        await expect(store.putProfile({ ...seen, holeComp: 0.3 }, seen)).rejects.toThrow(ConflictError);
+        expect((await stored(PLA.id))!.holeComp).toBe(0.2);
+      });
+
+      it("takes a change to a profile as it was listed", async () => {
+        await store.putProfile({ ...PLA, holes: { through: { M3: 0.2 } }, calibratedAt: { printed: "2026-12-01T10:00:00.000Z" } });
+        const seen = (await stored(PLA.id))!;
+        await store.putProfile({ ...seen, holeComp: 0.25 }, seen);
+        expect((await stored(PLA.id))!.holeComp).toBe(0.25);
+      });
+
+      it("refuses a new profile when there is one already, and a change to a deleted one", async () => {
+        const seen = await store.putProfile(PLA, null);
+        await expect(store.putProfile(PLA, null)).rejects.toThrow(ConflictError);
+        await store.deleteProfile(PLA.id);
+        await expect(store.putProfile(PLA, seen)).rejects.toThrow(ConflictError);
+        expect(await store.listProfiles()).toEqual([]);
+      });
+
+      it("stores nothing but the profile", async () => {
+        await store.putProfile(PLA, null);
+        expect(await stored(PLA.id)).not.toHaveProperty("expected");
+      });
+    });
+
+    it("lists the profiles with ratings a profile learns from, each once, saved or not", async () => {
+      expect(await store.ratedProfiles()).toEqual([]);
+      const a = await store.createPart("A", v());
+      await store.addFeedback(a.id, 1, { rating: "tight", mate: "printed", fit: "slide" });
+      await store.addFeedback(a.id, 1, { rating: "fits", mate: "printed", fit: "slide" });
+      const b = await store.createPart("B", v("cube(1);", { profile: PETG }));
+      await store.addFeedback(b.id, 1, { rating: "fits" }); // names no fit
+      expect(await store.ratedProfiles()).toEqual([PLA.id]);
+      await store.addProbeRating(PETG.id, { kind: "gap", size: [], fit: "slide", mate: "printed", clearance: 0.4, rating: "fits" });
+      await store.addProbeRating(PLA.id, { kind: "gap", size: [], fit: "slide", mate: "printed", clearance: 0.4, rating: "fits" });
+      expect(await store.ratedProfiles()).toEqual([PETG.id, PLA.id].sort());
     });
 
     describe("backup", () => {

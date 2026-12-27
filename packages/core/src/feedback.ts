@@ -111,6 +111,12 @@ export function suggestProfile(profile: FitProfile, feedback: FitFeedback[]): Pr
   return { profile: next, changes };
 }
 
+/** The profile with a suggestion's clearances; everything else stays as it is now, not as it was when it was suggested. */
+export function applySuggestion(current: FitProfile, suggestion: Pick<ProfileSuggestion, "profile">): FitProfile {
+  const { printed, external, thread } = suggestion.profile;
+  return { ...current, printed, external, ...(thread ? { thread } : {}) };
+}
+
 /** Pushes neighbours so that loose > slide > press holds with MIN_SPACING. */
 function keepOrder(before: FitTable, t: FitTable, mate: Mate, changes: FitChange[]) {
   const moved = (fit: Fit) => changes.find((c) => c.mate === mate && c.fit === fit && !c.followsFrom);

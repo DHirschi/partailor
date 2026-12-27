@@ -2,7 +2,7 @@ import fastifyStatic from "@fastify/static";
 import Fastify, { type FastifyInstance } from "fastify";
 import fs from "node:fs";
 import path from "node:path";
-import { defaultProfile, InputError, toProfileScad } from "@partailor/core";
+import { ConflictError, defaultProfile, InputError, toProfileScad } from "@partailor/core";
 import { registerAmsRoutes } from "./ams.js";
 import { registerCardRoutes } from "./card.js";
 import { registerPrintAskRoutes } from "./printask.js";
@@ -34,6 +34,7 @@ export async function buildApp(opts: AppOptions = {}): Promise<FastifyInstance> 
   // Validation problems become 400s; everything else stays a 500 without details.
   app.setErrorHandler((err, req, reply) => {
     if (err instanceof InputError) return reply.code(400).send({ error: "invalid", message: err.message });
+    if (err instanceof ConflictError) return reply.code(409).send({ error: "changed_elsewhere", message: err.message });
     if (err instanceof SettingsDamagedError) return reply.code(503).send({ error: "settings_damaged" });
     const status = (err as { statusCode?: number }).statusCode;
     if (status && status < 500) return reply.code(status).send({ error: "bad_request", message: (err as Error).message });

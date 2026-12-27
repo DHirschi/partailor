@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { exportBackup, restoreBackup } from "./backup.js";
-import { checkName, checkTags, type ProbeRatingInput } from "@partailor/core";
+import { checkName, checkTags, type FitProfile, type ProbeRatingInput } from "@partailor/core";
 import type { FeedbackInput, Store, VersionInput } from "./store.js";
 
 interface PartParams {
@@ -16,6 +16,7 @@ export async function registerLibraryRoutes(app: FastifyInstance, store: Store) 
   const versionNo = (n: string) => (/^\d+$/.test(n) ? Number(n) : NaN);
 
   app.get("/api/profiles", async () => store.listProfiles());
+  app.get("/api/rated-profiles", async () => store.ratedProfiles());
   app.get<{ Params: PartParams }>("/api/profiles/:id/feedback", async (req) => store.profileFeedback(req.params.id));
   app.get<{ Params: PartParams }>("/api/profiles/:id/probe-ratings", async (req) => store.probeRatings(req.params.id));
   app.post<{ Params: PartParams; Body: ProbeRatingInput }>("/api/profiles/:id/probe-ratings", async (req, reply) =>
@@ -25,9 +26,10 @@ export async function registerLibraryRoutes(app: FastifyInstance, store: Store) 
     store.deleteProbeRating(req.params.id) ? reply.code(204).send() : notFound(reply),
   );
   app.put<{ Params: PartParams; Body: unknown }>("/api/profiles/:id", async (req, reply) => {
-    const body = req.body as { id?: string } | undefined;
+    // `seen` beside the profile's own fields: the stored one the change was made to (null: there was none).
+    const body = req.body as { id?: string; seen?: FitProfile | null } | undefined;
     if (body?.id !== req.params.id) return reply.code(400).send({ error: "id_mismatch" });
-    return store.putProfile(body);
+    return store.putProfile(body, body.seen);
   });
   app.delete<{ Params: PartParams }>("/api/profiles/:id", async (req, reply) =>
     store.deleteProfile(req.params.id) ? reply.code(204).send() : notFound(reply),

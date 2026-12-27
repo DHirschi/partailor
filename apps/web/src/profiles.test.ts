@@ -1,6 +1,8 @@
-import { defaultProfile, findProfile, startingProfileInfo } from "@partailor/core";
+import "fake-indexeddb/auto";
+import { defaultProfile, findProfile, startingProfileInfo, type FitProfile } from "@partailor/core";
 import { expect, it } from "vitest";
-import { currentProfile, madeForOther, movedProfiles, renamedMaterial, nozzleOfPrinter, withNozzle } from "./profiles";
+import { BrowserLibrary } from "./library/browser";
+import { changeProfiles, currentProfile, madeForOther, movedProfiles, ratedUnderNewName, renamedMaterial, nozzleOfPrinter, withNozzle } from "./profiles";
 
 it("takes a renamed printer's profiles along under their old ids", () => {
   const pla = { ...defaultProfile("PLA", "Old"), holeComp: 0.3 };
@@ -74,4 +76,85 @@ it("finds today's profile and printer of a part in an own material", () => {
   expect(currentProfile([defaultProfile("PETG", "A"), now], cf(), list)).toEqual({ ...now, material: "ABS/ASA" });
   expect(currentProfile([defaultProfile("PETG", "A")], cf(), [])).toMatchObject({ material: "PETG", ownMaterial: "PETG-CF" });
   expect(madeForOther(cf(), [{ ...cf(), printer: "B" }], "B", 0.4)).toBeUndefined();
+});
+
+/** A library in which another device saves `other` right after each of the first `times` lists. */
+async function busyLibrary(name: string, other: FitProfile, times: number) {
+  const lib = await BrowserLibrary.open(name);
+  return {
+    lib,
+    raced: {
+      listProfiles: async () => {
+        const list = await lib.listProfiles();
+        if (times-- > 0) await lib.putProfile({ ...other, holeComp: 0.2 + times / 1000 });
+        return list;
+      },
+      putProfile: lib.putProfile.bind(lib),
+    },
+  };
+}
+
+it("keeps what another device saved between reading and writing a profile", async () => {
+  const pla = defaultProfile("PLA", "A");
+  const { lib, raced } = await busyLibrary("race", pla, 1);
+  const at = { calibratedAt: { printed: "2026-12-27T10:00:00.000Z" } };
+  await changeProfiles(raced, (all) => [{ ...(all[0] ?? pla), ...at }]);
+  expect(await lib.listProfiles()).toEqual([{ ...pla, holeComp: 0.2, ...at }]);
+});
+
+it("gives up on a profile that never stops changing, and leaves it alone", async () => {
+  const pla = defaultProfile("PLA", "A");
+  const { lib, raced } = await busyLibrary("storm", pla, 99);
+  await expect(changeProfiles(raced, (all) => [{ ...(all[0] ?? pla), calibratedAt: { printed: "2026-12-27T10:00:00.000Z" } }])).rejects.toThrow();
+  // The fifth and last of the other device's changes, untouched.
+  expect(await lib.listProfiles()).toEqual([{ ...pla, holeComp: 0.2 + 94 / 1000 }]);
+});
+
+it("names every profile it changed, also when it had to start over halfway", async () => {
+  const [pla, petg] = [defaultProfile("PLA", "Old"), defaultProfile("PETG", "Old")];
+  const lib = await BrowserLibrary.open("halfway");
+  await lib.putProfile(pla);
+  await lib.putProfile(petg);
+  let first = true;
+  const raced = {
+    listProfiles: () => lib.listProfiles(),
+    putProfile: async (p: unknown, seen?: FitProfile | null) => {
+      const done = await lib.putProfile(p, seen);
+      if (first) await lib.putProfile({ ...pla, holeComp: 0.3 }); // petg comes first by id
+      first = false;
+      return done;
+    },
+  };
+  const changed = await changeProfiles(raced, (all) => movedProfiles(all, "Old", "New"));
+  expect(changed.map((p) => [p.material, p.printer, p.holeComp])).toEqual([["PETG", "New", petg.holeComp], ["PLA", "New", 0.3]]);
+});
+
+const from = { printer: "Old", material: "PLA" as const };
+it("saves the profile of a rated but never calibrated printer under its new name, so the ratings stay", () => {
+  const kept = ratedUnderNewName([], ["old::pla", "other::pla"], [[from, { ...from, printer: "New" }], [{ ...from, material: "PETG" }, { printer: "New", material: "PETG" }]]);
+  expect(kept).toEqual([{ ...defaultProfile("PLA", "Old"), printer: "New" }]);
+  expect(findProfile(kept, "New", "PLA")!.id).toBe("old::pla");
+  // A nozzle has its own profile.
+  expect(ratedUnderNewName([], ["old::pla::0-6"], [[from, { ...from, printer: "New" }]]).map((p) => p.nozzle)).toEqual([0.6]);
+});
+
+it("keeps the starting values the rated prints were made with", () => {
+  const petg = { ...defaultProfile("PETG", "Old"), holeComp: 0.4, calibratedAt: { external: "2026-12-01T10:00:00.000Z" } };
+  const [kept] = ratedUnderNewName([petg], ["old::pla"], [[from, { ...from, printer: "New" }]]);
+  expect(kept!.holeComp).toBe(startingProfileInfo("PLA", "Old", [petg]).profile.holeComp);
+  expect(kept!.holeComp).not.toBe(defaultProfile("PLA").holeComp);
+});
+
+it("takes no ratings along where the new name has a profile or ratings, or the old one is saved", () => {
+  const pair = [[from, { ...from, printer: "New" }]] as const;
+  expect(ratedUnderNewName([defaultProfile("PLA", "New")], ["old::pla"], pair)).toEqual([]);
+  expect(ratedUnderNewName([], ["old::pla", "new::pla"], pair)).toEqual([]);
+  expect(ratedUnderNewName([defaultProfile("PLA", "Old")], ["old::pla"], pair)).toEqual([]);
+  // Only the capitals change: it is found under its id anyway.
+  expect(ratedUnderNewName([], ["old::pla"], [[from, { ...from, printer: "OLD" }]])).toEqual([]);
+});
+
+it("takes the ratings of a never calibrated own material along", () => {
+  const own = { printer: "A", material: "PETG" as const, ownMaterial: "PETG-CF" };
+  expect(ratedUnderNewName([], [cf().id], [[own, { ...own, ownMaterial: "Carbon" }]]).map((p) => [p.id, p.ownMaterial, p.material])).toEqual([[cf().id, "Carbon", "PETG"]]);
 });

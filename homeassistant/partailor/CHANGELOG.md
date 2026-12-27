@@ -4,6 +4,9 @@
 
 - **Dashboard card:** the [Partailor card](https://github.com/DHirschi/partailor-card) for Home Assistant shows the last
   print that waits for a rating and takes the answer right there. Install it through HACS; the help says how.
+- **Fixed:** two devices or tabs that change the same profile at the same moment no longer overwrite each other. Applying a
+  suggestion also keeps a screw calibration made elsewhere meanwhile.
+- **Fixed:** renaming a printer or an own material keeps the ratings of its prints, also when it was never calibrated.
 
 ## 2026.12.58
 
