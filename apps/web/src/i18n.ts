@@ -736,6 +736,11 @@ const en = {
       sent: "Sent. Tap an answer in the notification.",
       answered: "It works: “{{answer}}” has arrived.",
     },
+    sensors: {
+      title: "Sensors",
+      text: "Two sensors for your dashboards and automations: how many prints wait for a rating, and whether the profile is calibrated.",
+      on: "Sensors in Home Assistant",
+    },
   },
   support: {
     title: "Do you like Partailor?",
@@ -1830,6 +1835,11 @@ const de: typeof en = {
       notSent: "Die Mitteilung ließ sich nicht senden. Prüf in Home Assistant, ob das Handy noch verbunden ist.",
       sent: "Gesendet. Tippe in der Mitteilung auf eine Antwort.",
       answered: "Es klappt: „{{answer}}“ ist angekommen.",
+    },
+    sensors: {
+      title: "Sensoren",
+      text: "Zwei Sensoren für deine Dashboards und Automationen: wie viele Drucke auf eine Bewertung warten und ob das Profil kalibriert ist.",
+      on: "Sensoren in Home Assistant",
     },
   },
   support: {

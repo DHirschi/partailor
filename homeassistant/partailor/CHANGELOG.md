@@ -4,6 +4,9 @@
 
 - **Start card:** leads new users from calibrating to the first part and its rating, and ticks off what is done.
 - On a computer, Partailor opens with the templates at first, not with the form for an AI key.
+- **Sensors:** open ratings and the state of the profile for dashboards and automations; switch them on under ⚙︎ → *AMS*.
+- Partailor notices the end of a print even while it is not open in a browser and no phone is chosen, and asks when
+  you open it.
 - Files are sent compressed when you open Partailor directly at its port, so it loads faster on slow connections.
 
 ## 2026.12.57

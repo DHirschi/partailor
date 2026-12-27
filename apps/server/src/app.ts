@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { defaultProfile, InputError, toProfileScad } from "@partailor/core";
 import { registerAmsRoutes } from "./ams.js";
+import { registerCardRoutes } from "./card.js";
 import { registerPrintAskRoutes } from "./printask.js";
 import { registerMcpRoutes } from "./mcp.js";
 import { registerAuth } from "./auth.js";
@@ -96,7 +97,7 @@ export async function buildApp(opts: AppOptions = {}): Promise<FastifyInstance> 
   await registerSafetyRoutes(app, store, updater);
   await registerRoutes(app, store, opts);
   await registerAmsRoutes(app);
-  await registerPrintAskRoutes(app, store);
+  await registerCardRoutes(app, store, await registerPrintAskRoutes(app, store));
   await registerMcpRoutes(app, store);
 
   const webDist = opts.webDist;

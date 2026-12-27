@@ -45,6 +45,8 @@ export interface StoredSettings {
   amsPrinters?: Record<string, string>;
   /** Home Assistant add-on: the phones asked how a print fitted (services notify.mobile_app_…), and in which language; none when absent. */
   printAsk?: { phones: string[]; lang: "en" | "de" };
+  /** Home Assistant add-on: sensors for the dashboard and automations, named in this language; none when absent. */
+  haSensors?: { lang: "en" | "de" };
 }
 
 /** The model and effort design turns run with. */

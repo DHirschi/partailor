@@ -28,9 +28,19 @@ after the export.
 **On the phone (beta):** choose one or more phones with the Home Assistant app under ⚙︎ → *AMS* → *Ask on the phone*,
 and they get a notification with *Fits*, *Too tight* and *Too loose* when the print is done. The answer goes into the
 part's ratings. If a part has several fits, a second notification leads to Partailor, where you choose the one that was
-too tight or too loose. Off until you choose a phone; *Send a test* checks the way there and back. These notifications
-are the only thing Partailor sends to Home Assistant. Like all notifications of the app they pass through its push
-service, with the part's name in them.
+too tight or too loose. Off until you choose a phone; *Send a test* checks the way there and back. Like all
+notifications of the app they pass through its push service, with the part's name in them.
+
+## Sensors
+
+⚙︎ → *AMS* → *Sensors in Home Assistant* adds two sensors for dashboards and automations, off at first:
+
+- `sensor.partailor_open_ratings`: how many prints wait for a rating, with their names in the attribute `parts`.
+- `sensor.partailor_profile`: `none`, `partial` or `full`, how far the profile is calibrated, with printer, material,
+  nozzle and number of ratings as attributes.
+
+They are updated every minute. After a restart of Home Assistant they are back within a minute, and switching them off
+removes them. The sensors and the notifications above are all that Partailor sends to Home Assistant.
 
 ## AI design
 

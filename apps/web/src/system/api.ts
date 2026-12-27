@@ -156,6 +156,13 @@ export type PrintAsk =
   | { available: true; reachable: boolean; listening: boolean; phones: string[]; chosen: string[]; testAnswer?: "fits" | "tight" | "loose" };
 export const printAsk = () => call<PrintAsk>("GET", "api/print-ask");
 export const setPrintAsk = (phones: string[], lang: string) => call<PrintAsk>("PUT", "api/print-ask", { phones, lang });
+/** Sensors for Home Assistant's dashboards and automations (add-on only). */
+export interface HaSensors {
+  available: boolean;
+  enabled: boolean;
+}
+export const haSensors = () => call<HaSensors>("GET", "api/card/sensors");
+export const setHaSensors = (enabled: boolean, lang: string) => call<HaSensors>("PUT", "api/card/sensors", { enabled, lang });
 export const testPrintAsk = () => call<{ ok: true }>("POST", "api/print-ask/test");
 
 export interface McpState {

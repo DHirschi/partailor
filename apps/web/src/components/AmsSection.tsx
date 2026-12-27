@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { errorText } from "../errorText";
 import { chooseAmsPrinter, followAms, lastFilament, setFollowAms } from "../ams";
-import { filament, printAsk, setPrintAsk, testPrintAsk, type FilamentAnswer, type PrintAsk } from "../system/api";
+import { filament, haSensors, printAsk, setHaSensors, setPrintAsk, testPrintAsk, type FilamentAnswer, type HaSensors, type PrintAsk } from "../system/api";
 
 /** Home Assistant add-on: which filament the AMS of the profile's printer has loaded, and whether the material follows it. */
 export function AmsSection({ printer }: { printer: string }) {
@@ -75,6 +75,7 @@ export function AmsSection({ printer }: { printer: string }) {
         </label>
       )}
       <PhoneQuestion />
+      <Sensors />
     </section>
   );
 }
@@ -159,6 +160,45 @@ function PhoneQuestion() {
       )}
       {/* The server keeps the answer: also shown when the settings were closed meanwhile. */}
       {(testing !== undefined || answer) && <p className="small" role="status" data-testid="print-ask-status">{answer ? t("ams.ask.answered", { answer: t(`feedback.${answer}`) }) : t("ams.ask.sent")}</p>}
+      {error && <p className="error small">{error}</p>}
+    </div>
+  );
+}
+
+/** Switches the sensors on that Partailor keeps up to date in Home Assistant. */
+function Sensors() {
+  const { t, i18n } = useTranslation();
+  const [state, setState] = useState<HaSensors>();
+  const [error, setError] = useState<string>();
+  useEffect(() => {
+    let current = true;
+    haSensors().then((s) => current && setState(s), () => undefined);
+    return () => {
+      current = false;
+    };
+  }, []);
+  if (!state?.available) return null;
+  return (
+    <div data-testid="ha-sensors">
+      <h4>{t("ams.sensors.title")}</h4>
+      <p className="muted small">{t("ams.sensors.text")}</p>
+      <label className="choice">
+        <input
+          type="checkbox"
+          checked={state.enabled}
+          data-testid="ha-sensors-on"
+          onChange={(e) => {
+            const enabled = e.target.checked;
+            setError(undefined);
+            setState({ ...state, enabled });
+            setHaSensors(enabled, i18n.language).then(setState, (err: unknown) => {
+              setState(state);
+              setError(errorText(err));
+            });
+          }}
+        />
+        {t("ams.sensors.on")}
+      </label>
       {error && <p className="error small">{error}</p>}
     </div>
   );

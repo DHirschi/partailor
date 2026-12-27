@@ -19,14 +19,14 @@ import type { Store } from "./library/store.js";
 import { addPrints, changePrints, checkPrint, closePrints, finishedPrints, readPrints, type PendingPrint } from "./prints.js";
 import { readSettings, writeSettings } from "./settings.js";
 
-const API = "http://supervisor/core/api";
+export const API = "http://supervisor/core/api";
 const SOCKET = "ws://supervisor/core/websocket";
 const EVENT = "mobile_app_notification_action";
 const TICK_MS = 60_000;
 const PHONE = /^mobile_app_[a-z0-9_]+$/;
 
-type Rating = "fits" | "tight" | "loose";
-const RATINGS: readonly Rating[] = ["fits", "tight", "loose"];
+export type Rating = "fits" | "tight" | "loose";
+export const RATINGS: readonly Rating[] = ["fits", "tight", "loose"];
 type Lang = "en" | "de";
 
 const TEXT = {
@@ -179,6 +179,13 @@ export class PrintAsker {
     // was tapped, so with buttons it is given for the notification itself only ("_"). Android shows three buttons at most.
     return this.send(message, { tag: `partailor-${key}`, ...(page ? { url: buttons ? { _: page } : page, clickAction: page } : {}), ...(buttons ? { actions: RATINGS.map((r) => ({ action: `PARTAILOR_${key}_${r.toUpperCase()}`, title: t[r] })) } : {}) }, t.title);
   }
+  /** Rated or put away: not open any more, and no phone asks about it. Returns what was open. */
+  close(partId: string, n?: number): PendingPrint[] {
+    const gone = closePrints(partId, n);
+    // A question about several parts stays until the last one is rated.
+    for (const key of new Set(gone.flatMap((p) => (p.asked ? [p.asked.key] : [])))) if (!readPrints().prints.some((p) => p.asked?.key === key)) void this.clear(key);
+    return gone;
+  }
   /** Takes the question away on every phone. */
   clear(key: string) {
     return this.send("clear_notification", { tag: `partailor-${key}` });
@@ -196,8 +203,8 @@ export class PrintAsker {
     if (this.busy || this.stopped || !this.available) return;
     this.busy = true;
     try {
-      if (!this.settings.phones.length) return;
-      this.keepAlive();
+      // The end is noted without a phone too: the card on the dashboard and the web app show it.
+      if (this.settings.phones.length) this.keepAlive();
       const waiting = new Set(readPrints().prints.filter((p) => !p.asked).map((p) => p.printer));
       if (!waiting.size) return;
       const ams = await readAms(this.opts.env ?? process.env, this.opts.fetch ?? fetch);
@@ -261,8 +268,11 @@ export class PrintAsker {
     await this.ask(key, t.which(print.name, t[rating]), false);
   }
 
-  /** Saves the rating; false when Partailor has to ask which fit it was. A part that is gone counts as answered. */
-  private rate(print: PendingPrint, rating: Rating): boolean {
+  /**
+   * Saves the rating; false when it has to be asked which fit it was. A part that is gone counts as answered. `about`:
+   * the fit the user named, or null for the part as a whole.
+   */
+  rate(print: PendingPrint, rating: Rating, about?: Pick<DetectedFit, "fit" | "mate"> | null): boolean {
     if (print.probe) {
       const { profileId, use, clearance, part } = print.probe;
       this.store.addProbeRating(profileId, { ...use, clearance, rating, ...(part === undefined ? {} : { part }) });
@@ -270,8 +280,8 @@ export class PrintAsker {
     }
     const version = this.store.getVersion(print.partId, print.n);
     if (!version) return true;
-    const fit = onlyFit(detectFits(parseCustomizer(version.code), version.values as never, version.code));
-    if (!fit && rating !== "fits") return false;
+    const fit = about === null ? undefined : (about ?? onlyFit(detectFits(parseCustomizer(version.code), version.values as never, version.code)));
+    if (!fit && rating !== "fits" && about === undefined) return false;
     this.store.addFeedback(print.partId, print.n, { rating, ...(fit ?? {}) });
     return true;
   }
@@ -362,9 +372,7 @@ export async function registerPrintAskRoutes(app: FastifyInstance, store: Store,
     const { partId, n } = req.body ?? {};
     if (!asker.available) return open();
     if (typeof partId !== "string" || (n !== undefined && !Number.isInteger(n))) return reply.code(400).send({ error: "invalid_print" });
-    const keys = new Set(closePrints(partId, n as number | undefined).flatMap((p) => (p.asked ? [p.asked.key] : [])));
-    // A question about several parts stays until the last one is rated.
-    for (const key of keys) if (!readPrints().prints.some((p) => p.asked?.key === key)) void asker.clear(key);
+    asker.close(partId, n as number | undefined);
     return open();
   });
   return asker;

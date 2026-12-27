@@ -24,11 +24,15 @@ export const CHANGES: Change[] = [
       { text: "New here? The start card now leads you from calibrating to the first part and its rating, and ticks off what is done.", article: "first-part" },
       "On a computer Partailor now opens with the templates at first, not with the form for an AI key.",
       "Loads faster on slow connections: the server sends its files compressed.",
+      { text: "Home Assistant: two sensors for dashboards and automations show open ratings and the state of your profile. Switch them on in the settings.", article: "ams" },
+      { text: "Home Assistant: Partailor notices the end of a print even while it is not open in a browser and no phone is chosen, and asks when you open it.", article: "ams" },
     ],
     de: [
       { text: "Neu hier? Die Startkarte führt dich jetzt vom Kalibrieren zum ersten Teil und seiner Bewertung und hakt ab, was erledigt ist.", article: "first-part" },
       "Am Computer öffnet Partailor beim ersten Mal die Vorlagen statt des Formulars für einen KI-Schlüssel.",
       "Lädt bei langsamer Verbindung schneller: Der Server schickt seine Dateien komprimiert.",
+      { text: "Home Assistant: Zwei Sensoren für Dashboards und Automationen zeigen offene Bewertungen und den Stand deines Profils. Du schaltest sie in den Einstellungen ein.", article: "ams" },
+      { text: "Home Assistant: Partailor merkt sich das Druckende auch, wenn es gerade nicht im Browser offen und kein Handy gewählt ist, und fragt beim nächsten Öffnen.", article: "ams" },
     ],
   },
   {

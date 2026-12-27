@@ -19,7 +19,7 @@ export interface PendingPrint {
   from: number;
   /** The profile's printer it was exported for. */
   printer: string;
-  /** Set once the printer was done and the phones were asked; `key` marks the answers. */
+  /** Set once the printer was done and the chosen phones, if any, were asked; `key` marks the answers. */
   asked?: { at: string; key: string };
   /** Answered on the phone, but which of its fits it was is still to be said in Partailor. */
   rating?: "tight" | "loose";
