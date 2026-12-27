@@ -263,7 +263,8 @@ export async function runDesignTurn(opts: TurnOptions): Promise<TurnResult> {
     model = message.model;
 
     if (message.stop_reason === "refusal") {
-      throw new DesignError("refusal", message.stop_details?.explanation ?? "The request was declined.");
+      const why = message.stop_details && "explanation" in message.stop_details ? message.stop_details.explanation : undefined;
+      throw new DesignError("refusal", why ?? "The request was declined.");
     }
     if (message.stop_reason === "max_tokens") {
       throw new DesignError("max_tokens", "The response was too long and got cut off.");
