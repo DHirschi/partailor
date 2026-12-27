@@ -13,6 +13,7 @@ import {
   materialName,
   zipFiles,
   type FitProfile,
+  type Material,
   type PrintSettings,
   applyValues,
   makerworldScad,
@@ -66,7 +67,7 @@ import { currentValues, readShareHash, sharedPart, shareUrl, type SharedPart } f
 import { TEMPLATES } from "./templates";
 import { PlateBar } from "./components/PlateBar";
 import { addToPlate, plateItems, setPlateView, usePlate, usePlateView, type PlatePrint } from "./plate/store";
-import { plateCount, plateLayout, platePositions } from "./plate/export";
+import { buildPlate3mf, plateCount, plateLayout, platePositions } from "./plate/export";
 import { calibrationState, mateFits, oversize, SPEED_FACTOR } from "@partailor/core";
 import { usePrinterSpec } from "./printers";
 import { adoptLegacyWatts, useCosts } from "./costs";
@@ -98,7 +99,7 @@ import { SupportCard } from "./components/SupportCard";
 import { noteDownload } from "./support";
 import { makePieces } from "./library/batch";
 import type { BatchState, BatchTrouble } from "./components/BatchBar";
-import { printerState, renameAmsPrinter, useAmsMaterial } from "./ams";
+import { filamentToRemember, followAms, lastFilament, printerState, rememberFilament, renameAmsMaterial, renameAmsPrinter, useAmsMaterial } from "./ams";
 import { SafariHint } from "./components/SafariHint";
 import { InAppWarning } from "./components/InAppWarning";
 import { OutsideBanner } from "./components/OutsideBanner";
@@ -188,7 +189,19 @@ export function App() {
   const [calibration, setCalibration] = useState<CalibrationSetup>();
   /** What the part is made with: the current profile, or the clearances of an older version when asked for. */
   const profile = useMemo(() => (calibration ? ownProfile : partProfile(openPart, ownProfile)), [calibration, openPart, ownProfile]);
-  useAmsMaterial(printer, material, setMaterial, (m, label) => toast(t("ams.switched", { material: m, filament: label })));
+  useAmsMaterial(printer, { material, ...(ownMaterial === undefined ? {} : { ownMaterial }) }, setMaterial, (m, label) => toast(t("ams.switched", { material: m, filament: label })));
+  /** A material picked by hand; when the AMS stands for another one, it can be remembered for that filament. */
+  function pickMaterial(m: Material, own?: string) {
+    setMaterial(m, own);
+    const answer = lastFilament();
+    const choice = { material: m, ...(own === undefined ? {} : { ownMaterial: own }) };
+    const loaded = answer?.available ? filamentToRemember(answer.active, choice, followAms()) : undefined;
+    if (loaded === undefined) return;
+    const name = materialName(choice);
+    toast(t("ams.always", { material: name, filament: loaded }), () => {
+      rememberFilament(printer, loaded, name).then(() => toast(t("ams.remembered", { material: name, filament: loaded })), (e: unknown) => toast(errorText(e)));
+    }, t("ams.alwaysYes"));
+  }
   const profileScad = useMemo(() => toProfileScad(profile), [profile]);
 
   useEffect(() => void writeText(storageKey("pane"), pane ?? ""), [pane]);
@@ -821,6 +834,22 @@ export function App() {
     toast(t("probe.started"));
   }
 
+  /** Several test pieces as one 3MF, side by side on the plate. */
+  async function downloadProbes(uses: FitUse[]) {
+    const made: { use: FitUse; name: string; positions: Float32Array }[] = [];
+    for (const use of uses) {
+      const probe = await renderProbe(use);
+      if (probe) made.push({ use, name: `${t("probe.file")} ${probeTag(use, t(`fit.${use.fit}`))}`, positions: probe.positions });
+    }
+    if (made.length === 0) return;
+    const title = `${fileName(openPart?.name ?? autoName())}_${t("probe.fileAll")}`;
+    const items = made.map(({ name, positions }, i) => ({ id: String(i), name, count: 1, positions, settings: print.settings, material, grams: 0 }));
+    const { blob } = buildPlate3mf(items, title, bed);
+    if (canRate) reminders.remember(made.map(({ use }) => printOf(use)));
+    downloadBlob(blob, `${title}.3mf`);
+    toast(t("probe.startedAll", { count: made.length }));
+  }
+
   /** Puts the part on the plate; like a download, that saves it. */
   async function partOnPlate(positions: Float32Array) {
     const name = openPart?.name ?? autoName();
@@ -996,7 +1025,7 @@ export function App() {
   // Probe pieces, the plate and the "saved" note: under the buttons on the desktop, scrolling with the page on phones.
   const exportExtras = (
     <div className="export-extras">
-      {!calibration && <ProbeList fits={fits} profile={profile} counts={ratedCounts} printed={(u) => printedProbe(reminders.list, profile.id, u)} onRated={(p) => onRated(p.partId, p.n)} onError={(e) => toast(errorText(e))} onDownload={downloadProbe} onPlate={probeOnPlate} disabled={!canExport} />}
+      {!calibration && <ProbeList fits={fits} profile={profile} counts={ratedCounts} printed={(u) => printedProbe(reminders.list, profile.id, u)} onRated={(p) => onRated(p.partId, p.n)} onError={(e) => toast(errorText(e))} onDownload={downloadProbe} onDownloadAll={downloadProbes} onPlate={probeOnPlate} disabled={!canExport} />}
       <PlateBar printer={printerSpec} onDownloaded={reminders.remember} />
       {exportSaved && exportSaved.fingerprint === fingerprint && !calibration && (
         <p className="muted export-saved" data-testid="export-saved">{t("export.saved", { name: exportSaved.name, n: exportSaved.n })}</p>
@@ -1058,7 +1087,7 @@ export function App() {
           }}
         />
       )}
-      {settingsOpen && <SettingsDialog focus={typeof settingsOpen === "string" ? settingsOpen : undefined} materials={{ ...(ownMaterial === undefined ? {} : { current: ownMaterial }), onUse: setMaterial, onRename: renameMaterial }} info={sysInfo} onInfo={setSysInfo} onClose={() => setSettingsOpen(false)} printer={printer} onPrinter={setPrinter} onRenamePrinter={(from, to) => renamePrinter(from, to).then(() => renameAmsPrinter(from, to))} />}
+      {settingsOpen && <SettingsDialog focus={typeof settingsOpen === "string" ? settingsOpen : undefined} materials={{ ...(ownMaterial === undefined ? {} : { current: ownMaterial }), onUse: (m, own) => (own === undefined ? setMaterial(m) : pickMaterial(m, own)), onRename: (from, to) => renameMaterial(from, to).then(() => renameAmsMaterial(printer, from, to)) }} info={sysInfo} onInfo={setSysInfo} onClose={() => setSettingsOpen(false)} printer={printer} onPrinter={setPrinter} onRenamePrinter={(from, to) => renamePrinter(from, to).then(() => renameAmsPrinter(from, to))} />}
 
       <aside className="sidebar">
         {startCard("welcome-in-sidebar")}
@@ -1076,7 +1105,7 @@ export function App() {
         <ProfilePanel
           profile={ownProfile}
           material={material}
-          onMaterial={setMaterial}
+          onMaterial={pickMaterial}
           ownMaterials={ownMaterials}
           {...(calibration ? {} : { onOwnMaterial: () => setSettingsOpen("materials") })}
           {...(calibration ? {} : { onPrinter: setPrinter, onNozzle: setNozzle, savedPrinters, rated: ratedPrints, counts: ratedCounts, probes: ratedProbes, onRemoveProbe: removeProbe, start: profileStart, onUndo: undoProfile, ...(profileStore === "library" ? { onRatedOther: rated, onError: (e: Error) => toast(errorText(e)) } : {}), ...(profileSaved ? { onReset: startOver } : {}) })}

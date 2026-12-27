@@ -109,6 +109,10 @@ export interface ActiveFilament {
   name?: string;
   color?: string;
   material?: "PLA" | "PETG" | "ABS/ASA" | "TPU";
+  /** Set when it is one of the user's own materials. */
+  ownMaterial?: string;
+  /** The user chose the material for this filament. */
+  remembered?: true;
 }
 export type FilamentAnswer =
   | { available: false; reason: "not_addon" | "no_api" | "error" }
@@ -123,6 +127,8 @@ export type FilamentAnswer =
       why?: "none" | "several" | "off";
       /** The user's choice: an id, "none", or null for automatic. */
       choice: string | null;
+      /** The materials the user chose for filaments. */
+      filaments: { filament: string; material: string }[];
       /** What the printer is doing and since when (ISO), when Home Assistant says so. */
       print?: PrintState;
     };
@@ -131,7 +137,12 @@ export interface PrintState {
   since: string;
 }
 export const filament = (printer: string) => call<FilamentAnswer>("GET", `api/filament?printer=${encodeURIComponent(printer)}`);
-export const setFilamentPrinter = (change: { printer: string; device: string | null } | { printer: string; previous: string }) => call<FilamentAnswer>("PUT", "api/filament", change);
+type FilamentChange =
+  | { printer: string; device: string | null }
+  | { printer: string; previous: string }
+  | { printer: string; filament: string; material: string | null }
+  | { printer: string; previousMaterial: string; material: string };
+export const changeFilament = (change: FilamentChange) => call<FilamentAnswer>("PUT", "api/filament", change);
 
 /** Exported and not rated yet, as the server keeps it to ask on the phone (Home Assistant add-on only). */
 export interface OpenPrint {

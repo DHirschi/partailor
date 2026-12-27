@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   atlasEntryFromProfile, costRates, currentMaterial, decodeFitCode, defaultProfile, designContext, encodeFitCode, estimateFilament, findOwnMaterial, findProfile,
-  freeProfileId, materialName, normalizeOwnMaterial, normalizeProfile, parsePrintSettings, profileName, resetToStart, startingProfileInfo, toProfileScad, undoLastChange, withHistory,
+  freeProfileId, materialForFilament, materialName, normalizeOwnMaterial, normalizeProfile, parsePrintSettings, profileName, resetToStart, startingProfileInfo, toProfileScad, undoLastChange, withHistory,
   type FitProfile,
 } from "../src/index.js";
 
@@ -128,4 +128,24 @@ it("weighs and costs by the own values, else the base material's", () => {
   const costs = { currency: "€", perKg: { PETG: 22 } };
   expect(costRates(costs, "PETG", { watts: 100 }, 35).perKg).toBe(35);
   expect(costRates(costs, "PETG", { watts: 100 }, undefined).perKg).toBe(22);
+});
+
+describe("the material for a filament in the printer", () => {
+  const own = [
+    { name: "PETG-CF", base: "PETG" as const },
+    { name: "Nylon", base: "ABS/ASA" as const },
+    { name: "PLA Matte", base: "PLA" as const },
+  ];
+  it("finds an own material by the filament's name or type", () => {
+    expect(materialForFilament({ type: "PETG-CF", name: "Bambu PETG-CF" }, own)).toEqual({ material: "PETG", ownMaterial: "PETG-CF" });
+    expect(materialForFilament({ type: "petg cf" }, own)).toEqual({ material: "PETG", ownMaterial: "PETG-CF" });
+    expect(materialForFilament({ type: "PLA", name: "Bambu PLA Matte" }, own)).toEqual({ material: "PLA", ownMaterial: "PLA Matte" });
+    expect(materialForFilament({ type: "PLA", name: "Bambu PLA Basic" }, own)).toEqual({ material: "PLA" });
+    expect(materialForFilament({ type: "PA-CF" }, own)).toBeUndefined();
+  });
+  it("puts the user's choice first, unless it is gone", () => {
+    expect(materialForFilament({ type: "PA-CF" }, own, "nylon")).toEqual({ material: "ABS/ASA", ownMaterial: "Nylon" });
+    expect(materialForFilament({ type: "PETG-CF" }, own, "PETG")).toEqual({ material: "PETG" });
+    expect(materialForFilament({ type: "PETG-CF" }, own, "Deleted")).toEqual({ material: "PETG", ownMaterial: "PETG-CF" });
+  });
 });

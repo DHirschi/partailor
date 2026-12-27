@@ -43,6 +43,8 @@ export interface StoredSettings {
   mcpLibrary?: boolean;
   /** Home Assistant add-on: which of its printers (device id, or "none") belongs to a profile's printer; by lower-case name. */
   amsPrinters?: Record<string, string>;
+  /** Home Assistant add-on: the material the user chose for a filament in the AMS; by the filament's lower-case name. */
+  amsFilaments?: Record<string, { filament: string; material: string }>;
   /** Home Assistant add-on: the phones asked how a print fitted (services notify.mobile_app_…), and in which language; none when absent. */
   printAsk?: { phones: string[]; lang: "en" | "de" };
   /** Home Assistant add-on: sensors for the dashboard and automations, named in this language; none when absent. */

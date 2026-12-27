@@ -96,7 +96,7 @@ export async function buildApp(opts: AppOptions = {}): Promise<FastifyInstance> 
   await registerLibraryRoutes(app, store);
   await registerSafetyRoutes(app, store, updater);
   await registerRoutes(app, store, opts);
-  await registerAmsRoutes(app);
+  await registerAmsRoutes(app, { ownMaterials: () => store.listMaterials() });
   await registerCardRoutes(app, store, await registerPrintAskRoutes(app, store));
   await registerMcpRoutes(app, store);
 

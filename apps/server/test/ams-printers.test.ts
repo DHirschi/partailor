@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import Fastify from "fastify";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { filamentFor, matchPrinter, moveAmsPrinter, readAms, registerAmsRoutes, type HaPrinter, type HaState } from "../src/ams.js";
+import { amsMaterial, filamentFor, matchPrinter, moveAmsPrinter, readAms, registerAmsRoutes, type HaPrinter, type HaState } from "../src/ams.js";
 import type { Store } from "../src/library/store.js";
 import { chooseProfile } from "../src/mcp.js";
 
@@ -104,12 +104,9 @@ describe("filament of the profile's printer", () => {
 });
 
 it("gives assistants the material of the printer they ask for", async () => {
-  const store = { listProfiles: () => [], listPrinters: () => [] } as unknown as Store;
+  const store = { listProfiles: () => [], listPrinters: () => [], listMaterials: () => [] } as unknown as Store;
   const ams = await readAms(ENV, fake());
-  const material = async (printer: string) => {
-    const f = filamentFor(ams, printer);
-    return f.available ? f.active?.material : undefined;
-  };
+  const material = async (printer: string) => amsMaterial(ams, printer, []);
   expect((await chooseProfile(store, { printer: "X1 Carbon" }, material)).profile.material).toBe("PETG");
   expect((await chooseProfile(store, { printer: "Prusa MK4S" }, material)).profile.material).toBe("PLA");
 });
@@ -147,5 +144,38 @@ describe("choosing the printer", () => {
     moveAmsPrinter("Alt", "Neu");
     expect(await get(a, "Neu")).toMatchObject({ choice: "dev-x1c" });
     expect(await get(a, "Alt")).toMatchObject({ choice: null });
+  });
+});
+
+describe("own materials", () => {
+  const PRINTER = "Bambu Lab P2S";
+  it("remembers the material for a filament, for the card and assistants too", async () => {
+    const own = [{ name: "Holz-PLA", base: "PLA" as const }];
+    const a = Fastify();
+    await registerAmsRoutes(a, { env: ENV, fetch: fake(), ownMaterials: () => own });
+    const put = async (payload: object) => a.inject({ method: "PUT", url: "/api/filament", payload: { printer: PRINTER, ...payload } });
+    expect((await put({ filament: "Bambu PLA", material: "Holz-PLA" })).json()).toMatchObject({
+      active: { material: "PLA", ownMaterial: "Holz-PLA", remembered: true },
+      filaments: [{ filament: "Bambu PLA", material: "Holz-PLA" }],
+    });
+    expect(amsMaterial(await readAms(ENV, fake()), PRINTER, own)).toEqual({ material: "PLA", ownMaterial: "Holz-PLA" });
+
+    own[0]!.name = "Holz";
+    expect((await put({ previousMaterial: "Holz-PLA", material: "Holz" })).json()).toMatchObject({ active: { ownMaterial: "Holz" } });
+    // Deleted: back to the filament's type.
+    own.pop();
+    const gone = (await a.inject(`/api/filament?printer=${encodeURIComponent(PRINTER)}`)).json();
+    expect(gone.active.material).toBe("PLA");
+    expect(gone.active).not.toHaveProperty("ownMaterial");
+    expect(gone.active).not.toHaveProperty("remembered");
+    expect((await put({ filament: "bambu pla", material: null })).json().filaments).toEqual([]);
+  });
+
+  it("refuses what it cannot remember", async () => {
+    const a = Fastify();
+    await registerAmsRoutes(a, { env: ENV, fetch: fake() });
+    for (const payload of [{ filament: "Bambu PLA", material: "Unknown" }, { filament: " ", material: "PLA" }, { filament: 5, material: "PLA" }, { filament: "x".repeat(101), material: "PLA" }, { previousMaterial: "a", material: null }]) {
+      expect((await a.inject({ method: "PUT", url: "/api/filament", payload: { printer: PRINTER, ...payload } })).statusCode).toBe(400);
+    }
   });
 });

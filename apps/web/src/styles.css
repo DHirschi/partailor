@@ -1043,6 +1043,7 @@ button.toast-tap, button.toast-tap:hover { background: var(--text); color: var(-
 .profile-probes li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .probe-actions { display: flex; gap: 6px; }
 .probe li .probe-actions button { min-width: 56px; white-space: nowrap; }
+.probe-all { width: 100%; margin-top: 8px; }
 .probe-warn { color: var(--warn, #b45309); }
 
 /* The print plate collected with "+ Plate" */
@@ -1193,3 +1194,7 @@ dialog.share-dialog { width: min(420px, calc(100vw - 24px)); }
   .app.pane-none:has(.fit-check-open[aria-expanded="true"]) .stage:not(.stage-fullscreen) .overlay:not(:has(> :not(:first-child):not(.muted))),
   .app.pane-none:has(.fit-check-open[aria-expanded="true"]) .stage:not(.stage-fullscreen) .overlay > :is(:first-child, .muted) { display: none; }
 }
+
+.ams-filaments { list-style: none; margin: 4px 0 8px; padding: 0; }
+.ams-filaments li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+.ams-filaments span { overflow-wrap: anywhere; }

@@ -2,6 +2,7 @@ import { HelpLink } from "../help/HelpLink";
 import { fitKey, hasProbe, mateFits, type Fit, type FitProfile, type FitUse, type Mate } from "@partailor/core";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { probesToPrint } from "../part/probes";
 import type { PrintReminder } from "../part/reminders";
 import { useFitSize } from "./fitLabel";
 import { RateProbe } from "./RateProbe";
@@ -11,7 +12,7 @@ import { RateProbe } from "./RateProbe";
  * clearance is calibrated and how many prints rated it, and a test piece (small ring or frame) to print first. An
  * exported test piece can be rated right here.
  */
-export function ProbeList({ fits, profile, counts, printed, onRated, onError, onDownload, onPlate, disabled }: {
+export function ProbeList({ fits, profile, counts, printed, onRated, onError, onDownload, onDownloadAll, onPlate, disabled }: {
   fits: FitUse[];
   profile?: FitProfile;
   counts?: Record<Mate, Record<Fit, number>>;
@@ -20,6 +21,8 @@ export function ProbeList({ fits, profile, counts, printed, onRated, onError, on
   onRated: (print: PrintReminder) => void;
   onError: (e: Error) => void;
   onDownload: (u: FitUse) => Promise<void>;
+  /** Several as one file. */
+  onDownloadAll: (uses: FitUse[]) => Promise<void>;
   onPlate?: (u: FitUse) => Promise<void>;
   disabled?: boolean;
 }) {
@@ -38,6 +41,7 @@ export function ProbeList({ fits, profile, counts, printed, onRated, onError, on
   const num = (n: number) => String(n).replace(".", t("probe.decimal"));
   const uncalibrated = (u: FitUse) => !!profile && !profile.calibratedAt[u.mate];
   const open = fits.filter(uncalibrated).length;
+  const together = probesToPrint(fits, profile, counts);
   return (
     <div className="with-help">
       <details className="probe" data-testid="probe">
@@ -85,6 +89,11 @@ export function ProbeList({ fits, profile, counts, printed, onRated, onError, on
             );
           })}
         </ul>
+        {together.uses.length > 1 && (
+          <button className="probe-all" disabled={disabled || busy !== undefined} onClick={() => run("all", () => onDownloadAll(together.uses))} data-testid="probe-all">
+            {busy === "all" ? "…" : t(together.all ? "probe.all" : "probe.allUnsure", { count: together.uses.length })}
+          </button>
+        )}
       </details>
       <HelpLink id="test-pieces" about={t("help.places.probe")} />
     </div>

@@ -8,9 +8,9 @@
  * The sensors are off until switched on. Home Assistant forgets states it was only told about when it restarts, so
  * they are told again every minute.
  */
-import { calibrationState, detectFits, FITS, MATES, nozzleOf, parseCustomizer, parseTranslations, type Fit, type FitProfile, type Mate } from "@partailor/core";
+import { calibrationState, detectFits, FITS, MATES, nozzleOf, parseCustomizer, parseTranslations, sameMaterialName, type Fit, type FitProfile, type Mate } from "@partailor/core";
 import type { FastifyInstance } from "fastify";
-import { filamentFor, readAms, type AmsReading } from "./ams.js";
+import { amsMaterial, filamentFor, readAms, type AmsReading } from "./ams.js";
 import type { Store } from "./library/store.js";
 import { API, RATINGS, type AskOptions, type PrintAsker, type Rating } from "./printask.js";
 import { readPrints, type PendingPrint } from "./prints.js";
@@ -143,9 +143,11 @@ export class HaCard {
   /** The profile in use: the one for the filament in the AMS, else the one changed last. */
   private profile(recent: FitProfile[], printer: string | undefined, ams: AmsReading): FitProfile | undefined {
     const own = recent.filter((p) => p.printer === printer);
-    const answer = filamentFor(ams, printer);
-    const loaded = answer.available ? answer.active?.material : undefined;
-    return own.find((p) => p.material === loaded && p.ownMaterial === undefined) ?? own.find((p) => p.material === loaded) ?? own[0];
+    const loaded = amsMaterial(ams, printer, this.store.listMaterials());
+    return (
+      (loaded && (own.find((p) => (loaded.ownMaterial === undefined ? p.ownMaterial === undefined && p.material === loaded.material : sameMaterialName(p.ownMaterial, loaded.ownMaterial))) ?? own.find((p) => p.material === loaded.material))) ??
+      own[0]
+    );
   }
 
   /** Undefined when the part was deleted meanwhile: nothing left to rate. */

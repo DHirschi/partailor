@@ -11,7 +11,7 @@
  *
  * The printer's print status comes along: Partailor asks how a print fitted when it is really done.
  */
-import { cleanPrinterName, isListedPrinter, MAX_PRINTER_NAME, materialOfFilament, samePrinter, type Material } from "@partailor/core";
+import { cleanPrinterName, filamentLabel, findOwnMaterial, isListedPrinter, MATERIALS, MAX_PRINTER_NAME, materialForFilament, materialKey, samePrinter, sameMaterialName, type Material, type MaterialChoice, type OwnMaterial } from "@partailor/core";
 import type { FastifyInstance } from "fastify";
 import { homeAssistant } from "./homeassistant.js";
 import { readSettings, writeSettings } from "./settings.js";
@@ -33,9 +33,18 @@ export interface ActiveFilament {
   name?: string;
   /** #rrggbb */
   color?: string;
-  /** Profile material for the type; undefined for types without a profile. */
+  /** The material to use; undefined for types without a profile that the user chose none for. */
   material?: Material;
+  /** Set when it is one of the user's own, which behaves like `material`. */
+  ownMaterial?: string;
+  /** The user chose the material for this filament. */
+  remembered?: true;
 }
+
+const remembered = () => new Map(Object.entries(readSettings().amsFilaments ?? {}));
+const saveRemembered = (map: Map<string, { filament: string; material: string }>) => writeSettings({ ...readSettings(), amsFilaments: Object.fromEntries(map) });
+/** Room for every spool somebody may own; the oldest go first. */
+const MAX_REMEMBERED = 200;
 
 const isSlot = (s: HaState) =>
   s.entity_id.startsWith("sensor.") && typeof s.attributes?.type === "string" && typeof s.attributes?.active === "boolean";
@@ -69,22 +78,30 @@ export function printState(states: HaState[]): PrintState | undefined {
 }
 
 /** The active slot's filament, if a slot is active. */
-export function activeFilament(states: HaState[]): ActiveFilament | undefined {
-  // Other integrations may have sensors with these attributes too: a slot with a known filament type comes first.
-  const active = states.filter((s) => isSlot(s) && s.attributes!.active === true);
-  const slot = active.find((s) => materialOfFilament(String(s.attributes!.type).trim())) ?? active[0];
-  if (!slot) return undefined;
+export function activeFilament(states: HaState[], own: readonly OwnMaterial[] = []): ActiveFilament | undefined {
+  const chosen = remembered();
+  const active = states
+    .filter((s) => isSlot(s) && s.attributes!.active === true)
+    .map((slot) => {
+      const { type, name } = slot.attributes!;
+      const filament = { type: String(type).trim(), ...(typeof name === "string" && name.trim() ? { name: name.trim() } : {}) };
+      const choice = chosen.get(materialKey(filamentLabel(filament)))?.material;
+      const known = choice !== undefined && ((MATERIALS as readonly string[]).includes(choice) || !!findOwnMaterial(own, choice));
+      return { slot, filament, material: materialForFilament(filament, own, choice), known };
+    });
+  // Other integrations may have sensors with these attributes too: a slot with a known filament comes first.
+  const found = active.find((s) => s.material) ?? active[0];
+  if (!found) return undefined;
+  const { slot, filament, material, known } = found;
   const a = slot.attributes!;
-  const type = String(a.type).trim();
   const color = typeof a.color === "string" && /^#?[0-9a-f]{6}/i.test(a.color) ? `#${a.color.replace(/^#/, "").slice(0, 6)}` : undefined;
-  const material = materialOfFilament(type);
   return {
     entity: slot.entity_id,
     label: typeof a.friendly_name === "string" ? a.friendly_name : slot.entity_id,
-    type,
-    ...(typeof a.name === "string" && a.name.trim() ? { name: a.name.trim() } : {}),
+    ...filament,
     ...(color ? { color } : {}),
-    ...(material ? { material } : {}),
+    ...material,
+    ...(known ? { remembered: true as const } : {}),
   };
 }
 
@@ -206,6 +223,8 @@ export type FilamentAnswer =
       why?: NoMatch;
       /** What the user chose: a printer's id, "none", or null for automatic. */
       choice: string | null;
+      /** The materials the user chose for filaments, whichever printer they are in. */
+      filaments: { filament: string; material: string }[];
       /** What that printer is doing, when Home Assistant says so. */
       print?: PrintState;
     };
@@ -215,21 +234,21 @@ const choices = () => new Map(Object.entries(readSettings().amsPrinters ?? {}));
 const saveChoices = (map: Map<string, string>) => writeSettings({ ...readSettings(), amsPrinters: Object.fromEntries(map) });
 
 /** The active filament of the profile's printer; without a printer (or when Home Assistant names none), of any. */
-export function filamentFor(ams: AmsReading, printer?: string): FilamentAnswer {
+export function filamentFor(ams: AmsReading, printer?: string, own: readonly OwnMaterial[] = []): FilamentAnswer {
   if (!ams.available) return ams;
   const choice = (printer !== undefined && choices().get(keyOf(printer))) || null;
-  const base = { available: true as const, slots: ams.printers.length ? ams.printers.reduce((n, p) => n + p.entities.length, 0) : ams.slots.length, printers: ams.printers.map(({ id, name }) => ({ id, name })), choice };
+  const base = { available: true as const, slots: ams.printers.length ? ams.printers.reduce((n, p) => n + p.entities.length, 0) : ams.slots.length, printers: ams.printers.map(({ id, name }) => ({ id, name })), choice, filaments: [...remembered().values()] };
   if (choice === NO_AMS) return { ...base, match: null, why: "off", active: null };
   const doing = (states: HaState[]) => {
     const print = printState(states);
     return print ? { print } : {};
   };
-  if (printer === undefined || !ams.printers.length) return { ...base, match: null, active: activeFilament(ams.slots) ?? null, ...doing(ams.statuses) };
+  if (printer === undefined || !ams.printers.length) return { ...base, match: null, active: activeFilament(ams.slots, own) ?? null, ...doing(ams.statuses) };
   const { id, why } = matchPrinter(printer, ams.printers, choice ?? undefined);
   if (!id) return { ...base, match: null, why: why!, active: null };
   const { entities, status } = ams.printers.find((p) => p.id === id)!;
-  const own = new Set(entities);
-  return { ...base, match: id, active: activeFilament(ams.slots.filter((s) => own.has(s.entity_id))) ?? null, ...doing(ams.statuses.filter((s) => s.entity_id === status)) };
+  const mine = new Set(entities);
+  return { ...base, match: id, active: activeFilament(ams.slots.filter((s) => mine.has(s.entity_id)), own) ?? null, ...doing(ams.statuses.filter((s) => s.entity_id === status)) };
 }
 
 /** Keeps the choice when a printer gets another name. */
@@ -241,9 +260,32 @@ export function moveAmsPrinter(from: string, to: string): void {
   saveChoices(map.set(keyOf(to), choice));
 }
 
+/** Remembers the material for a filament; null forgets it. */
+export function rememberFilament(filament: string, material: string | null): void {
+  const map = remembered();
+  map.delete(materialKey(filament));
+  if (material !== null) map.set(materialKey(filament), { filament: filament.trim(), material });
+  saveRemembered(new Map([...map].slice(-MAX_REMEMBERED)));
+}
+
+/** Keeps the choices when an own material gets another name. */
+export function renameRemembered(from: string, to: string): void {
+  const map = remembered();
+  if (![...map.values()].some((f) => sameMaterialName(f.material, from))) return;
+  saveRemembered(new Map([...map].map(([k, f]) => [k, sameMaterialName(f.material, from) ? { ...f, material: to } : f])));
+}
+
+/** What to print with, as Home Assistant tells it. */
+export function amsMaterial(ams: AmsReading, printer: string | undefined, own: readonly OwnMaterial[]): MaterialChoice | undefined {
+  const answer = filamentFor(ams, printer, own);
+  const active = answer.available ? answer.active : null;
+  return active?.material ? { material: active.material, ...(active.ownMaterial === undefined ? {} : { ownMaterial: active.ownMaterial }) } : undefined;
+}
+
 const CACHE_MS = 15_000;
 
-export async function registerAmsRoutes(app: FastifyInstance, opts: { env?: NodeJS.ProcessEnv; fetch?: typeof fetch } = {}) {
+export async function registerAmsRoutes(app: FastifyInstance, opts: { env?: NodeJS.ProcessEnv; fetch?: typeof fetch; ownMaterials?: () => OwnMaterial[] } = {}) {
+  const own = () => opts.ownMaterials?.() ?? [];
   let cached: { at: number; reading: AmsReading } | undefined;
   const reading = async () => {
     if (!cached || Date.now() - cached.at >= CACHE_MS) {
@@ -254,15 +296,22 @@ export async function registerAmsRoutes(app: FastifyInstance, opts: { env?: Node
   };
   app.get<{ Querystring: { printer?: unknown } }>("/api/filament", async (req) => {
     const { printer } = req.query;
-    return filamentFor(await reading(), typeof printer === "string" && printer.trim() ? printer : undefined);
+    return filamentFor(await reading(), typeof printer === "string" && printer.trim() ? printer : undefined, own());
   });
   // `device`: the printer in Home Assistant for the profile's printer, "none", or null for automatic.
-  // `previous` instead: the printer was renamed.
-  app.put<{ Body: { printer?: unknown; device?: unknown; previous?: unknown } }>("/api/filament", async (req, reply) => {
-    const { printer, device, previous } = req.body ?? {};
+  // `previous` instead: the printer was renamed. `filament` instead: `material` is the one for it, null for automatic.
+  // `previousMaterial` instead: an own material was renamed to `material`.
+  app.put<{ Body: { printer?: unknown; device?: unknown; previous?: unknown; filament?: unknown; material?: unknown; previousMaterial?: unknown } }>("/api/filament", async (req, reply) => {
+    const { printer, device, previous, filament, material, previousMaterial } = req.body ?? {};
     const isName = (v: unknown): v is string => typeof v === "string" && !!v.trim() && v.length <= 2 * MAX_PRINTER_NAME;
     if (!isName(printer)) return reply.code(400).send({ error: "invalid_printer" });
-    if (isName(previous)) moveAmsPrinter(previous, printer);
+    const usable = typeof material === "string" && ((MATERIALS as readonly string[]).includes(material) || !!findOwnMaterial(own(), material));
+    if (filament !== undefined || previousMaterial !== undefined) {
+      if (!usable && !(material === null && filament !== undefined)) return reply.code(400).send({ error: "invalid_material" });
+      if (typeof previousMaterial === "string") renameRemembered(previousMaterial, material as string);
+      else if (typeof filament === "string" && filament.trim() && filament.length <= 100) rememberFilament(filament, material as string | null);
+      else return reply.code(400).send({ error: "invalid_filament" });
+    } else if (isName(previous)) moveAmsPrinter(previous, printer);
     else {
       if (device !== null && !(typeof device === "string" && device && device.length <= 100)) return reply.code(400).send({ error: "invalid_device" });
       const map = choices();
@@ -270,6 +319,6 @@ export async function registerAmsRoutes(app: FastifyInstance, opts: { env?: Node
       else map.set(keyOf(printer), device);
       saveChoices(map);
     }
-    return filamentFor(await reading(), printer);
+    return filamentFor(await reading(), printer, own());
   });
 }

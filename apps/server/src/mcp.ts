@@ -50,7 +50,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { filamentFor, readAms } from "./ams.js";
+import { amsMaterial, readAms } from "./ams.js";
 import { outsideWithoutPassword } from "./auth.js";
 import type { Store } from "./library/store.js";
 import { viaHttps } from "./security.js";
@@ -169,10 +169,10 @@ export interface ProfileChoice {
 }
 
 /** The profile a tool call uses: the saved one for printer and material, or the starting values. */
-export async function chooseProfile(store: Store, args: { printer?: unknown; material?: unknown; nozzle?: unknown }, amsMaterial: (printer: string) => Promise<Material | undefined>): Promise<ProfileChoice> {
+export async function chooseProfile(store: Store, args: { printer?: unknown; material?: unknown; nozzle?: unknown }, amsLoaded: (printer: string) => Promise<MaterialChoice | undefined>): Promise<ProfileChoice> {
   const saved = store.listProfiles();
   const printer = typeof args.printer === "string" && args.printer.trim() ? resolvePrinter(store, args.printer) : defaultPrinter(saved);
-  const material = args.material === undefined ? { material: (await amsMaterial(printer)) ?? "PLA" } : askedMaterial(store, saved, args.material);
+  const material = args.material === undefined ? ((await amsLoaded(printer)) ?? { material: "PLA" }) : askedMaterial(store, saved, args.material);
   return profileOf(saved, printer, material, askedNozzle(args.nozzle) ?? usualNozzle(saved, printer));
 }
 
@@ -355,7 +355,7 @@ export interface McpContext {
   /** Aborted when the client hangs up: its render then makes way for others. */
   signal?: AbortSignal;
   templates?: () => TemplateInfo[];
-  amsMaterial?: (printer: string) => Promise<Material | undefined>;
+  amsMaterial?: (printer: string) => Promise<MaterialChoice | undefined>;
   /** Partailor's own address, for links back to the app. */
   appUrl?: string;
 }
@@ -663,11 +663,6 @@ export async function handleRpc(ctx: McpContext, msg: RpcRequest): Promise<objec
 
 // --- Routes -------------------------------------------------------------------------------------------------------
 
-async function amsMaterialFromHa(printer: string): Promise<Material | undefined> {
-  const answer = filamentFor(await readAms(), printer);
-  return answer.available ? (answer.active?.material ?? undefined) : undefined;
-}
-
 export async function registerMcpRoutes(app: FastifyInstance, store: Store, opts: Partial<McpContext> = {}) {
   // Settings, for the logged-in app (the /api/ auth hook applies).
   // From outside without a password Partailor is read-only, and the token would allow changes later on.
@@ -710,7 +705,7 @@ export async function registerMcpRoutes(app: FastifyInstance, store: Store, opts
     reply.raw.once("close", () => {
       if (!reply.raw.writableFinished) gone.abort();
     });
-    const ctx: McpContext = { store, signal: gone.signal, amsMaterial: amsMaterialFromHa, appUrl: `${viaHttps(req.headers, (req.raw.socket as { encrypted?: boolean }).encrypted === true) ? "https" : "http"}://${req.host}/`, ...opts };
+    const ctx: McpContext = { store, signal: gone.signal, amsMaterial: async (printer) => amsMaterial(await readAms(), printer, store.listMaterials()), appUrl: `${viaHttps(req.headers, (req.raw.socket as { encrypted?: boolean }).encrypted === true) ? "https" : "http"}://${req.host}/`, ...opts };
     const body = req.body;
     if (Array.isArray(body)) {
       const answers = (await Promise.all(body.map((m) => handleRpc(ctx, m as RpcRequest)))).filter(Boolean);

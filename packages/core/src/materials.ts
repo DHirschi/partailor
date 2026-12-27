@@ -3,6 +3,7 @@
  * like. That one gives the starting values, the strength of snap hooks, the density and the price until the user
  * enters or calibrates something else; the profile is the own material's alone.
  */
+import { materialOfFilament } from "./filament.js";
 import { InputError } from "./library.js";
 import { MATERIALS, sameMaterialName, type FitProfile, type Material } from "./profile.js";
 
@@ -67,4 +68,38 @@ export function currentMaterial(made: FitProfile, profiles: readonly FitProfile[
   const name = profiles.find((p) => p.id === made.id)?.ownMaterial ?? made.ownMaterial;
   const listed = findOwnMaterial(list, name);
   return listed ? { material: listed.base, ownMaterial: listed.name } : { material: made.material, ownMaterial: name };
+}
+
+/** "PETG-CF", "petg cf" and "PETG_CF" are the same filament. */
+const plain = (name: string) => materialKey(name.replace(/[-_\s]+/g, " "));
+
+/** A filament as a printer reports it: its type ("PETG-CF") and, if known, its name ("Bambu PETG-CF"). */
+export interface FilamentName {
+  type: string;
+  name?: string;
+}
+
+/** What a filament is remembered by: its name, or its type when it has none. */
+export const filamentLabel = (f: FilamentName): string => f.name?.trim() || f.type.trim();
+
+/**
+ * The material for a filament in the printer: the one the user chose for it, else an own one with its name (also
+ * without "Bambu" or "Generic" in front) or type, else the built-in one for its type; undefined for types without one.
+ * A chosen own material that is no longer in the list does not count.
+ */
+export function materialForFilament(f: FilamentName, own: readonly OwnMaterial[], chosen?: string): MaterialChoice | undefined {
+  const pick = (m: OwnMaterial): MaterialChoice => ({ material: m.base, ownMaterial: m.name });
+  if (chosen !== undefined) {
+    const builtIn = MATERIALS.find((m) => m === chosen);
+    if (builtIn) return { material: builtIn };
+    const listed = findOwnMaterial(own, chosen);
+    if (listed) return pick(listed);
+  }
+  const label = filamentLabel(f);
+  for (const name of [label, label.replace(/^(bambu( lab)?|generic)\s+/i, ""), f.type]) {
+    const same = own.find((m) => plain(m.name) === plain(name));
+    if (same) return pick(same);
+  }
+  const material = materialOfFilament(f.type);
+  return material && { material };
 }

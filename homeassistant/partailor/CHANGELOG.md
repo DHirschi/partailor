@@ -4,6 +4,9 @@
 
 - **Start card:** leads new users from calibrating to the first part and its rating, and ticks off what is done.
 - On a computer, Partailor opens with the templates at first, not with the form for an AI key.
+- **AMS and own materials:** an own material such as *PETG-CF* is found by the filament's name; any other one can be
+  remembered for a filament, also for types without a profile such as nylon.
+- **Test pieces together:** all test pieces of a part, or only those not calibrated yet, as one 3MF.
 - **Sensors:** open ratings and the state of the profile for dashboards and automations; switch them on under ⚙︎ → *AMS*.
 - Partailor notices the end of a print even while it is not open in a browser and no phone is chosen, and asks when
   you open it.

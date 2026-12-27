@@ -1,7 +1,9 @@
+import { filamentLabel, materialKey, MATERIALS, materialName } from "@partailor/core";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { errorText } from "../errorText";
-import { chooseAmsPrinter, followAms, lastFilament, setFollowAms } from "../ams";
+import { chooseAmsPrinter, followAms, lastFilament, loadedMaterial, rememberFilament, setFollowAms } from "../ams";
+import { useOwnMaterials } from "../materials";
 import { filament, haSensors, printAsk, setHaSensors, setPrintAsk, testPrintAsk, type FilamentAnswer, type HaSensors, type PrintAsk } from "../system/api";
 
 /** Home Assistant add-on: which filament the AMS of the profile's printer has loaded, and whether the material follows it. */
@@ -10,6 +12,7 @@ export function AmsSection({ printer }: { printer: string }) {
   const [answer, setAnswer] = useState<FilamentAnswer | undefined>(() => lastFilament());
   const [follow, setFollow] = useState(() => followAms());
   const [error, setError] = useState<string>();
+  const own = useOwnMaterials();
   useEffect(() => {
     let current = true;
     filament(printer).then((a) => current && setAnswer(a), () => undefined);
@@ -19,6 +22,9 @@ export function AmsSection({ printer }: { printer: string }) {
   }, [printer]);
   if (!answer || (!answer.available && answer.reason === "not_addon")) return null;
   const active = answer.available ? answer.active : null;
+  const loaded = loadedMaterial(active);
+  const filaments = answer.available ? answer.filaments : [];
+  const label = active && filamentLabel(active);
   const status = !answer.available
     ? t(answer.reason === "no_api" ? "ams.noApi" : "ams.error")
     : answer.slots === 0
@@ -27,20 +33,24 @@ export function AmsSection({ printer }: { printer: string }) {
         ? t(`ams.${answer.why}`, { printer })
         : !active
         ? t("ams.noneActive")
-        : active.material
-          ? t("ams.active", { slot: active.label, filament: active.name || active.type, material: active.material })
+        : loaded
+          ? t("ams.active", { slot: active.label, filament: label, material: materialName(loaded) })
           : t("ams.unknown", { slot: active.label, type: active.type });
+  /** What was chosen for filaments that are not loaded now. */
+  const others = filaments.filter((f) => materialKey(f.filament) !== materialKey(label ?? ""));
   const matched = answer.available ? answer.printers.find((p) => p.id === answer.match) : undefined;
   // One printer that belongs to the profile's needs no choice.
   const choosing = answer.available && answer.printers.length > 0 && (answer.printers.length > 1 || answer.choice !== null || !answer.match);
-  async function choose(device: string) {
+  async function change(what: Promise<FilamentAnswer>) {
     setError(undefined);
     try {
-      setAnswer(await chooseAmsPrinter(printer, device || null));
+      setAnswer(await what);
     } catch (e) {
       setError(errorText(e));
     }
   }
+  const choose = (device: string) => change(chooseAmsPrinter(printer, device || null));
+  const remember = (filament: string, material: string | null) => change(rememberFilament(printer, filament, material));
   return (
     <section id="settings-ams" data-testid="ams">
       <h3>{t("ams.title")} <span className="beta-chip" title={t("beta.untested")}>Beta</span></h3>
@@ -58,6 +68,33 @@ export function AmsSection({ printer }: { printer: string }) {
             <option value="none">{t("ams.noAms")}</option>
           </select>
         </label>
+      )}
+      {active && label && (
+        <label className="field">
+          <span>{t("ams.material", { filament: label })}</span>
+          <select data-testid="ams-material" value={active.remembered && loaded ? materialName(loaded) : ""} onChange={(e) => void remember(label, e.target.value || null)}>
+            <option value="">{t("ams.auto")}</option>
+            {MATERIALS.map((m) => <option key={m} value={m}>{m}</option>)}
+            {own.length > 0 && (
+              <optgroup label={t("materials.own")}>
+                {own.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}
+              </optgroup>
+            )}
+          </select>
+        </label>
+      )}
+      {others.length > 0 && (
+        <details className="small" data-testid="ams-filaments">
+          <summary>{t("ams.filaments", { count: others.length })}</summary>
+          <ul className="ams-filaments">
+            {others.map((f) => (
+              <li key={f.filament}>
+                <span>{f.filament} → {f.material}</span>
+                <button type="button" className="link" aria-label={t("ams.forgetName", { filament: f.filament })} onClick={() => void remember(f.filament, null)}>{t("ams.forget")}</button>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
       {error && <p className="error small">{error}</p>}
       {answer.available && answer.slots > 0 && (
