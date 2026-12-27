@@ -209,8 +209,14 @@ export interface RestoreResult {
  */
 export interface LibraryStore {
   listProfiles(): Promise<FitProfile[]>;
-  putProfile(profile: unknown): Promise<FitProfile>;
+  /**
+   * Saves a profile. `seen` is the stored one the change was made to (null: there was none); a ConflictError tells that
+   * it is another one by now, and nothing is saved. Without `seen` it is saved in any case.
+   */
+  putProfile(profile: unknown, seen?: FitProfile | null): Promise<FitProfile>;
   deleteProfile(id: string): Promise<boolean>;
+  /** Ids of the profiles with ratings they learn from (of parts or test pieces), sorted; they need not be saved. */
+  ratedProfiles(): Promise<string[]>;
 
   /** The user's own printers (with sizes), by name. */
   listPrinters(): Promise<CustomPrinter[]>;
@@ -275,6 +281,14 @@ export interface LibraryStore {
 // --- Checks shared by every store ---------------------------------------------
 
 export class InputError extends Error {}
+
+/** Something was changed elsewhere since it was read. */
+export class ConflictError extends Error {}
+
+/** Throws a ConflictError unless the stored profile is the one the change was made to; see LibraryStore.putProfile. */
+export function checkUnchanged(stored: FitProfile | undefined, seen: FitProfile | null | undefined): void {
+  if (seen !== undefined && JSON.stringify(stored ?? null) !== JSON.stringify(seen)) throw new ConflictError("the profile was changed elsewhere");
+}
 
 export const MAX_THUMBNAIL = 512 * 1024;
 const PNG_DATA_URL = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;

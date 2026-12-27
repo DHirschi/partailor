@@ -31,6 +31,7 @@ import {
   type ScadLibSummary,
   normalizeOwnMaterial,
   normalizePrinter,
+  checkUnchanged,
   normalizeProfile,
   parseBackup,
   profileName,
@@ -181,9 +182,13 @@ export class BrowserLibrary implements LibraryStore {
     return this.run(["profiles"], "readonly", (tx) => req(tx.objectStore("profiles").getAll() as IDBRequest<FitProfile[]>));
   }
 
-  async putProfile(input: unknown): Promise<FitProfile> {
+  async putProfile(input: unknown, seen?: FitProfile | null): Promise<FitProfile> {
     const p = normalizeProfile(input);
-    await this.run(["profiles"], "readwrite", (tx) => req(tx.objectStore("profiles").put(p)));
+    await this.run(["profiles"], "readwrite", async (tx) => {
+      const s = tx.objectStore("profiles");
+      checkUnchanged((await req(s.get(p.id))) as FitProfile | undefined, seen);
+      await req(s.put(p));
+    });
     return p;
   }
 
@@ -193,6 +198,18 @@ export class BrowserLibrary implements LibraryStore {
       if (!(await req(s.getKey(id)))) return false;
       await req(s.delete(id));
       return true;
+    });
+  }
+
+  async ratedProfiles(): Promise<string[]> {
+    return this.run(["versions", "feedback", "probeRatings"], "readonly", async (tx) => {
+      const ids = new Set(((await req(tx.objectStore("probeRatings").getAll())) as ProbeRating[]).map((r) => r.profileId));
+      for (const f of (await req(tx.objectStore("feedback").getAll())) as FeedbackRow[]) {
+        if (f.mate === null) continue;
+        const v = (await req(tx.objectStore("versions").get([f.partId, f.version]))) as VersionRow | undefined;
+        if (v) ids.add(v.profile.id);
+      }
+      return [...ids].sort();
     });
   }
 

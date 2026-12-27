@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseCustomizer } from "../src/customizer.js";
-import { detectFits, suggestProfile, type FitFeedback } from "../src/feedback.js";
+import { detectFits, applySuggestion, suggestProfile, type FitFeedback } from "../src/feedback.js";
 import { defaultProfile } from "../src/profile.js";
 
 const PLA = defaultProfile("PLA"); // external 0.5 / 0.25 / 0.05, printed 0.5 / 0.3 / 0.05
@@ -89,4 +89,13 @@ style = "round"; // [round, square]
     const code = 'rod_fit = "slide"; // [loose, slide]\nlid_fit = "press"; // [slide, press]\nthread_fit = "slide"; // [loose, slide]\nfit_hole(8, 5, rod_fit);\ng = p2f_side(lid_fit, "printed");\nc = p2f_thread_gap(thread_fit) / 2;\n';
     expect(detectFits(parseCustomizer(code), {}, code).map((d) => d.mate)).toEqual(["external", "printed", "thread"]);
   });
+});
+
+it("applies a suggestion to the profile as it is now, keeping what was calibrated meanwhile", () => {
+  const seen = defaultProfile("PLA");
+  const suggestion = suggestProfile(seen, [{ mate: "printed", fit: "slide", rating: "tight", severity: 1, clearance: seen.printed.slide }])!;
+  const now = { ...seen, holeComp: 0.22, holes: { through: { M3: 0.4 } }, calibratedAt: { screw: "2026-12-27T10:00:00.000Z" } };
+  const next = applySuggestion(now, suggestion);
+  expect(next).toEqual({ ...now, printed: suggestion.profile.printed, external: suggestion.profile.external });
+  expect(applySuggestion({ ...now, thread: seen.printed }, suggestion).thread).toEqual(seen.printed);
 });

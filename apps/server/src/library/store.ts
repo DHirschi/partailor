@@ -25,6 +25,7 @@ import {
   normalizeCosts,
   normalizeOwnMaterial,
   normalizePrinter,
+  checkUnchanged,
   normalizeProfile,
   type CostSettings,
   profileName,
@@ -202,8 +203,10 @@ export class Store {
     return rows.map((r) => JSON.parse(r.data) as FitProfile);
   }
 
-  putProfile(input: unknown): FitProfile {
+  putProfile(input: unknown, seen?: FitProfile | null): FitProfile {
     const p = normalizeProfile(input);
+    const row = this.db.prepare("SELECT data FROM profiles WHERE id = ?").get(p.id) as { data: string } | undefined;
+    checkUnchanged(row && (JSON.parse(row.data) as FitProfile), seen);
     this.db
       .prepare("INSERT INTO profiles (id, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at")
       .run(p.id, JSON.stringify(p), new Date().toISOString());
@@ -212,6 +215,17 @@ export class Store {
 
   deleteProfile(id: string): boolean {
     return this.db.prepare("DELETE FROM profiles WHERE id = ?").run(id).changes > 0;
+  }
+
+  /** Ids of the profiles with ratings they learn from, sorted; they need not be saved. */
+  ratedProfiles(): string[] {
+    const rows = this.db
+      .prepare(
+        `SELECT json_extract(v.profile, '$.id') AS id FROM feedback f JOIN versions v ON v.part_id = f.part_id AND v.n = f.version WHERE f.mate IS NOT NULL
+         UNION SELECT profile_id FROM probe_ratings ORDER BY 1`,
+      )
+      .all() as { id: string }[];
+    return rows.map((r) => r.id);
   }
 
   // --- Printers -------------------------------------------------------------
@@ -547,8 +561,9 @@ export function asLibraryStore(store: Store): LibraryStore {
       fn(...args);
   return {
     listProfiles: later(() => store.listProfiles()),
-    putProfile: later((p: unknown) => store.putProfile(p)),
+    putProfile: later((p: unknown, seen?: FitProfile | null) => store.putProfile(p, seen)),
     deleteProfile: later((id: string) => store.deleteProfile(id)),
+    ratedProfiles: later(() => store.ratedProfiles()),
     listPrinters: later(() => store.listPrinters()),
     putPrinter: later((p: unknown) => store.putPrinter(p)),
     deletePrinter: later((name: string) => store.deletePrinter(name)),

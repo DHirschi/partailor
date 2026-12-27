@@ -3,6 +3,7 @@
  * with `VITE_LIBRARY=browser` keeps it in this browser's IndexedDB instead. Both implement the
  * same `LibraryStore` interface from @partailor/core. The browser-only build always uses IndexedDB.
  */
+import { ConflictError } from "@partailor/core";
 import { STATIC } from "../mode";
 import type { Backup, CostSettings, CustomPrinter, Feedback, FitProfile, LibraryStore, OwnMaterial, Part, PartSummary, ProbeRating, ProfileFeedback, RestoreResult, ScadLib, ScadLibSummary, Version, VersionInput } from "@partailor/core";
 
@@ -65,7 +66,11 @@ const part = (id: string) => `api/parts/${enc(id)}`;
 export const serverLibrary: AppLibrary = {
   kind: "server",
   listProfiles: () => call<FitProfile[]>("api/profiles"),
-  putProfile: (p) => call<FitProfile>(`api/profiles/${enc((p as FitProfile).id)}`, { method: "PUT", body: p }),
+  putProfile: (p, seen) =>
+    call<FitProfile>(`api/profiles/${enc((p as FitProfile).id)}`, { method: "PUT", body: { ...(p as FitProfile), seen } }).catch((e: unknown) => {
+      throw e instanceof HttpError && e.status === 409 ? new ConflictError(e.message) : e;
+    }),
+  ratedProfiles: () => call<string[]>("api/rated-profiles"),
   deleteProfile: (id) => orMissing(call<void>(`api/profiles/${enc(id)}`, { method: "DELETE" }).then(() => true), false),
   listPrinters: () => call<CustomPrinter[]>("api/printers"),
   putPrinter: (p) => call<CustomPrinter>(`api/printers/${enc((p as CustomPrinter).name)}`, { method: "PUT", body: p }),
@@ -139,6 +144,7 @@ function browserLibrary(): AppLibrary {
     listProfiles: use("listProfiles"),
     putProfile: use("putProfile"),
     deleteProfile: use("deleteProfile"),
+    ratedProfiles: use("ratedProfiles"),
     listPrinters: use("listPrinters"),
     putPrinter: use("putPrinter"),
     deletePrinter: use("deletePrinter"),

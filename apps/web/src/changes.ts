@@ -20,8 +20,16 @@ export type ChangeItem = string | { text: string; article: string };
 export const CHANGES: Change[] = [
   {
     id: "2026-12-27-4",
-    en: [{ text: "Home Assistant: the new Partailor card shows your last print on the dashboard and asks how it fitted. You install it through HACS.", article: "ha-dashboard" }],
-    de: [{ text: "Home Assistant: Die neue Partailor-Karte zeigt deinen letzten Druck auf dem Dashboard und fragt, wie er gepasst hat. Du installierst sie über HACS.", article: "ha-dashboard" }],
+    en: [
+      { text: "Home Assistant: the new Partailor card shows your last print on the dashboard and asks how it fitted. You install it through HACS.", article: "ha-dashboard" },
+      "Phone and computer at the same time: changes to a profile no longer overwrite each other.",
+      "Renaming a printer or an own material keeps the ratings of its prints, even if you never calibrated it.",
+    ],
+    de: [
+      { text: "Home Assistant: Die neue Partailor-Karte zeigt deinen letzten Druck auf dem Dashboard und fragt, wie er gepasst hat. Du installierst sie über HACS.", article: "ha-dashboard" },
+      "Handy und Computer gleichzeitig: Änderungen am Profil überschreiben sich nicht mehr.",
+      "Drucker oder eigenes Material umbenennen: Die Bewertungen deiner Drucke bleiben, auch wenn du nie kalibriert hast.",
+    ],
   },
   {
     id: "2026-12-27-3",

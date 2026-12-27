@@ -25,7 +25,7 @@ import {
   setPrintSettings,
   toDefineArgs,
   toProfileScad,
-  withHistory,
+  applySuggestion, withHistory,
   undoLastChange,
   DEFAULT_NOZZLE,
   type Nozzle,
@@ -1119,7 +1119,7 @@ export function App() {
                     // Changed elsewhere meanwhile: the suggestion was made for other values.
                     saveProfile((current) => {
                       if (JSON.stringify([current.printed, current.external, current.thread]) !== JSON.stringify([ownProfile.printed, ownProfile.external, ownProfile.thread])) throw new Error(t("profile.changedElsewhere"));
-                      return withHistory(suggestion.profile, current, "feedback");
+                      return withHistory(applySuggestion(current, suggestion), current, "feedback");
                     }).then(
                       () => toast(t("toast.profileUpdated")),
                       (e: unknown) => toast(errorText(e)),
