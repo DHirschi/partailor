@@ -19,6 +19,11 @@ export type ChangeItem = string | { text: string; article: string };
 
 export const CHANGES: Change[] = [
   {
+    id: "2026-12-27-4",
+    en: [{ text: "Home Assistant: the new Partailor card shows your last print on the dashboard and asks how it fitted. You install it through HACS.", article: "ha-dashboard" }],
+    de: [{ text: "Home Assistant: Die neue Partailor-Karte zeigt deinen letzten Druck auf dem Dashboard und fragt, wie er gepasst hat. Du installierst sie über HACS.", article: "ha-dashboard" }],
+  },
+  {
     id: "2026-12-27-3",
     en: [
       { text: "New here? The start card now leads you from calibrating to the first part and its rating, and ticks off what is done.", article: "first-part" },
@@ -26,7 +31,7 @@ export const CHANGES: Change[] = [
       "Loads faster on slow connections: the server sends its files compressed.",
       { text: "Home Assistant: the AMS now finds your own materials, such as PETG-CF, by the filament's name. Others you choose once and tap “Always”.", article: "ams" },
       { text: "Several test pieces at once: one button puts all of a part that are not calibrated yet into one 3MF.", article: "test-pieces" },
-      { text: "Home Assistant: two sensors for dashboards and automations show open ratings and the state of your profile. Switch them on in the settings.", article: "ams" },
+      { text: "Home Assistant: two sensors for dashboards and automations show open ratings and the state of your profile. Switch them on in the settings.", article: "ha-dashboard" },
       { text: "Home Assistant: Partailor notices the end of a print even while it is not open in a browser and no phone is chosen, and asks when you open it.", article: "ams" },
     ],
     de: [
@@ -35,7 +40,7 @@ export const CHANGES: Change[] = [
       "Lädt bei langsamer Verbindung schneller: Der Server schickt seine Dateien komprimiert.",
       { text: "Home Assistant: Das AMS findet jetzt auch deine eigenen Materialien wie PETG-CF am Namen des Filaments. Andere wählst du einmal und tippst auf „Immer“.", article: "ams" },
       { text: "Mehrere Probestücke auf einmal: Ein Knopf packt alle noch nicht kalibrierten eines Teils in eine 3MF.", article: "test-pieces" },
-      { text: "Home Assistant: Zwei Sensoren für Dashboards und Automationen zeigen offene Bewertungen und den Stand deines Profils. Du schaltest sie in den Einstellungen ein.", article: "ams" },
+      { text: "Home Assistant: Zwei Sensoren für Dashboards und Automationen zeigen offene Bewertungen und den Stand deines Profils. Du schaltest sie in den Einstellungen ein.", article: "ha-dashboard" },
       { text: "Home Assistant: Partailor merkt sich das Druckende auch, wenn es gerade nicht im Browser offen und kein Handy gewählt ist, und fragt beim nächsten Öffnen.", article: "ams" },
     ],
   },

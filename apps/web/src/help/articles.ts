@@ -53,7 +53,8 @@ export const ARTICLES: readonly Article[] = [
   { id: "check", group: "print", find: { en: "section overhang support wall thickness distance keyboard 3d view", de: "querschnitt überhang stützen wandstärke abstand tastatur 3d ansicht nachmessen" }, show: "at:tool-check", see: ["export", "trouble"] },
   { id: "printer-material", group: "print", find: { en: "filament pla petg abs asa tpu bambu p2s 0.6 build volume", de: "filament pla petg abs asa tpu bambu p2s 0,6 bauraum" }, show: "at:profile", see: ["calibrate", "ams", "costs"] },
   { id: "costs", group: "print", find: { en: "price money electricity power weight time", de: "preis geld strom gewicht zeit euro" }, show: "settings:costs", see: ["export", "printer-material"] },
-  { id: "ams", group: "print", edition: "server", find: { en: "bambu spool filament home assistant", de: "bambu spule filament home assistant" }, show: "settings:ams", see: ["printer-material"] },
+  { id: "ams", group: "print", edition: "server", find: { en: "bambu spool filament home assistant", de: "bambu spule filament home assistant" }, show: "settings:ams", see: ["ha-dashboard", "printer-material"] },
+  { id: "ha-dashboard", group: "print", edition: "server", find: { en: "home assistant hacs lovelace dashboard card widget sensor automation rate", de: "home assistant hacs lovelace dashboard karte widget sensor automation bewerten" }, show: "settings:ams", see: ["ams", "first-part"] },
 
   { id: "versions", group: "parts", find: { en: "history difference tag duplicate library", de: "verlauf unterschied tag duplizieren bibliothek stand" }, show: "pane:library", see: ["several", "share"] },
   { id: "several", group: "parts", find: { en: "batch zip bulk multiple", de: "stapel zip mehrfach auswahl" }, show: "pane:library", see: ["plate", "versions"] },

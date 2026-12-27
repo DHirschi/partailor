@@ -202,7 +202,10 @@ function PhoneQuestion() {
   );
 }
 
-/** Switches the sensors on that Partailor keeps up to date in Home Assistant. */
+/** The dashboard card has a repository of its own, for HACS; its source is in homeassistant/card. */
+const CARD_URL = "https://github.com/DHirschi/partailor-card";
+
+/** Where to get the dashboard card, and switches the sensors on that Partailor keeps up to date in Home Assistant. */
 function Sensors() {
   const { t, i18n } = useTranslation();
   const [state, setState] = useState<HaSensors>();
@@ -218,6 +221,7 @@ function Sensors() {
   return (
     <div data-testid="ha-sensors">
       <h4>{t("ams.sensors.title")}</h4>
+      <p className="muted small">{t("ams.sensors.card")} <a href={CARD_URL} target="_blank" rel="noreferrer" data-testid="ha-card-link">{t("ams.sensors.cardLink")}</a></p>
       <p className="muted small">{t("ams.sensors.text")}</p>
       <label className="choice">
         <input

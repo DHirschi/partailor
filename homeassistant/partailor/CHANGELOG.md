@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026.12.59
+
+- **Dashboard card:** the [Partailor card](https://github.com/DHirschi/partailor-card) for Home Assistant shows the last
+  print that waits for a rating and takes the answer right there. Install it through HACS; the help says how.
+
 ## 2026.12.58
 
 - **Start card:** leads new users from calibrating to the first part and its rating, and ticks off what is done.
