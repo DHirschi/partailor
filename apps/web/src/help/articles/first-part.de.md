@@ -6,4 +6,4 @@ Partailor merkt sich, wie viel Spiel dein Drucker wirklich braucht. Jedes Teil, 
 4. Lade das Teil als **3MF** herunter, öffne es im Slicer und druck es.
 5. Bewerte danach, wie es passt. Daraus lernt das Profil.
 
-**Tipp:** Du kannst auch ohne Kalibrierung anfangen. Dann nutzt Partailor vorsichtige Startwerte.
+**Tipp:** Während das Teststück druckt, kannst du schon ein Teil anfangen. Bis zur Kalibrierung nutzt Partailor vorsichtige Startwerte.

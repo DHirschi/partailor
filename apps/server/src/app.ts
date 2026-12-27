@@ -103,6 +103,8 @@ export async function buildApp(opts: AppOptions = {}): Promise<FastifyInstance> 
   if (webDist && fs.existsSync(path.join(webDist, "index.html"))) {
     await app.register(fastifyStatic, {
       root: webDist,
+      // The build puts .br and .gz next to large files (scripts/compress.mjs); others are sent as they are.
+      preCompressed: true,
       // Hashed assets can be cached forever; index.html must stay fresh.
       setHeaders: (res, file) => {
         if (file.includes(`${path.sep}assets${path.sep}`)) res.header("Cache-Control", "public, max-age=31536000, immutable");

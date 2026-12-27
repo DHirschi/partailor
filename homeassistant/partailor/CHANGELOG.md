@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026.12.58
+
+- **Start card:** leads new users from calibrating to the first part and its rating, and ticks off what is done.
+- On a computer, Partailor opens with the templates at first, not with the form for an AI key.
+- Files are sent compressed when you open Partailor directly at its port, so it loads faster on slow connections.
+
 ## 2026.12.57
 
 - **Fit check looks at the depth too:** it says when a screw cannot get through a hole, or a hole is too shallow for an

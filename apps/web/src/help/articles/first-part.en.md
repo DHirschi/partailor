@@ -6,4 +6,4 @@ Partailor remembers how much clearance your printer really needs. Every part you
 4. Download the part as **3MF**, open it in your slicer and print it.
 5. Afterwards, rate how it fits. The profile learns from it.
 
-**Tip:** You can also start without calibrating. Partailor then uses careful starting values.
+**Tip:** While the test piece prints, start with a part already. Until you have calibrated, Partailor uses careful starting values.

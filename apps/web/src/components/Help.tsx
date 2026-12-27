@@ -163,22 +163,3 @@ function About() {
     </div>
   );
 }
-
-export function WelcomeCard({ onHelp, onClose, className = "" }: { onHelp: () => void; onClose: () => void; className?: string }) {
-  const { t } = useTranslation();
-  const steps = t("help.welcome.steps", { returnObjects: true }) as unknown as string[];
-  return (
-    <section className={`welcome ${className}`} aria-labelledby={`welcome-title-${className}`} data-testid="welcome">
-      <div className="welcome-head">
-        <h2 id={`welcome-title-${className}`}>{t("help.welcome.title", { app: APP_NAME })}</h2>
-        <button className="link" onClick={onClose} aria-label={t("settings.close")}><Icon name="x" /></button>
-      </div>
-      <p className="small">{t(`help.welcome.intro.${STATIC ? "online" : "server"}`)}</p>
-      <ol className="small">{steps.map((x) => <li key={x}>{x}</li>)}</ol>
-      <div className="welcome-actions">
-        <button className="primary" onClick={onClose}>{t("help.welcome.go")}</button>
-        <button onClick={onHelp}>{t("help.welcome.more")}</button>
-      </div>
-    </section>
-  );
-}

@@ -19,6 +19,19 @@ export type ChangeItem = string | { text: string; article: string };
 
 export const CHANGES: Change[] = [
   {
+    id: "2026-12-27-3",
+    en: [
+      { text: "New here? The start card now leads you from calibrating to the first part and its rating, and ticks off what is done.", article: "first-part" },
+      "On a computer Partailor now opens with the templates at first, not with the form for an AI key.",
+      "Loads faster on slow connections: the server sends its files compressed.",
+    ],
+    de: [
+      { text: "Neu hier? Die Startkarte führt dich jetzt vom Kalibrieren zum ersten Teil und seiner Bewertung und hakt ab, was erledigt ist.", article: "first-part" },
+      "Am Computer öffnet Partailor beim ersten Mal die Vorlagen statt des Formulars für einen KI-Schlüssel.",
+      "Lädt bei langsamer Verbindung schneller: Der Server schickt seine Dateien komprimiert.",
+    ],
+  },
+  {
     id: "2026-12-27-2",
     en: [
       { text: "The fit check now also looks at the depth: it says when a screw cannot get through a hole, or a hole is too shallow for an insert or a bearing. An own diameter such as 6.35 mm is cut exactly.", article: "adapt-stl" },

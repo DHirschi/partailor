@@ -67,7 +67,7 @@ import { TEMPLATES } from "./templates";
 import { PlateBar } from "./components/PlateBar";
 import { addToPlate, plateItems, setPlateView, usePlate, usePlateView, type PlatePrint } from "./plate/store";
 import { plateCount, plateLayout, platePositions } from "./plate/export";
-import { mateFits, oversize, SPEED_FACTOR } from "@partailor/core";
+import { calibrationState, mateFits, oversize, SPEED_FACTOR } from "@partailor/core";
 import { usePrinterSpec } from "./printers";
 import { adoptLegacyWatts, useCosts } from "./costs";
 import { compareScadLibs, saveScadLib, usedScadLibs, useScadLibsRevision } from "./scadLibs";
@@ -105,13 +105,14 @@ import { OutsideBanner } from "./components/OutsideBanner";
 import { WhatsNewDialog } from "./components/WhatsNew";
 import { UpdateReady } from "./components/UpdateReady";
 import { markChangesSeen, unseenChanges } from "./changes";
-import { HelpDialog, WelcomeCard } from "./components/Help";
+import { HelpDialog } from "./components/Help";
 import { Icon } from "./components/Icon";
 import { HelpLink, OpenHelp } from "./help/HelpLink";
 import type { HelpTarget } from "./help/articles";
 import { pointAt } from "./help/pointAt";
 import { LegalDialog, LegalLinks, useLegalPage } from "./components/Legal";
-import { dismissWelcome, welcomeDue } from "./welcome";
+import { StartCard } from "./components/StartCard";
+import { addDone, dismissWelcome, readDone, type StartStep, welcomeDue } from "./welcome";
 import { noteSaved } from "./library/reminder";
 import { requestPersistence } from "./system/device";
 import { library, type Part } from "./library/api";
@@ -147,13 +148,10 @@ export function App() {
   const [helpOpen, setHelpOpen] = useState<boolean | string>(false);
   const [news, setNews] = useState(() => unseenChanges());
   const [welcome, setWelcome] = useState(welcomeDue);
-  const closeWelcome = (thenHelp: boolean) => {
+  const closeWelcome = () => {
     dismissWelcome();
     setWelcome(false);
-    if (thenHelp) setHelpOpen("first-part");
   };
-  const welcomeCard = (className: string) =>
-    welcome && <WelcomeCard className={className} onClose={() => closeWelcome(false)} onHelp={() => closeWelcome(true)} />;
   const [sysInfo, setSysInfo] = useState<SystemInfo>();
   const [legalPage, setLegalPage] = useLegalPage();
   useEffect(() => {
@@ -161,8 +159,9 @@ export function App() {
   }, []);
   const [pane, setPane] = useState<Pane | null>(() => {
     const p = readText(storageKey("pane"));
-    // First visit: the AI pane on a computer; on a phone "Adjust", which shows the model and its sliders.
-    return p === null ? (isPhone() ? null : "chat") : PANES.includes(p as Pane) ? (p as Pane) : null;
+    // First visit: the templates on a computer, as the AI needs a key first; on a phone "Adjust", which shows the
+    // model and its sliders.
+    return p === null ? (isPhone() ? null : "templates") : PANES.includes(p as Pane) ? (p as Pane) : null;
   });
   const [chat, setChat] = useState<ChatState>(loadChat);
   const [chatBusy, setChatBusy] = useState(false);
@@ -295,6 +294,7 @@ export function App() {
   const rated = () => {
     setLibraryRevision((r) => r + 1);
     setThanks(true);
+    if (welcome) closeWelcome();
     toast(t("toast.rated"));
   };
 
@@ -863,6 +863,28 @@ export function App() {
     pointAt([`[data-testid="${what}"]`, ...(what.startsWith("tool-") ? ['[data-testid="tools-toggle"]'] : [])], () => toast(t("help.notHere")));
   }
 
+  // The start card: what is done stays ticked (another material is not calibrated yet, a new part is not saved), and
+  // the first rating closes it.
+  const [startDone, setStartDone] = useState(readDone);
+  /** A button of the card was used: it stays small from then on. */
+  const [startBegun, setStartBegun] = useState(false);
+  const calibratedOnce = useMemo(() => Object.values(profiles).some((p) => calibrationState(p) !== "none"), [profiles]);
+  const choseCode = code !== exampleBox;
+  useEffect(() => {
+    if (!welcome) return;
+    if (ratedPrints > 0) return closeWelcome();
+    setStartDone((done) => addDone(done, [...(calibratedOnce ? ["calibrate" as const] : []), ...(choseCode || openPart ? ["part" as const] : [])]));
+  }, [welcome, ratedPrints, calibratedOnce, choseCode, openPart]);
+  const startStep = (step: StartStep) => {
+    setStartBegun(true);
+    if (step === "calibrate") return showMe("calibrate");
+    if (step === "part") return showMe("pane:templates");
+    // A download saves the part; from then on it can be rated.
+    showMe(openPart ? "at:part-rate" : "at:download");
+  };
+  const startCard = (className: string) =>
+    welcome && !calibration && <StartCard className={className} done={startDone} begun={startBegun} downloaded={!!openPart} onStep={startStep} onHelp={() => setHelpOpen("first-part")} onClose={closeWelcome} />;
+
   /** Several parts of the library at once: onto the plate, or as a zip with one 3MF each. */
   async function exportParts(parts: { id: string; name: string }[], to: "plate" | "zip") {
     if (batch || parts.length === 0) return;
@@ -957,7 +979,7 @@ export function App() {
           <span>{t("viewer.failed")}</span> {backButton}
         </div>
       )}
-      <button disabled={!canExport || saving} onClick={() => void download("3mf")} className="primary"><span className="label-long">{t("export.threemf")}</span><span className="label-short">3MF</span></button>
+      <button disabled={!canExport || saving} onClick={() => void download("3mf")} className="primary" data-testid="download"><span className="label-long">{t("export.threemf")}</span><span className="label-short">3MF</span></button>
       <button disabled={!canExport || saving} onClick={() => void download("stl")}><span className="label-long">{t("export.stl")}</span><span className="label-short">STL</span></button>
       {!calibration && (
         <button disabled={!canExport || saving || !rendered?.positions} onClick={() => void withModel((_stl, positions) => partOnPlate(positions))} data-testid="plate-add">
@@ -1016,13 +1038,13 @@ export function App() {
         </div>
         <OutsideBanner onSetPassword={() => setSettingsOpen(true)} />
       </header>
-      {/* On phones the sidebar sits far down, so the welcome card shows under the header instead. */}
-      {welcomeCard("welcome-top")}
+      {/* On phones the sidebar sits far down, so the start card shows under the header instead. */}
+      {startCard("welcome-top")}
       <Toasts />
       {sharing && <ShareDialog url={sharing.url} title={sharing.title} libraries={sharing.libraries} onClose={() => setSharing(undefined)} />}
       {STATIC && <UpdateReady />}
       {helpOpen && <HelpDialog article={typeof helpOpen === "string" ? helpOpen : undefined} onClose={() => setHelpOpen(false)} onShow={showMe} />}
-      {news.length > 0 && !welcome && (
+      {news.length > 0 && (
         <WhatsNewDialog
           changes={news}
           onClose={() => {
@@ -1039,7 +1061,7 @@ export function App() {
       {settingsOpen && <SettingsDialog focus={typeof settingsOpen === "string" ? settingsOpen : undefined} materials={{ ...(ownMaterial === undefined ? {} : { current: ownMaterial }), onUse: setMaterial, onRename: renameMaterial }} info={sysInfo} onInfo={setSysInfo} onClose={() => setSettingsOpen(false)} printer={printer} onPrinter={setPrinter} onRenamePrinter={(from, to) => renamePrinter(from, to).then(() => renameAmsPrinter(from, to))} />}
 
       <aside className="sidebar">
-        {welcomeCard("welcome-in-sidebar")}
+        {startCard("welcome-in-sidebar")}
         {!calibration && reminders.due && (
           <PrintReminderCard
             key={`${reminders.due.partId}-${reminders.due.n}`}
@@ -1305,7 +1327,10 @@ export function App() {
                 }}
                 onOpen={(part, n) => void openVersion(part, n)}
                 onShare={(part, n) => void shareVersion(part, n)}
-                onFeedback={() => setLibraryRevision((r) => r + 1)}
+                onFeedback={() => {
+                  setLibraryRevision((r) => r + 1);
+                  if (welcome) closeWelcome();
+                }}
                 onRenamed={(id, name) => setOpenPart((p) => (p?.id === id ? { ...p, name } : p))}
                 onDeleted={(id) => {
                   if (openPart?.id === id) setOpenPart(null);

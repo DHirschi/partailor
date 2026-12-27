@@ -11,7 +11,7 @@
     "postinstall": "node scripts/fetch-bosl2.mjs",
     "dev": "npm run dev -w @partailor/web",
     "dev:server": "npm run dev -w @partailor/server",
-    "build": "npm run build -w @partailor/web && npm run build:online -w @partailor/web && npm run build -w @partailor/server",
+    "build": "npm run build -w @partailor/web && npm run build:online -w @partailor/web && node scripts/compress.mjs apps/web/dist && npm run build -w @partailor/server",
     "start": "npm run start -w @partailor/server",
     "test": "npm run test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present"

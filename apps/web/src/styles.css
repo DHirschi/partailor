@@ -817,8 +817,13 @@ button.help-link:hover { color: var(--text); }
 .welcome-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .welcome h2 { margin: 0; font-size: 15px; text-transform: none; letter-spacing: 0; color: inherit; }
 .welcome p, .welcome ol { margin: 0; }
-.welcome ol { padding-left: 20px; display: flex; flex-direction: column; gap: 2px; }
-.welcome-actions { display: flex; gap: 8px; margin-top: 4px; }
+.welcome ol { padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
+.welcome .start-step { display: flex; gap: 8px; align-items: flex-start; width: 100%; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.welcome .start-step:hover { text-decoration: underline; }
+.start-mark { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border: 1px solid var(--border-strong); border-radius: 50%; font-size: 11px; }
+.start-step.done { color: var(--muted); }
+.start-step.done .start-mark { border-color: var(--ok); color: var(--ok); }
+.welcome-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 /* Same breakpoints as the phone layouts above. */
 @media (max-width: 800px), (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
   dialog.knowledge { width: 100vw; max-width: none; height: 100dvh; max-height: none; border: 0; border-radius: 0; }
@@ -834,6 +839,8 @@ button.help-link:hover { color: var(--text); }
   .help-see li { padding: 9px 0; }
   .welcome.welcome-top { display: flex; grid-area: welcome; margin: 8px 12px 0; padding: 12px; gap: 4px; }
   .welcome-actions { margin-top: 4px; }
+  /* Under way: only what comes next, so the model keeps its room. */
+  .welcome.under-way ol, .welcome.under-way .start-hint { display: none; }
   /* Only on the first tab: KI, templates and parts start at the top. */
   .app:not(.pane-none) > .welcome.welcome-top { display: none; }
   .welcome.welcome-in-sidebar { display: none; }
