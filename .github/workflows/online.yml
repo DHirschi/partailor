@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
       - run: npm ci
       - name: Build Partailor Online
@@ -70,7 +70,7 @@ jobs:
           path: apps/web/dist-static
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 24
       - name: Check before publishing (legal pages filled in)
         run: node scripts/check-online.mjs --strict apps/web/dist-static
       - name: Publish on Cloudflare Workers

@@ -7,6 +7,9 @@
 - **Fixed:** two devices or tabs that change the same profile at the same moment no longer overwrite each other. Applying a
   suggestion also keeps a screw calibration made elsewhere meanwhile.
 - **Fixed:** renaming a printer or an own material keeps the ratings of its prints, also when it was never calibrated.
+- **Fixed:** Partailor closes its database properly when it is stopped or updated, and in plain Docker stops within a
+  second or two instead of ten.
+- Runs on Node.js 24, which gets security updates until April 2028.
 
 ## 2026.12.58
 

@@ -24,11 +24,15 @@ export const CHANGES: Change[] = [
       { text: "Home Assistant: the new Partailor card shows your last print on the dashboard and asks how it fitted. You install it through HACS.", article: "ha-dashboard" },
       "Phone and computer at the same time: changes to a profile no longer overwrite each other.",
       "Renaming a printer or an own material keeps the ratings of its prints, even if you never calibrated it.",
+      { text: "Applying a suggestion no longer loses screw holes you calibrated on another device meanwhile.", article: "calibrate" },
+      "Partailor Server closes its database properly when it stops, and in Docker restarts faster.",
     ],
     de: [
       { text: "Home Assistant: Die neue Partailor-Karte zeigt deinen letzten Druck auf dem Dashboard und fragt, wie er gepasst hat. Du installierst sie über HACS.", article: "ha-dashboard" },
       "Handy und Computer gleichzeitig: Änderungen am Profil überschreiben sich nicht mehr.",
       "Drucker oder eigenes Material umbenennen: Die Bewertungen deiner Drucke bleiben, auch wenn du nie kalibriert hast.",
+      { text: "Einen Vorschlag übernehmen löscht keine Schraubenlöcher mehr, die du inzwischen auf einem anderen Gerät kalibriert hast.", article: "calibrate" },
+      "Partailor Server schließt beim Stoppen seine Datenbank sauber und startet in Docker schneller neu.",
     ],
   },
   {
