@@ -127,7 +127,8 @@ leave the socket out if you would rather update by hand (the app works the same,
 - **Home Assistant** (amd64, aarch64): Settings → Add-ons → Add-on Store → ⋮ → *Repositories* → add
   `https://github.com/dhirschi/partailor`, then install **Partailor Server**. It opens in the sidebar (Ingress,
   Home Assistant handles the login) and updates like any add-on. With the Bambu Lab integration (HACS) it sets the
-  material from the active AMS slot and asks how a print fitted when the printer is done. See
+  material from the active AMS slot and asks how a print fitted when the printer is done; the
+  [Partailor card](https://github.com/DHirschi/partailor-card) (HACS) asks it on your dashboard. See
   [`homeassistant/partailor/DOCS.md`](homeassistant/partailor/DOCS.md).
 
 The app works on phones and tablets too and can be installed as an app: iPhone/iPad Safari → Share → *Add to Home Screen*;

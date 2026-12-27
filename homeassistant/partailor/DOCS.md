@@ -33,6 +33,13 @@ part's ratings. If a part has several fits, a second notification leads to Parta
 too tight or too loose. Off until you choose a phone; *Send a test* checks the way there and back. Like all
 notifications of the app they pass through its push service, with the part's name in them.
 
+## Dashboard card
+
+The [Partailor card](https://github.com/DHirschi/partailor-card) shows the last print that waits for a rating, with *Fits*,
+*Too tight* and *Too loose*, and the state of your profile. In HACS → ⋮ → *Custom repositories* add
+`https://github.com/DHirschi/partailor-card` with the type *Dashboard*, download it, reload the page and add the card
+**Partailor** to a dashboard. It needs *Show in sidebar* and an administrator account.
+
 ## Sensors
 
 ⚙︎ → *AMS* → *Sensors in Home Assistant* adds two sensors for dashboards and automations, off at first:

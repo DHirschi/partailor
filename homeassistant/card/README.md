@@ -15,6 +15,9 @@ fitted, right where you see it, and see the state of your fit profile.
 
 ## Installation
 
+Through HACS, from [partailor-card](https://github.com/DHirschi/partailor-card), which holds the released copy of this file.
+By hand:
+
 1. Copy `partailor-card.js` to the folder `config/www` of Home Assistant.
 2. Settings → Dashboards → ⋮ → *Resources* → add `/local/partailor-card.js` as a JavaScript module.
 3. Reload the page, edit a dashboard, *Add card* → **Partailor**.
@@ -28,3 +31,5 @@ printer: Bambu Lab P2S
 
 The card is one plain JavaScript file without a build step or dependencies. It talks only to the add-on, over the same
 connection as the sidebar (Ingress). Its tests are in `apps/server/test/ha-card.test.ts`. License: AGPL-3.0.
+
+To release a change: raise `VERSION`, copy the file to `dist/` in partailor-card and publish a release with the same number.
