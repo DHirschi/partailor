@@ -20,6 +20,8 @@ export * from "./holecheck.js";
 export * from "./read3mf.js";
 export * from "./inspect.js";
 export * from "./probe.js";
+export * from "./hold.js";
+export * from "./piggyback.js";
 export * from "./plate.js";
 export * from "./printers.js";
 export * from "./materials.js";

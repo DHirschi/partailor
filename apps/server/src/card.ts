@@ -133,7 +133,7 @@ export class HaCard {
             material: shown.ownMaterial ?? shown.material,
             nozzle: nozzleOf(shown),
             calibration: calibrationState(shown),
-            ratings: this.store.profileFeedback(shown.id).length + this.store.probeRatings(shown.id).length,
+            ratings: this.store.profileFeedback(shown.id).length + this.store.probeRatings(shown.id).filter((r) => !r.held).length,
           }
         : null,
       printers: [...new Set([...profiles.map((p) => p.printer), ...prints.map((p) => p.printer)])].sort(),

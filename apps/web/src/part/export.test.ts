@@ -50,6 +50,17 @@ describe("export", () => {
     expect(all).toContain("cube(1);");
   });
 
+  it("puts a test piece beside the part, both on the plate", async () => {
+    const along = { name: "Probe 8mm", positions: new Float32Array(tetra(40)), bed: [100, 100] as const, printer: "" };
+    const all = await files(buildExport({ ...base, kind: "3mf", target: { name: "Box", n: 2 }, along }).blob);
+    const model = all["3D/3dmodel.model"]!;
+    const objects = [...model.matchAll(/<object id="\d+" name="([^"]+)"[\s\S]*?<\/object>/g)].map((m) => ({ name: m[1], xs: [...m[0].matchAll(/ x="([^"]+)"/g)].map((x) => Number(x[1])) }));
+    expect(objects.map((o) => o.name)).toEqual(["Box – Teil 1", "Box – Teil 2", "Probe 8mm"]);
+    // The pieces of the part keep their distance; part (6 mm), gap (6 mm) and test piece (1 mm) are centred.
+    expect(objects.map((o) => Math.min(...o.xs))).toEqual([43.5, 48.5, 55.5]);
+    expect(all["Metadata/model_settings.config"]).toContain("Probe 8mm");
+  });
+
   it("marks calibration pieces and leaves out the part's source", async () => {
     const f = buildExport({ ...base, kind: "3mf", calibration: { kind: "printed", nominal: 8 } });
     const all = Object.values(await files(f.blob)).join("\n");

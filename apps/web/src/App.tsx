@@ -121,6 +121,9 @@ import { library, type Part } from "./library/api";
 import { captureThumbnail } from "./library/thumbnail";
 import { currentProfile, madeForOther, useFitSuggestion, useProfiles } from "./profiles";
 import { printedProbe, probePrint, usePrintReminders } from "./part/reminders";
+import { HoldCard } from "./components/HoldCard";
+import { useHoldQuestion } from "./part/hold";
+import { fitAlong, fitsAlong, usePiggybackPause } from "./part/piggyback";
 import { PrintReminderCard } from "./components/PrintReminderCard";
 import { RateVersion } from "./components/RateVersion";
 import { buildExport, fileNameSuffix } from "./part/export";
@@ -253,8 +256,13 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const { suggestion, dismiss: dismissSuggestion, rated: ratedPrints, counts: ratedCounts, probes: ratedProbes } = useFitSuggestion(ownProfile, profileStore, libraryRevision);
+  const { suggestion, dismiss: dismissSuggestion, rated: ratedPrints, ratings, counts: ratedCounts, probes: ratedProbes, holds } = useFitSuggestion(ownProfile, profileStore, libraryRevision);
   const reminders = usePrintReminders(printer, printerState(), () => setLibraryRevision((r) => r + 1));
+  const everyProfile = useMemo(() => [...Object.values(profiles).filter((p) => p.id !== ownProfile.id), ownProfile], [profiles, ownProfile]);
+  const hold = useHoldQuestion(everyProfile, profileStore === "library", libraryRevision);
+  const { due: piggybackDue, exported: notePrintExport } = usePiggybackPause();
+  /** The offered test piece was ticked. */
+  const [alongTicked, setAlongTicked] = useState(false);
   /** Parts being made from the library, and what did not work the last time. */
   const [batch, setBatch] = useState<BatchState>();
   const [batchTrouble, setBatchTrouble] = useState<BatchTrouble>();
@@ -728,6 +736,19 @@ export function App() {
     }
   }
 
+  /** The test piece offered with this part, if one is worth it now. A part shown with its old clearances says nothing about today's. */
+  const along = useMemo(() => {
+    if (!piggybackDue || calibration || profileStore !== "library" || profile !== ownProfile || !rendered?.result.ok || !rendered.positions) return undefined;
+    return fitsAlong(rendered.positions, bed, printerSpec.name) ? fitAlong(profile, ratings, fits, reminders.list, Date.now()) : undefined;
+  }, [piggybackDue, calibration, profileStore, profile, ownProfile, rendered, bed, printerSpec.name, ratings, fits, reminders.list]);
+  /** An export for printing: renders the offered test piece if it was ticked, and starts the pause until the next offer. */
+  async function takeAlong() {
+    const piece = along && alongTicked ? await renderProbe(along) : undefined;
+    notePrintExport(!!along);
+    setAlongTicked(false);
+    return piece && { ...piece, name: `${t("probe.file")} ${probeTag(along!, t(`fit.${along!.fit}`))}`, print: printOf(along!) };
+  }
+
   const download = (kind: "stl" | "3mf") => withModel((stl, positions) => exportModel(kind, stl, positions));
 
   /**
@@ -746,8 +767,10 @@ export function App() {
     const printed = calibration ? undefined : await printedVersion(t("part.exportNote", { kind: kind.toUpperCase() }));
     if (printed) {
       if (printed.now) setExportSaved({ name: printed.name, n: printed.n, fingerprint });
-      reminders.remember([printed]);
     }
+    const piece = kind === "3mf" && !calibration ? await takeAlong() : undefined;
+    const prints = [...(printed ? [printed] : []), ...(piece ? [piece.print] : [])];
+    if (prints.length) reminders.remember(prints);
     // The file carries the number the library gave; not in the library, a number would name another design.
     const target = calibration ? undefined : printed ? { name: printed.name, n: printed.n } : { name };
     const file = buildExport({
@@ -762,6 +785,7 @@ export function App() {
       code,
       suffix: fileNameSuffix(code, effectiveValues, paramTr),
       bodyLabel: (n) => t("export.body", { n }),
+      ...(piece ? { along: { name: piece.name, positions: piece.positions, bed, printer: printerSpec.name } } : {}),
     });
     downloadBlob(file.blob, file.name);
     toast(t("toast.download", { kind: kind.toUpperCase() }));
@@ -856,6 +880,8 @@ export function App() {
   async function partOnPlate(positions: Float32Array) {
     const name = openPart?.name ?? autoName();
     const source = await printedVersion(t("part.plateNote"));
+    const piece = await takeAlong();
+    if (piece) await layOnPlate(piece.name, piece.positions, print.settings, profile, piece.print);
     await putOnPlate(source ? `${source.name} v${source.n}` : name, positions, source && { partId: source.partId, n: source.n, name: source.name });
   }
 
@@ -1010,6 +1036,12 @@ export function App() {
           <span>{t("viewer.failed")}</span> {backButton}
         </div>
       )}
+      {along && canExport && (
+        <label className="print-along" data-testid="print-along">
+          <input type="checkbox" checked={alongTicked} onChange={(e) => setAlongTicked(e.target.checked)} />
+          <span>{t("along.label", { fit: t(`fit.${along.fit}`) })} <span className="muted print-along-why">{t("along.why")}</span></span>
+        </label>
+      )}
       <button disabled={!canExport || saving} onClick={() => void download("3mf")} className="primary" data-testid="download"><span className="label-long">{t("export.threemf")}</span><span className="label-short">3MF</span></button>
       <button disabled={!canExport || saving} onClick={() => void download("stl")}><span className="label-long">{t("export.stl")}</span><span className="label-short">STL</span></button>
       {!calibration && (
@@ -1027,7 +1059,7 @@ export function App() {
   // Probe pieces, the plate and the "saved" note: under the buttons on the desktop, scrolling with the page on phones.
   const exportExtras = (
     <div className="export-extras">
-      {!calibration && <ProbeList fits={fits} profile={profile} counts={ratedCounts} printed={(u) => printedProbe(reminders.list, profile.id, u)} onRated={(p) => onRated(p.partId, p.n)} onError={(e) => toast(errorText(e))} onDownload={downloadProbe} onDownloadAll={downloadProbes} onPlate={probeOnPlate} disabled={!canExport} />}
+      {!calibration && <ProbeList fits={fits} profile={profile} counts={ratedCounts} holds={holds} printed={(u) => printedProbe(reminders.list, profile.id, u)} onRated={(p) => onRated(p.partId, p.n)} onError={(e) => toast(errorText(e))} onDownload={downloadProbe} onDownloadAll={downloadProbes} onPlate={probeOnPlate} disabled={!canExport} />}
       <PlateBar printer={printerSpec} onDownloaded={reminders.remember} />
       {exportSaved && exportSaved.fingerprint === fingerprint && !calibration && (
         <p className="muted export-saved" data-testid="export-saved">{t("export.saved", { name: exportSaved.name, n: exportSaved.n })}</p>
@@ -1103,6 +1135,18 @@ export function App() {
             onError={(e) => toast(errorText(e))}
           />
         )}
+        {!calibration && !reminders.due && hold.question && (
+          <HoldCard
+            key={hold.question.of}
+            question={hold.question}
+            onAnswered={() => {
+              setLibraryRevision((r) => r + 1);
+              toast(t("hold.thanks"));
+            }}
+            onLater={() => hold.putLater(hold.question!.of)}
+            onError={(e) => toast(errorText(e))}
+          />
+        )}
         {thanks && <p className="chat-note rated-thanks" data-testid="rated-thanks">{t("remind.thanks")}</p>}
         <ProfilePanel
           profile={ownProfile}
@@ -1110,7 +1154,7 @@ export function App() {
           onMaterial={pickMaterial}
           ownMaterials={ownMaterials}
           {...(calibration ? {} : { onOwnMaterial: () => setSettingsOpen("materials") })}
-          {...(calibration ? {} : { onPrinter: setPrinter, onNozzle: setNozzle, savedPrinters, rated: ratedPrints, counts: ratedCounts, probes: ratedProbes, onRemoveProbe: removeProbe, start: profileStart, onUndo: undoProfile, ...(profileStore === "library" ? { onRatedOther: rated, onError: (e: Error) => toast(errorText(e)) } : {}), ...(profileSaved ? { onReset: startOver } : {}) })}
+          {...(calibration ? {} : { onPrinter: setPrinter, onNozzle: setNozzle, savedPrinters, rated: ratedPrints, counts: ratedCounts, probes: ratedProbes, holds, onRemoveProbe: removeProbe, start: profileStart, onUndo: undoProfile, ...(profileStore === "library" ? { onRatedOther: rated, onError: (e: Error) => toast(errorText(e)) } : {}), ...(profileSaved ? { onReset: startOver } : {}) })}
           onCalibrate={calibration ? undefined : () => setCalibration({ kind: "printed", nominal: 8 })}
           {...(suggestion && !calibration
             ? {

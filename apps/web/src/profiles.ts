@@ -1,4 +1,5 @@
 import i18n from "i18next";
+import type { HeldRating } from "./components/HoldCard";
 import { errorText } from "./errorText";
 import { storageKey } from "./mode";
 import { readJson, readTabText, writeJson, writeTabText, writeText } from "./storage";
@@ -301,13 +302,13 @@ const DISMISSED_KEY = storageKey("dismissedSuggestions");
  * `revision` reloads the feedback after the library changed.
  */
 export function useFitSuggestion(profile: FitProfile, store: ProfileStore, revision: number) {
-  const [{ feedback, probes }, setRatings] = useState<{ feedback: (ProfileFeedback | ProbeRating)[]; probes: ProbeRating[] }>({ feedback: [], probes: [] });
+  const [{ feedback, probes: all }, setRatings] = useState<{ feedback: (ProfileFeedback | ProbeRating)[]; probes: ProbeRating[] }>({ feedback: [], probes: [] });
   const [dismissed, setDismissed] = useState<string[]>(() => readJson<string[]>(DISMISSED_KEY, []));
   useEffect(() => {
     if (store !== "library") return;
     let cancelled = false;
     Promise.all([library.profileFeedback(profile.id), library.probeRatings(profile.id)]).then(
-      ([parts, probes]) => !cancelled && setRatings({ feedback: byTime<ProfileFeedback | ProbeRating>(parts, probes), probes }),
+      ([parts, probes]) => !cancelled && setRatings({ feedback: byTime<ProfileFeedback | ProbeRating>(parts, probes.filter((p) => p.held === undefined)), probes }),
       () => !cancelled && setRatings({ feedback: [], probes: [] }),
     );
     return () => {
@@ -315,16 +316,19 @@ export function useFitSuggestion(profile: FitProfile, store: ProfileStore, revis
     };
   }, [profile.id, store, revision]);
   useEffect(() => void writeJson(DISMISSED_KEY, dismissed), [dismissed]);
+  // Whether a fit lasted is no rating of a print: it only counts for its own suggestion.
+  const holds = useMemo(() => all.filter((p): p is HeldRating => p.held !== undefined), [all]);
+  const probes = useMemo(() => all.filter((p) => p.held === undefined), [all]);
   const suggestion = useMemo(() => {
-    const s = suggestProfile(profile, feedback);
+    const s = suggestProfile(profile, feedback, holds);
     if (!s) return undefined;
     const key = `${profile.id}|${s.changes.map((c) => `${c.mate}.${c.fit}:${c.from}>${c.to}`).join(",")}`;
     // A fit that fitted and then went one way several prints in a row: maybe a new nozzle or another filament.
     const drift = detectDrift(profile, feedback).filter((d) => s.changes.some((c) => c.mate === d.mate && c.fit === d.fit && !c.followsFrom));
     return dismissed.includes(key) ? undefined : { ...s, key, drift };
-  }, [profile, feedback, dismissed]);
+  }, [profile, feedback, holds, dismissed]);
   const counts = useMemo(() => ratedCounts(feedback), [feedback]);
   const dismiss = (key: string) => setDismissed((d) => [...d.slice(-49), key]);
   /** How many prints with this profile were rated for a fit: what the profile learns from. */
-  return { suggestion, dismiss, rated: feedback.length, counts, probes };
+  return { suggestion, dismiss, rated: feedback.length, ratings: feedback, counts, probes, holds };
 }

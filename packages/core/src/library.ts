@@ -7,6 +7,7 @@
 import { MATES, type FeedbackRating, type Mate, type Severity } from "./feedback.js";
 import { DEFAULT_NOZZLE, FITS, isNozzle, HOLE_TYPES, MATERIALS, MAX_HISTORY, MAX_PRINTER_NAME, SCREW_HOLES, validateProfile, type ProfileChange, type Fit, type FitProfile, type HoleType, type Material } from "./profile.js";
 import { normalizePrinter, type CustomPrinter } from "./printers.js";
+import { HELD, HELD_RATING, type Held } from "./hold.js";
 import { FIT_SIZES, type FitUse } from "./probe.js";
 import { randomId } from "./random.js";
 import { checkMaterialName, normalizeOwnMaterial, type OwnMaterial } from "./materials.js";
@@ -92,10 +93,14 @@ export interface ProbeRatingInput {
   mate?: string;
   /** Clearance (diameter, mm) of the fit when the piece was made. */
   clearance: number;
-  rating: string;
+  /** Follows from `held` when that is set. */
+  rating?: string;
   severity?: number;
-  /** Set (maybe empty) for a part designed in another program: what it was. */
+  /** Set (maybe empty) for a part designed in another program, and with `held`: what it was. */
   part?: string;
+  /** Set for an answer to "does it still hold?" (hold.ts), with what it is about. */
+  held?: string;
+  of?: string;
 }
 
 /** The rating of a test piece, or of a part from another program. It belongs to a profile (by id), not to a part. */
@@ -105,8 +110,11 @@ export interface ProbeRating extends FitUse {
   clearance: number;
   rating: Rating;
   severity: Severity;
-  /** Set (maybe empty) for a part designed in another program: what it was. */
+  /** Set (maybe empty) for a part designed in another program, and with `held`: what it was. */
   part?: string;
+  /** Set for an answer to "does it still hold?": no rating of a print. `of` tells which part (hold.ts). */
+  held?: Held;
+  of?: string;
   createdAt: string;
 }
 
@@ -480,7 +488,10 @@ export const MAX_OTHER_PART = 80;
 /** A new rating of a test piece, checked; with `id` and `createdAt` one from a backup. */
 export function checkProbeRating(profileId: unknown, input: ProbeRatingInput & { id?: unknown; createdAt?: unknown }): ProbeRating {
   if (!isText(profileId, 300) || !profileId.trim()) throw new InputError("profile id missing");
-  const { rating, mate, fit, severity } = checkFeedback(input);
+  const { held, of } = input;
+  if (held !== undefined && !(HELD as readonly string[]).includes(held)) throw new InputError(`held must be one of ${HELD.join(", ")}`);
+  if (held !== undefined && (!isText(of, 300) || !of)) throw new InputError("held needs what it is about (of)");
+  const { rating, mate, fit, severity } = checkFeedback({ ...input, rating: held === undefined ? (input.rating ?? "") : HELD_RATING[held as Held] });
   if (mate === null || fit === null) throw new InputError("mate and fit required");
   const { kind, size, clearance, id, createdAt } = input;
   const part = input.part === undefined ? undefined : (optionalText(input.part, "part")?.slice(0, MAX_OTHER_PART).trim() ?? "");
@@ -489,7 +500,7 @@ export function checkProbeRating(profileId: unknown, input: ProbeRatingInput & {
   if (!Array.isArray(size) || size.length !== sizes || !size.every((n) => Number.isFinite(n) && n > 0 && n <= 10_000)) throw new InputError(`size must be a list of ${sizes} positive numbers`);
   if (!Number.isFinite(clearance) || clearance < -1 || clearance > 2) throw new InputError("clearance must be between -1 and 2 mm");
   if (id !== undefined && (!isText(id, 100) || !id)) throw new InputError("id missing");
-  return { id: (id as string | undefined) ?? randomId(), profileId, kind: kind as FitUse["kind"], size: [...size], fit, mate, clearance, rating, severity, ...(part === undefined ? {} : { part }), createdAt: iso(createdAt) };
+  return { id: (id as string | undefined) ?? randomId(), profileId, kind: kind as FitUse["kind"], size: [...size], fit, mate, clearance, rating, severity, ...(part === undefined ? {} : { part }), ...(held === undefined ? {} : { held: held as Held, of: of! }), createdAt: iso(createdAt) };
 }
 
 const isText = (v: unknown, max = 1000): v is string => typeof v === "string" && v.length <= max;

@@ -4,6 +4,7 @@
  * fit counts: once a suggestion is applied, the old feedback no longer matches.
  */
 import type { Param, ScadValue } from "./customizer.js";
+import { HOLD_RUN, type HoldRating } from "./hold.js";
 import { FITS, threadFits, validateProfile, type Fit, type FitProfile, type FitTable } from "./profile.js";
 
 /** What a fit is against: a real object, another printed part, or a printed thread on a printed thread. */
@@ -34,6 +35,8 @@ export interface FitChange {
   tight: number;
   loose: number;
   fits: number;
+  /** Set when fits that became loose over time are the reason: how many. */
+  looser?: number;
   /** Set when the change was only made to keep loose > slide > press. */
   followsFrom?: Fit;
 }
@@ -76,9 +79,10 @@ export function detectFits(params: Param[], values: Record<string, ScadValue> = 
  * Suggests new clearances. Per mate and fit: if the matching feedback points one
  * way only (some "tight" and no "loose", or the reverse) and "too ..." outnumbers
  * "fits", the clearance moves by the largest reported severity step. An uncalibrated thread uses the printed
- * clearances; feedback about it gives it its own.
+ * clearances; feedback about it gives it its own. `holds`: whether fits lasted; several that became loose make the
+ * clearance a little smaller, unless the ratings themselves already move it or call it too tight.
  */
-export function suggestProfile(profile: FitProfile, feedback: FitFeedback[]): ProfileSuggestion | undefined {
+export function suggestProfile(profile: FitProfile, feedback: FitFeedback[], holds: readonly HoldRating[] = []): ProfileSuggestion | undefined {
   const tables: Record<Mate, FitTable> = { external: { ...profile.external }, printed: { ...profile.printed }, thread: { ...threadFits(profile) } };
   const changes: FitChange[] = [];
 
@@ -89,9 +93,17 @@ export function suggestProfile(profile: FitProfile, feedback: FitFeedback[]): Pr
       const tight = matching.filter((f) => f.rating === "tight");
       const loose = matching.filter((f) => f.rating === "loose");
       const fits = matching.filter((f) => f.rating === "fits").length;
-      if ((tight.length > 0) === (loose.length > 0)) continue; // none, or conflicting
       const dir = tight.length > 0 ? tight : loose;
-      if (dir.length <= fits) continue;
+      // None, conflicting, or outnumbered by "fits".
+      if ((tight.length > 0) === (loose.length > 0) || dir.length <= fits) {
+        const about = holds.filter((h) => h.mate === mate && h.fit === fit && same(h.clearance, current));
+        const looser = about.filter((h) => h.held === "looser").length;
+        if (tight.length > 0 || looser < HOLD_RUN || looser <= about.filter((h) => h.held === "yes").length) continue;
+        const to = round(current - STEP[1]);
+        tables[mate][fit] = to;
+        changes.push({ mate, fit, from: current, to, tight: 0, loose: loose.length, fits, looser });
+        continue;
+      }
       const step = Math.max(...dir.map((f) => STEP[f.severity]));
       const to = round(current + (tight.length > 0 ? step : -step));
       tables[mate][fit] = to;
@@ -106,7 +118,8 @@ export function suggestProfile(profile: FitProfile, feedback: FitFeedback[]): Pr
   try {
     validateProfile(next);
   } catch {
-    return undefined;
+    // Without the lasting fits the ratings alone may still give a valid change.
+    return holds.length ? suggestProfile(profile, feedback) : undefined;
   }
   return { profile: next, changes };
 }

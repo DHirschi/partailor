@@ -19,6 +19,19 @@ export type ChangeItem = string | { text: string; article: string };
 
 export const CHANGES: Change[] = [
   {
+    id: "2026-12-29-3",
+    en: [
+      { text: "Now and then the download offers a small test piece to print along, for the fit your profile is least sure about. One tick is enough.", article: "test-pieces" },
+      { text: "Three months after a press fit was rated “Fits”, Partailor asks whether it still holds.", article: "ratings" },
+      { text: "If several press fits with the same clearance became loose, the profile suggests a slightly tighter one.", article: "ratings" },
+    ],
+    de: [
+      { text: "Ab und zu bietet der Download ein kleines Probestück zum Mitdrucken an, für die Passung, bei der dein Profil am unsichersten ist. Ein Häkchen genügt.", article: "test-pieces" },
+      { text: "Drei Monate nachdem du einen Presssitz mit „Passt“ bewertet hast, fragt Partailor, ob er noch hält.", article: "ratings" },
+      { text: "Sind mehrere Presssitze mit demselben Spiel locker geworden, schlägt das Profil etwas weniger Spiel vor.", article: "ratings" },
+    ],
+  },
+  {
     id: "2026-12-29-2",
     en: [
       { text: "Plate: the parts now sit in the middle of the bed. On the P1S, P1P, X1 Carbon and X1E they stay out of the corner Bambu Studio blocks.", article: "plate" },

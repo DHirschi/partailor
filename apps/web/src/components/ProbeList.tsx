@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { probesToPrint } from "../part/probes";
 import type { PrintReminder } from "../part/reminders";
 import { useFitSize } from "./fitLabel";
+import { HeldNote, type HeldRating } from "./HoldCard";
 import { RateProbe } from "./RateProbe";
 
 /**
@@ -12,10 +13,12 @@ import { RateProbe } from "./RateProbe";
  * clearance is calibrated and how many prints rated it, and a test piece (small ring or frame) to print first. An
  * exported test piece can be rated right here.
  */
-export function ProbeList({ fits, profile, counts, printed, onRated, onError, onDownload, onDownloadAll, onPlate, disabled }: {
+export function ProbeList({ fits, profile, counts, holds = [], printed, onRated, onError, onDownload, onDownloadAll, onPlate, disabled }: {
   fits: FitUse[];
   profile?: FitProfile;
   counts?: Record<Mate, Record<Fit, number>>;
+  /** Whether press fits lasted, shown at the fit. */
+  holds?: readonly HeldRating[];
   /** The exported test piece of a fit that waits for its rating. */
   printed: (u: FitUse) => PrintReminder | undefined;
   onRated: (print: PrintReminder) => void;
@@ -68,6 +71,7 @@ export function ProbeList({ fits, profile, counts, printed, onRated, onError, on
                       {rated ? ` · ${t("profile.prints", { count: rated })}` : ""}
                     </small>
                   )}
+                  {profile && <HeldNote holds={holds} mate={u.mate} fit={u.fit} clearance={mateFits(profile, u.mate)[u.fit]} />}
                   <small>{what}</small>
                 </span>
                 {hasProbe(u) && <span className="probe-actions">

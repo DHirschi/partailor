@@ -222,6 +222,18 @@ export function libraryContract(name: string, make: () => Promise<LibraryStore>)
       expect(await store.probeRatings(PLA.id)).toEqual([named, unnamed]);
     });
 
+    it("keeps whether a press fit still holds, what it is about too, also through a backup", async () => {
+      const about = { kind: "gap", size: [], fit: "press", mate: "external", clearance: PLA.external.press, of: "part:p1|external", part: "Clamp" };
+      const looser = await store.addProbeRating(PLA.id, { ...about, held: "looser" });
+      expect(looser).toMatchObject({ held: "looser", of: "part:p1|external", rating: "loose", part: "Clamp" });
+      const file = await store.exportBackup();
+      await store.deleteProbeRating(looser.id);
+      await store.restoreBackup(file);
+      expect(await store.probeRatings(PLA.id)).toEqual([looser]);
+      await expect(store.addProbeRating(PLA.id, { ...about, held: "maybe" })).rejects.toThrow(/held/);
+      await expect(store.addProbeRating(PLA.id, { ...about, held: "yes", of: undefined })).rejects.toThrow(/of/);
+    });
+
     it("refuses ratings of test pieces that say nothing about a fit", async () => {
       const add = (extra: object, id = PLA.id) => store.addProbeRating(id, { ...RING, rating: "fits", ...extra });
       await expect(add({ rating: "great" })).rejects.toThrow(/rating/);

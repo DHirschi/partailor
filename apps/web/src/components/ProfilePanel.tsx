@@ -7,6 +7,7 @@ import { useClearanceLabel, useHoleLabel } from "./holeLabel";
 import { useFitSize } from "./fitLabel";
 import { Icon } from "./Icon";
 import { OtherTools } from "./OtherTools";
+import { HeldNote, Holds, type HeldRating } from "./HoldCard";
 import { RatingText } from "./RatingText";
 import { HelpLink } from "../help/HelpLink";
 import { fixed, signedMm } from "../num";
@@ -32,6 +33,8 @@ interface Props {
   counts?: Record<Mate, Record<Fit, number>>;
   /** Rated test pieces made with this profile, oldest first. */
   probes?: readonly ProbeRating[];
+  /** Whether press fits lasted, oldest first. */
+  holds?: readonly HeldRating[];
   onRemoveProbe?: (id: string) => void;
   /** A part from another program was rated; absent while ratings cannot be saved. */
   onRatedOther?: () => void;
@@ -50,7 +53,7 @@ interface Props {
 const OWN = "own:";
 const ADD_OWN = "+own";
 
-export function ProfilePanel({ profile, material, onMaterial, ownMaterials, onOwnMaterial, onPrinter, onNozzle, savedPrinters = [], rated, counts, start, onUndo, onReset, onCalibrate, suggestion, probes = [], onRemoveProbe, onRatedOther, onError }: Props) {
+export function ProfilePanel({ profile, material, onMaterial, ownMaterials, onOwnMaterial, onPrinter, onNozzle, savedPrinters = [], rated, counts, start, onUndo, onReset, onCalibrate, suggestion, probes = [], holds = [], onRemoveProbe, onRatedOther, onError }: Props) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const mm = signedMm;
@@ -142,6 +145,7 @@ export function ProfilePanel({ profile, material, onMaterial, ownMaterials, onOw
                 <td key={f}>
                   {mm(profile.printed[f])}
                   <FitSource profile={profile} table="printed" rated={counts?.printed[f]} start={start} />
+                  <HeldNote short holds={holds} mate="printed" fit={f} clearance={profile.printed[f]} />
                 </td>
               ))}
             </tr>
@@ -151,6 +155,7 @@ export function ProfilePanel({ profile, material, onMaterial, ownMaterials, onOw
                 <td key={f}>
                   {mm(profile.external[f])}
                   <FitSource profile={profile} table="external" rated={counts?.external[f]} start={start} />
+                  <HeldNote short holds={holds} mate="external" fit={f} clearance={profile.external[f]} />
                 </td>
               ))}
             </tr>
@@ -189,6 +194,7 @@ export function ProfilePanel({ profile, material, onMaterial, ownMaterials, onOw
       {open && <FitCode profile={profile} calibrated={state !== "none"} />}
       {open && profile.history && profile.history.length > 0 && <History history={profile.history} />}
       {open && onRemoveProbe && probes.length > 0 && <Probes probes={probes} onRemove={onRemoveProbe} />}
+      {open && onRemoveProbe && holds.length > 0 && <Holds holds={holds} onRemove={onRemoveProbe} />}
       {open && ((onUndo && profile.before) || onReset) && (
         <div className="profile-back">
           {onUndo && profile.before && <button className="link" onClick={onUndo} data-testid="profile-undo">{t("profile.undo")}</button>}
@@ -213,6 +219,7 @@ export function ProfilePanel({ profile, material, onMaterial, ownMaterials, onOw
                     ? t("suggest.follows", { fit: t(`fit.${c.followsFrom}`) })
                     : [
                         c.tight && t("suggest.tight", { count: c.tight }),
+                        c.looser && t("suggest.looser", { count: c.looser }),
                         c.loose && t("suggest.loose", { count: c.loose }),
                         c.fits && t("suggest.fits", { count: c.fits }),
                       ].filter(Boolean).join(", ")})
