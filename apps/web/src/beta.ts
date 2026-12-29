@@ -6,7 +6,7 @@ import type { CalibrationSetup } from "@partailor/core";
 import { SOURCE_URL } from "./mode";
 
 /** Templates not print-tested yet. */
-export const UNTESTED_TEMPLATES: ReadonlySet<string> = new Set(["snapLidBox"]);
+export const UNTESTED_TEMPLATES: ReadonlySet<string> = new Set(["snapLidBox", "keyTag"]);
 /** Calibration plates not print-tested yet. */
 export const UNTESTED_CALIBRATIONS: ReadonlySet<CalibrationSetup["kind"]> = new Set<CalibrationSetup["kind"]>(["insert", "screw"]);
 

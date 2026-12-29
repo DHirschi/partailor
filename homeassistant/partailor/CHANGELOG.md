@@ -2,7 +2,7 @@
 
 ## 2026.12.63
 
-- **New template, Partailor key tag:** the logo in three colours for a key ring. The P, the ring and the pin are printed
+- **New template, Partailor key tag (beta):** the logo in three colours for a key ring. The P, the ring and the pin are printed
   one by one and pressed together with your calibrated fit, so it needs no multi-colour printer.
 - The help also recommends a new calibration after a hotend change or changed slicer settings.
 

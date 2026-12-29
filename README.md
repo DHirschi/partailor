@@ -70,7 +70,7 @@ learning from your real prints, on your own server, without credits.
 > **Public beta.** The app works, and details still change. It is designed for a Bambu Lab P2S, but **not print-tested
 > yet**: the starting clearances are only a start. So calibrate first, and print a small test piece before a big part.
 > The parts marked *Beta* in the app are the least certain: the heat-set insert and screw calibration plates, the box
-> with snap-on lid, and the AMS material (Home Assistant add-on). Tell us what fits and what does not:
+> with snap-on lid, the key tag, and the AMS material (Home Assistant add-on). Tell us what fits and what does not:
 > [give feedback](https://github.com/dhirschi/partailor/issues/new/choose).
 
 ## Two editions
