@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026.12.62
+
+- **Test piece printed along:** now and then the download offers a small ring and peg for the fit your profile is least
+  sure about. One tick puts it beside the part in the same 3MF, or on the plate.
+- **Does it still hold?** Three months after a press fit was rated "Fits", Partailor asks whether it still holds. After
+  two that became loose with the same clearance, the profile suggests a slightly tighter one.
+
 ## 2026.12.61
 
 - **Print plate:** parts sit in the middle of the bed. On the P1S, P1P, X1 Carbon and X1E they stay out of the front-left
