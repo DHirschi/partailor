@@ -19,6 +19,17 @@ export type ChangeItem = string | { text: string; article: string };
 
 export const CHANGES: Change[] = [
   {
+    id: "2026-12-29-4",
+    en: [
+      { text: "New template “Partailor key tag”: the logo in three colours for your key ring. P, ring and pin are printed one by one and pressed together, so it needs no AMS.", article: "templates" },
+      { text: "The help now says to calibrate again after a new hotend or changed slicer settings, too.", article: "calibrate" },
+    ],
+    de: [
+      { text: "Neue Vorlage „Partailor-Anhänger“: das Logo in drei Farben für den Schlüsselbund. P, Ring und Stift werden einzeln gedruckt und zusammengedrückt, das geht ohne AMS.", article: "templates" },
+      { text: "Die Hilfe rät jetzt auch nach einem neuen Hotend oder geänderten Slicer-Einstellungen zum Neukalibrieren.", article: "calibrate" },
+    ],
+  },
+  {
     id: "2026-12-29-3",
     en: [
       { text: "Now and then the download offers a small test piece to print along, for the fit your profile is least sure about. One tick is enough.", article: "test-pieces" },

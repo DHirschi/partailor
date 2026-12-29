@@ -9,4 +9,4 @@ Ein kleiner Testdruck zeigt, wie eng oder weit dein Drucker mit diesem Material 
 
 Die Löcher der Platte zeigen beim Drucken nach oben. Löcher, die zur Seite zeigen, sacken oben etwas durch und werden enger. Dreh das Teil, wenn es geht, oder druck zuerst ein kleines Probestück.
 
-**Tipp:** Kalibriere neu nach einem Düsenwechsel oder wenn ein anderes Filament spürbar anders druckt. Jede Düse und jedes Material hat eigene Werte.
+**Tipp:** Kalibriere neu nach einem Wechsel von Düse oder Hotend, nach geänderten Slicer-Einstellungen (Fluss, X-Y-Kompensation) oder wenn ein anderes Filament spürbar anders druckt. Jede Düse und jedes Material hat eigene Werte.

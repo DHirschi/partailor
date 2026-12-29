@@ -11,7 +11,7 @@ Partailor keeps your printer's **fit profile**: how much clearance a press, slid
 printer and material. You calibrate it once with a printed plate, and it learns from how your prints fitted. Every
 part uses it instead of a guessed number, through fits such as `fit_hole(8, "slide")`, wherever you design:
 
-- **in Partailor**: pick one of 25 templates and move the sliders, or describe a part to the AI;
+- **in Partailor**: pick one of 26 templates and move the sliders, or describe a part to the AI;
 - **in OpenSCAD**, with the MIT-licensed fit library [`partailor.scad`](packages/scad-lib/README.md);
 - **with your AI assistant**: Claude Code, Claude Desktop or Cursor design with your profile over MCP, on your own
   subscription;

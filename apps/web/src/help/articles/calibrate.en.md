@@ -9,4 +9,4 @@ A small test print shows how tight or wide your printer really prints with this 
 
 The holes of the plate point up while printing. Holes that point sideways sag a little at the top and get tighter. Turn the part if you can, or print a small test piece first.
 
-**Tip:** Calibrate again after changing the nozzle, or when another filament clearly prints differently. Every nozzle and every material has its own values.
+**Tip:** Calibrate again after changing the nozzle, the hotend or slicer settings (flow, X-Y compensation), or when another filament clearly prints differently. Every nozzle and every material has its own values.

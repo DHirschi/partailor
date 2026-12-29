@@ -24,6 +24,7 @@ import bearingMount from "@partailor/scad-lib/templates/bearing-mount.scad?raw";
 import magnetHolder from "@partailor/scad-lib/templates/magnet-holder.scad?raw";
 import rotaryKnob from "@partailor/scad-lib/templates/rotary-knob.scad?raw";
 import shelfPin from "@partailor/scad-lib/templates/shelf-pin.scad?raw";
+import keyTag from "@partailor/scad-lib/templates/key-tag.scad?raw";
 
 export interface Template {
   id: string;
@@ -65,6 +66,7 @@ const LIST: Omit<Template, "thumb" | "thumbDark">[] = [
   { id: "magnetHolder", icon: "⊙", code: magnetHolder },
   { id: "rotaryKnob", icon: "◉", code: rotaryKnob },
   { id: "shelfPin", icon: "⌐", code: shelfPin },
+  { id: "keyTag", icon: "⚷", code: keyTag },
 ];
 
 export const TEMPLATES: Template[] = LIST.map((t) => {

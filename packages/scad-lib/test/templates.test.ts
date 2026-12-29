@@ -8,7 +8,7 @@ import { render } from "./render.js";
 const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../templates");
 const templates = fs.readdirSync(dir).filter((f) => f.endsWith(".scad"));
 const BODIES: Record<string, number> = { "sliding-lid-box.scad": 2, "leg-cap.scad": 4, "cable-grommet.scad": 2, "hinge.scad": 2,
-  "screw-jar.scad": 2, "press-lid-box.scad": 2, "snap-lid-box.scad": 2, "cable-channel.scad": 2,
+  "screw-jar.scad": 2, "press-lid-box.scad": 2, "snap-lid-box.scad": 2, "cable-channel.scad": 2, "key-tag.scad": 3,
 };
 const tpu = toProfileScad(defaultProfile("TPU"));
 
@@ -25,6 +25,7 @@ describe("templates", () => {
       "handle.scad",
       "hinge.scad",
       "hose-adapter.scad",
+      "key-tag.scad",
       "leg-cap.scad",
       "magnet-holder.scad",
       "pipe-clamp.scad",
@@ -64,6 +65,35 @@ describe("templates", () => {
       expect(overhangs(r.positions!).area).toBeLessThan(5);
       expect(thinWalls(r.positions!).area).toBeLessThan(0.5);
     }
+  }, 60_000);
+
+  it("have a key tag whose ring and pin press together and rest on the rim at the back", async () => {
+    const tag = fs.readFileSync(path.join(dir, "key-tag.scad"), "utf8");
+    const profile = { ...defaultProfile("PLA") };
+    const gap = profile.printed.press;
+    const part = (name: string, ...more: string[]) =>
+      render(tag, { profile: toProfileScad(profile), defines: [`part="${name}"`, "size=45", "thickness=5", ...more].flatMap((d) => ["-D", d]) });
+    const [body, ring, pin] = await Promise.all([part("body"), part("ring"), part("pin")]);
+    for (const r of [body, ring, pin]) expect(r.bodies).toBe(1);
+    // Ring and pin end flush with the front of the P: thinner by the 1 mm rim.
+    expect([body, ring, pin].map((r) => r.bbox!.size[2])).toEqual([5, 4, 4].map((v) => expect.closeTo(v, 3)));
+    // The logo's proportions: 11.2 and 8 of 26 units, minus the pin's half of the clearance.
+    expect(ring.bbox!.size[0]).toBeCloseTo((45 * 11.2) / 26 - gap / 2, 1);
+    expect(pin.bbox!.size[0]).toBeCloseTo((45 * 8) / 26 - gap / 2, 1);
+    // Every distance from the middle of the hole to a wall inside the P, below (rim) and above it.
+    const centre = [(45 * 12.5) / 26, (45 * 16.5) / 26];
+    const inner = (from: number, to: number) => {
+      let least = Infinity;
+      const p = body.positions!;
+      for (let i = 0; i < p.length; i += 3) {
+        if (p[i + 2]! >= from && p[i + 2]! <= to) least = Math.min(least, Math.hypot(p[i]! - centre[0]!, p[i + 1]! - centre[1]!));
+      }
+      return least;
+    };
+    expect(inner(4.9, 5.1)).toBeGreaterThan(ring.bbox!.size[0] / 2);
+    expect(inner(-0.1, 0.1)).toBeLessThan(pin.bbox!.size[0] / 2 - 0.8);
+    // The hole for the key ring lies above the P, so the whole part is taller than the P itself.
+    expect(body.bbox!.size[1]).toBeGreaterThan(45 + 5);
   }, 60_000);
 
   for (const file of templates) {

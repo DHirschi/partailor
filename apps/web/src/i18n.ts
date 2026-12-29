@@ -956,6 +956,7 @@ const en = {
       magnetHolder: { name: "Magnet holder", desc: "Strip with pockets for disc magnets, screwed or taped", find: "strip" },
       rotaryKnob: { name: "Rotary knob", desc: "For potentiometers and encoders, D-shaft or round with set screw", find: "dial button" },
       shelfPin: { name: "Shelf support", desc: "Pin for the holes in cabinet sides, with a ledge for the shelf", find: "peg cabinet" },
+      keyTag: { name: "Partailor key tag", desc: "The logo in three colours, pressed together; no AMS needed", find: "keychain key ring logo fob multicolor" },
     },
   },
   print: {
@@ -2118,6 +2119,7 @@ const de: typeof en = {
       magnetHolder: { name: "Magnethalter", desc: "Leiste mit Fächern für Scheibenmagnete, geschraubt oder geklebt", find: "Magnetleiste Halterung" },
       rotaryKnob: { name: "Drehknopf", desc: "Für Potis und Drehgeber, D-Achse oder rund mit Madenschraube", find: "Drehregler Poti Knauf" },
       shelfPin: { name: "Regalbodenträger", desc: "Stift für die Lochreihen im Schrank, mit Auflage für den Boden", find: "Regalstift Einlegeboden Schrank" },
+      keyTag: { name: "Partailor-Anhänger", desc: "Das Logo in drei Farben, zusammengesteckt; geht ohne AMS", find: "Schlüsselanhänger Schlüsselring Schlüsselbund Logo mehrfarbig bunt" },
     },
   },
   print: {
