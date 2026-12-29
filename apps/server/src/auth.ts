@@ -13,7 +13,8 @@ import { createSession, endAllSessions, endSession, SESSION_DAYS, useSession } f
 import { readSettings, setDamagedAside, settingsDamaged, writeSettings, type StoredSettings } from "./settings.js";
 
 export const COOKIE = "p2f_session";
-export const MIN_PASSWORD = 6;
+/** For new passwords; a shorter one from before still works. The web app checks the same (SettingsDialog.tsx). */
+export const MIN_PASSWORD = 10;
 const PUBLIC = new Set(["/api/health", "/api/selftest", "/api/auth/status", "/api/auth/login", "/api/auth/logout"]);
 /** What a visitor from outside the home network may still change without a password: setting one. */
 const OUTSIDE_ALLOWED = new Set(["PUT /api/auth/password"]);

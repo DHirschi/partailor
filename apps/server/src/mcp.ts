@@ -271,8 +271,9 @@ export const TOOLS = [
   {
     name: "list_templates",
     ...READ_ONLY,
-    description: "Ready-made parametric parts (pipe clamp, boxes, hooks, …) with their parameters. Prefer a template when it matches; render it with render_template.",
-    inputSchema: { type: "object", properties: {} },
+    description:
+      "Ready-made parametric parts (pipe clamp, boxes, hooks, …) with the names of their parameters. Prefer a template when it matches: call this again with its id for the parameters' meaning, defaults, choices and ranges, then render it with render_template.",
+    inputSchema: { type: "object", properties: { template: { type: "string", description: "Template id: only this one, with all details of its parameters." } } },
   },
   {
     name: "render_template",
@@ -493,16 +494,15 @@ export async function callTool(ctx: McpContext, name: string, args: Record<strin
       return { content: [{ type: "text", text: guide }] };
     }
     case "list_templates": {
-      const list = templates().map((t) => {
-        const en = parseTranslations(t.code, "en");
-        return {
-          id: t.id,
-          title: t.title,
-          description: t.description,
-          parameters: parseCustomizer(t.code).map((p) => ({ name: p.name, label: en[p.name] ?? p.name, type: p.type, default: p.default, ...paramInfo(p), ...(p.description ? { description: p.description } : {}) })),
-        };
-      });
-      return { content: [{ type: "text", text: JSON.stringify(list) }] };
+      if (args.template === undefined) {
+        const list = templates().map((t) => ({ id: t.id, title: t.title, description: t.description, parameters: parseCustomizer(t.code).map((p) => p.name) }));
+        return { content: [{ type: "text", text: JSON.stringify(list) }] };
+      }
+      const t = templates().find((x) => x.id === args.template);
+      if (!t) throw new ToolError(`unknown template ${String(args.template)}; see list_templates`);
+      const en = parseTranslations(t.code, "en");
+      const parameters = parseCustomizer(t.code).map((p) => ({ name: p.name, label: en[p.name] ?? p.name, type: p.type, default: p.default, ...paramInfo(p), ...(p.description ? { description: p.description } : {}) }));
+      return { content: [{ type: "text", text: JSON.stringify({ id: t.id, title: t.title, description: t.description, parameters }) }] };
     }
     case "render_template": {
       const t = templates().find((x) => x.id === args.template);

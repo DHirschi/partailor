@@ -83,9 +83,17 @@ describe("MCP helpers", () => {
 
   it("tells choices and ranges, names only its own tools, and survives an odd batch", async () => {
     const ctx = { store: new Store(":memory:") };
-    const text = async (name: string) => ((await handleRpc(ctx, rpc("tools/call", { name, arguments: {} }))) as { result: { content: { text: string }[] } }).result.content[0]!.text;
-    const list = JSON.parse(await text("list_templates")) as { parameters: { type: string; options?: unknown[]; min?: number }[] }[];
-    const all = list.flatMap((t) => t.parameters);
+    const text = async (name: string, args: object = {}) => ((await handleRpc(ctx, rpc("tools/call", { name, arguments: args }))) as { result: { content: { text: string }[] } }).result.content[0]!.text;
+    // The list is short, for the assistant's context; one template has the details.
+    const short = await text("list_templates");
+    expect(short.length).toBeLessThan(12_000);
+    const ids = (JSON.parse(short) as { id: string; parameters: string[] }[]).map((t) => t.id);
+    expect((JSON.parse(short) as { parameters: string[] }[]).every((t) => t.parameters.every((p) => typeof p === "string"))).toBe(true);
+    type Detail = { id: string; parameters: { type: string; options?: unknown[]; min?: number }[] };
+    const details = await Promise.all(ids.map(async (template) => JSON.parse(await text("list_templates", { template })) as Detail));
+    expect(details.map((d) => d.id)).toEqual(ids);
+    expect(await text("list_templates", { template: "nope" })).toContain("unknown template nope");
+    const all = details.flatMap((t) => t.parameters);
     expect(all.filter((p) => p.type === "enum").every((p) => p.options!.length > 0)).toBe(true);
     expect(all.some((p) => p.min !== undefined)).toBe(true);
     expect(await text("design_guide")).not.toContain("render_part");

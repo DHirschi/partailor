@@ -1,4 +1,4 @@
-import { ANALYTICS, SOURCE_URL, STATIC } from "../mode";
+import { ANALYTICS, SOURCE_URL, STATIC, SUPPORT_URL } from "../mode";
 /**
  * Legal notice (Impressum, § 5 DDG) and privacy policy for the browser-only build, written for an
  * operator in Germany. The operator's details are not in the repository: they come from build
@@ -209,6 +209,33 @@ function Datenschutz() {
         deinem GitHub-Konto sichtbar. Übernommen werden nur Drucker, Material, Düse, Spielmaße und der Monat der Kalibrierung, frei von
         Rechten (CC0). Für GitHub gelten dessen Datenschutzhinweise.
       </p>
+
+      <h3>Teile per Link oder QR-Code teilen</h3>
+      <p>
+        Wenn du ein Teil teilst, steckt es im Link selbst, im Teil der Adresse nach dem „#“: Vorlage oder Code, geänderte Maße und der Name
+        des Teils. Dieser Teil der Adresse wird beim Öffnen nicht an uns oder den Hoster übertragen, und wir speichern geteilte Teile nicht.
+        Dein Passungsprofil ist nicht enthalten. Wer den Link hat, kann das Teil öffnen; für den Weg, auf dem du ihn verschickst (zum Beispiel
+        einen Messenger), gelten die Datenschutzhinweise des jeweiligen Anbieters.
+      </p>
+
+      <h3>Problem melden (GitHub)</h3>
+      <p>
+        „Problem melden“ öffnet ein vorausgefülltes Formular auf GitHub (GitHub, Inc., USA) mit der Version von Partailor und der Kennung
+        deines Browsers. Diese Angaben gehen beim Öffnen des Links an GitHub. Öffentlich wird die Meldung erst, wenn du sie selbst abschickst.
+        Für GitHub gelten dessen Datenschutzhinweise.
+      </p>
+
+      {SUPPORT_URL && (
+        <>
+          <h3>Freiwillige Unterstützung (Ko-fi)</h3>
+          <p>
+            Der Link zum Unterstützen führt zu Ko-fi, einem externen Anbieter. Partailor bindet nichts von Ko-fi ein; erst wenn du den Link
+            öffnest, verarbeitet Ko-fi deine Daten nach seinen eigenen Datenschutzhinweisen. Unterstützt du Partailor dort, sehen wir, was
+            Ko-fi uns dazu mitteilt, etwa den angegebenen Namen, deine Nachricht und den Betrag. Die Zahlung wickelt Ko-fi mit seinen
+            Zahlungsdienstleistern ab.
+          </p>
+        </>
+      )}
 
       <h3>Deine Rechte</h3>
       <p>

@@ -20,6 +20,9 @@ import { currentDevice, isStandalone, useInstall, usePersisted } from "../system
 import { setThemeSetting, useThemeSetting, type ThemeSetting } from "../theme";
 import { Icon } from "./Icon";
 
+/** The server asks for the same (MIN_PASSWORD in auth.ts). */
+const MIN_PASSWORD = 10;
+
 type Phase = "idle" | "pulling" | "restarting" | "done" | "failed";
 
 export type SettingsFocus = "costs" | "materials" | "printers" | "libraries" | "backup" | "ams" | "mcp";
@@ -552,7 +555,8 @@ function PasswordSection() {
         )}
         <label className="field">
           {t(status.passwordSet ? "auth.new" : "auth.password")}
-          <input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
+          <input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} aria-describedby="password-min" />
+          <small id="password-min" className="muted">{t("auth.tooShort")}</small>
         </label>
         <label className="field">
           {t("auth.repeat")}
@@ -560,7 +564,7 @@ function PasswordSection() {
         </label>
         {message && <p className={message.error ? "chat-note error" : "chat-note"}>{message.text}</p>}
         <div className="settings-actions">
-          <button className="primary" disabled={next.length < 6 || !repeat || (status.passwordSet && !current)}>
+          <button className="primary" disabled={next.length < MIN_PASSWORD || !repeat || (status.passwordSet && !current)}>
             {t(status.passwordSet ? "auth.change" : "auth.setButton")}
           </button>
           {status.damaged && <button type="button" onClick={() => void remove()}>{t("auth.startOpen")}</button>}

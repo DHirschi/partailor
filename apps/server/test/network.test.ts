@@ -62,7 +62,7 @@ describe("outside without a password", () => {
     expect((await app.inject({ url: "/api/mcp", ...outside })).json()).toEqual({ enabled: true });
 
     // Setting a password works from outside, and then the usual login applies.
-    const set = await app.inject({ method: "PUT", url: "/api/auth/password", payload: { password: "geheim123" }, ...outside });
+    const set = await app.inject({ method: "PUT", url: "/api/auth/password", payload: { password: "geheim-12345" }, ...outside });
     expect(set.statusCode).toBe(200);
     const cookie = String(set.headers["set-cookie"]).split(";")[0]!;
     expect((await app.inject({ url: "/api/auth/status", ...outside })).json()).toMatchObject({ passwordSet: true });

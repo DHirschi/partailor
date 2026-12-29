@@ -65,6 +65,14 @@ describe("adapted STL part code", () => {
     expect(parseStlPart("cube(1);")).toBeUndefined();
   });
 
+  it("still knows parts from when a press fit was called Stramm in German", () => {
+    expect(parseTranslations(code, "de")["Press fit"]).toBe("Fest (Presssitz)");
+    const old = code.replace("// Press fit => Fest (Presssitz)", "// Press fit => Stramm");
+    expect(old).not.toBe(code);
+    expect(isGeneratedStlPart(old)).toBe(true);
+    expect(isGeneratedStlPart(old.replace("difference() {", "difference() { // mine"))).toBe(false);
+  });
+
   it("stays adaptable with print settings, and keeps them", () => {
     const line = printLine({ ...DEFAULT_PRINT, walls: 5 });
     const printed = setPrintSettings(code, { ...DEFAULT_PRINT, walls: 5 });

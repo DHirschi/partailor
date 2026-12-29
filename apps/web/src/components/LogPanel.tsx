@@ -2,6 +2,7 @@ import { isFitEcho } from "@partailor/core";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { RenderResult } from "../scad/protocol";
+import { explain } from "../editor/explain";
 import type { Problem } from "../editor/problems";
 import { Icon } from "./Icon";
 
@@ -30,8 +31,9 @@ export function LogPanel({ result, problems, onLine }: { result: RenderResult | 
       {expanded && (
         <pre data-testid="log">
           {problems.map((p, i) => (
-            <div key={i}>
-              {p.line === undefined ? p.text : <button type="button" className="log-line" onClick={() => onLine(p.line!)} title={t("log.goTo", { line: p.line })}>{p.text}</button>}
+            // OpenSCAD's own words stay in the tooltip, for looking them up.
+            <div key={i} title={p.text}>
+              {p.line === undefined ? explain(p.text, t) : <button type="button" className="log-line" onClick={() => onLine(p.line!)} title={`${t("log.goTo", { line: p.line })}\n${p.text}`}>{explain(p.text, t)}</button>}
             </div>
           ))}
           {echoes.map((e) => `ECHO: ${e}`).join("\n") || (problems.length === 0 && log.slice(-20).join("\n"))}

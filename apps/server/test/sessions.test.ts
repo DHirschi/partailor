@@ -61,11 +61,11 @@ describe("sessions", () => {
 });
 
 describe("logging out", () => {
-  const login = async (app: Awaited<ReturnType<typeof makeApp>>) => cookieOf(await app.inject({ method: "POST", url: "/api/auth/login", payload: { password: "geheim123" } }));
+  const login = async (app: Awaited<ReturnType<typeof makeApp>>) => cookieOf(await app.inject({ method: "POST", url: "/api/auth/login", payload: { password: "geheim-12345" } }));
   const works = async (app: Awaited<ReturnType<typeof makeApp>>, cookie: string) => (await app.inject({ url: "/api/parts", headers: { cookie } })).statusCode === 200;
 
   it("ends this login on the server too, others stay", async () => {
-    writeSettings({ passwordHash: hashPassword("geheim123") });
+    writeSettings({ passwordHash: hashPassword("geheim-12345") });
     const app = await makeApp();
     const [phone, desktop] = [await login(app), await login(app)];
     await app.inject({ method: "POST", url: "/api/auth/logout", headers: { cookie: phone } });
@@ -73,7 +73,7 @@ describe("logging out", () => {
   });
 
   it("everywhere ends all of them, and needs a login", async () => {
-    writeSettings({ passwordHash: hashPassword("geheim123") });
+    writeSettings({ passwordHash: hashPassword("geheim-12345") });
     const app = await makeApp();
     const [phone, desktop] = [await login(app), await login(app)];
     expect((await app.inject({ method: "POST", url: "/api/auth/logout-all" })).statusCode).toBe(401);
@@ -83,7 +83,7 @@ describe("logging out", () => {
   });
 
   it("removing the password ends the logins, so an old one does not open a later password", async () => {
-    writeSettings({ passwordHash: hashPassword("geheim123") });
+    writeSettings({ passwordHash: hashPassword("geheim-12345") });
     const app = await makeApp();
     const cookie = await login(app);
     resetPassword();
@@ -112,9 +112,9 @@ describe("damaged settings", () => {
     const app = await makeApp();
     expect((await app.inject("/api/parts")).statusCode).toBe(401);
     expect((await app.inject("/api/auth/status")).json()).toEqual({ passwordSet: false, loggedIn: false, damaged: true });
-    const login = await app.inject({ method: "POST", url: "/api/auth/login", payload: { password: "geheim123" } });
+    const login = await app.inject({ method: "POST", url: "/api/auth/login", payload: { password: "geheim-12345" } });
     expect([login.statusCode, login.json().error]).toEqual([503, "settings_damaged"]);
-    expect((await app.inject({ method: "PUT", url: "/api/auth/password", payload: { password: "neues-pw" } })).statusCode).toBe(401);
+    expect((await app.inject({ method: "PUT", url: "/api/auth/password", payload: { password: "neues-passwort" } })).statusCode).toBe(401);
     expect((await app.inject({ method: "DELETE", url: "/api/auth/password", payload: {} })).statusCode).toBe(401);
     expect(fs.readFileSync(settingsFile(), "utf8")).toBe('{"passwordHash": "scr');
   });
@@ -137,7 +137,7 @@ describe("damaged settings", () => {
       expect((await app.inject({ url: "/api/parts", ...ha })).statusCode).toBe(200);
       const other = await app.inject({ method: "PUT", url: "/api/settings", payload: { previews: false }, ...ha });
       expect([other.statusCode, other.json().error]).toEqual([503, "settings_damaged"]);
-      expect((await app.inject({ method: "PUT", url: "/api/auth/password", payload: { password: "neues-pw" }, ...ha })).statusCode).toBe(200);
+      expect((await app.inject({ method: "PUT", url: "/api/auth/password", payload: { password: "neues-passwort" }, ...ha })).statusCode).toBe(200);
       expect((await app.inject("/api/parts")).statusCode).toBe(401);
       expect((await app.inject({ method: "PUT", url: "/api/settings", payload: { previews: false }, ...ha })).statusCode).toBe(200);
     } finally {

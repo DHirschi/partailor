@@ -170,7 +170,7 @@ function FitPanel({ setup, onSetup, profile, onSave, onClose, exportSlot, kind }
             <thead>
               <tr>
                 <th>#</th>
-                <th>{t("calibration.gap")}</th>
+                <th className="num">{t("calibration.gap")}</th>
                 {RATINGS.map((r) => <th key={r} title={t(`rating.${r}.hint`)}>{t(`rating.${r}.label`)}</th>)}
               </tr>
             </thead>

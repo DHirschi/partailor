@@ -404,7 +404,7 @@ const DE: Record<string, string> = {
   "How it fits": "Wie er sitzt",
   Loose: "Locker",
   Slides: "Gleitend",
-  "Press fit": "Stramm",
+  "Press fit": "Fest (Presssitz)",
   "Depth (mm)": "Tiefe (mm)",
   "Magnet diameter (mm)": "Magnet-Durchmesser (mm)",
   "Magnet height (mm)": "Magnet-Höhe (mm)",
@@ -502,7 +502,8 @@ export function isGeneratedStlPart(code: string): boolean {
   const part = parseStlPart(code);
   if (!part) return false;
   const { print: _, ...bare } = part;
-  return stlPartCode(bare) === takePrintLine(code).rest;
+  // Until December 2026 a press fit had another name in German.
+  return stlPartCode(bare) === takePrintLine(code).rest.replace("\n// Press fit => Stramm\n", `\n// Press fit => ${DE["Press fit"]}\n`);
 }
 
 /** Next free number for a feature of this kind. */

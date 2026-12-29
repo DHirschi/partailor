@@ -503,9 +503,10 @@ textarea.code {
 .export-inline button { flex: 1; }
 .export-saved { margin: 0; font-size: 12px; flex-basis: 100%; }
 .ratings { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 4px; font-variant-numeric: tabular-nums; }
-.ratings th { font-weight: 500; padding: 4px 2px; border-bottom: 1px solid var(--border); }
+.ratings th { font-weight: 500; text-align: center; padding: 4px 2px; border-bottom: 1px solid var(--border); }
 .ratings td { text-align: center; padding: 2px; border-bottom: 1px solid var(--subtle); }
-.ratings td.num { text-align: right; padding-right: 8px; color: var(--muted); }
+.ratings th.num, .ratings td.num { text-align: right; padding-right: 8px; }
+.ratings td.num { color: var(--muted); }
 .ratings input { accent-color: var(--accent); width: 16px; height: 16px; cursor: pointer; }
 .ratings tr:hover td { background: var(--bg); }
 .profile-table tr.new td { font-weight: 500; color: var(--accent-text); }

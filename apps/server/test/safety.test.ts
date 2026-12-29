@@ -251,7 +251,7 @@ describe("back to the previous version", () => {
     expect(sys.rollback).toEqual({ commit: "old", built: "2026-12-01T00:00:00Z", snapshotAt: snap.at, migrated: false });
     expect((await app.inject({ method: "POST", url: "/api/system/rollback", payload: { restoreData: true } })).statusCode).toBe(409);
 
-    writeSettings({ passwordHash: hashPassword("geheim123"), sessionSecret: "s" });
+    writeSettings({ passwordHash: hashPassword("geheim-12345"), sessionSecret: "s" });
     const { createSession } = await import("../src/sessions.js");
     const cookie = `p2f_session=${createSession()}`;
     const r = await app.inject({ method: "POST", url: "/api/system/rollback", payload: { restoreData: true }, headers: { cookie } });
@@ -271,7 +271,7 @@ describe("back to the previous version", () => {
     snapshotFile(file, "update", { image: "sha256:old" });
     db.exec("PRAGMA user_version = 99");
     db.close();
-    writeSettings({ passwordHash: hashPassword("geheim123"), sessionSecret: "s" });
+    writeSettings({ passwordHash: hashPassword("geheim-12345"), sessionSecret: "s" });
     const { createSession } = await import("../src/sessions.js");
     const app = await buildApp({ logLevel: "silent", dbFile: file, updater: new Updater(docker(images, []), registry, "self") });
     const headers = { cookie: `p2f_session=${createSession()}` };

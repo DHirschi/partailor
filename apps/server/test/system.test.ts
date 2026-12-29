@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
 import { checkPassword, hashPassword } from "../src/auth.js";
+import { readSettings, writeSettings } from "../src/settings.js";
 import { registryAuthHeader, type ContainerInspect, type Docker, type ImageInspect } from "../src/system/docker.js";
 import { successorSpec } from "../src/system/recreate.js";
 import { credentialsFor, parseImageRef, remoteDigest } from "../src/system/registry.js";
@@ -43,9 +44,9 @@ const oldImage: ImageInspect = {
 
 describe("password", () => {
   it("hashes and checks", () => {
-    const h = hashPassword("geheim123");
-    expect(h).not.toContain("geheim123");
-    expect(checkPassword("geheim123", h)).toBe(true);
+    const h = hashPassword("geheim-12345");
+    expect(h).not.toContain("geheim-12345");
+    expect(checkPassword("geheim-12345", h)).toBe(true);
     expect(checkPassword("geheim124", h)).toBe(false);
   });
 });
@@ -65,9 +66,9 @@ describe("password protection", () => {
   it("locks the API once a password is set", async () => {
     const app = await buildApp({ logLevel: "silent", dbFile: ":memory:", updater: new Updater(fakeDocker({ available: false })) });
     expect((await app.inject("/api/settings")).statusCode).toBe(200);
-    expect((await app.inject({ method: "PUT", url: "/api/auth/password", payload: { password: "kurz" } })).statusCode).toBe(400);
+    expect((await app.inject({ method: "PUT", url: "/api/auth/password", payload: { password: "neunlang9" } })).json()).toEqual({ error: "password_too_short", min: 10 });
 
-    const set = await app.inject({ method: "PUT", url: "/api/auth/password", payload: { password: "geheim123" } });
+    const set = await app.inject({ method: "PUT", url: "/api/auth/password", payload: { password: "geheim-12345" } });
     expect(set.statusCode).toBe(200);
     const cookie = String(set.headers["set-cookie"]).split(";")[0]!;
     expect(cookie).toMatch(/^p2f_session=/);
@@ -85,30 +86,39 @@ describe("password protection", () => {
     expect((await app.inject({ url: "/api/auth/status", headers: { cookie } })).json()).toEqual({ passwordSet: true, loggedIn: true });
 
     // Changing the password needs the current one and ends the other sessions.
-    expect((await app.inject({ method: "PUT", url: "/api/auth/password", headers: { cookie }, payload: { password: "neues-pw" } })).statusCode).toBe(403);
-    const changed = await app.inject({ method: "PUT", url: "/api/auth/password", headers: { cookie }, payload: { password: "neues-pw", current: "geheim123" } });
+    expect((await app.inject({ method: "PUT", url: "/api/auth/password", headers: { cookie }, payload: { password: "neues-passwort" } })).statusCode).toBe(403);
+    const changed = await app.inject({ method: "PUT", url: "/api/auth/password", headers: { cookie }, payload: { password: "neues-passwort", current: "geheim-12345" } });
     expect(changed.statusCode).toBe(200);
     expect((await app.inject({ url: "/api/settings", headers: { cookie } })).statusCode).toBe(401);
 
-    const login = await app.inject({ method: "POST", url: "/api/auth/login", payload: { password: "neues-pw" } });
+    const login = await app.inject({ method: "POST", url: "/api/auth/login", payload: { password: "neues-passwort" } });
     expect(login.statusCode).toBe(200);
     const fresh = String(login.headers["set-cookie"]).split(";")[0]!;
-    expect((await app.inject({ method: "DELETE", url: "/api/auth/password", headers: { cookie: fresh }, payload: { current: "neues-pw" } })).statusCode).toBe(200);
+    expect((await app.inject({ method: "DELETE", url: "/api/auth/password", headers: { cookie: fresh }, payload: { current: "neues-passwort" } })).statusCode).toBe(200);
     expect((await app.inject("/api/settings")).statusCode).toBe(200);
+  });
+
+  it("still takes a shorter password from before the minimum was raised", async () => {
+    const app = await buildApp({ logLevel: "silent", dbFile: ":memory:", updater: new Updater(fakeDocker({ available: false })) });
+    writeSettings({ ...readSettings(), passwordHash: hashPassword("alt-6z") });
+    const login = await app.inject({ method: "POST", url: "/api/auth/login", payload: { password: "alt-6z" } });
+    expect(login.statusCode).toBe(200);
+    const cookie = String(login.headers["set-cookie"]).split(";")[0]!;
+    expect((await app.inject({ method: "DELETE", url: "/api/auth/password", headers: { cookie }, payload: { current: "alt-6z" } })).statusCode).toBe(200);
   });
 
   it("slows down guessing", async () => {
     const app = await buildApp({ logLevel: "silent", dbFile: ":memory:", updater: new Updater(fakeDocker({ available: false })) });
-    await app.inject({ method: "PUT", url: "/api/auth/password", payload: { password: "richtig1" } });
+    await app.inject({ method: "PUT", url: "/api/auth/password", payload: { password: "richtig-12345" } });
     const codes = [];
     for (let i = 0; i < 6; i++) codes.push((await app.inject({ method: "POST", url: "/api/auth/login", payload: { password: "falsch" } })).statusCode);
     expect(codes).toEqual([401, 401, 401, 401, 401, 429]);
-    expect((await app.inject({ method: "POST", url: "/api/auth/login", payload: { password: "richtig1" } })).statusCode).toBe(429);
+    expect((await app.inject({ method: "POST", url: "/api/auth/login", payload: { password: "richtig-12345" } })).statusCode).toBe(429);
   });
 
   it("lets Home Assistant's Ingress proxy in without the password, but only as an add-on", async () => {
     const app = await buildApp({ logLevel: "silent", dbFile: ":memory:", updater: new Updater(fakeDocker({ available: false })) });
-    await app.inject({ method: "PUT", url: "/api/auth/password", payload: { password: "geheim123" } });
+    await app.inject({ method: "PUT", url: "/api/auth/password", payload: { password: "geheim-12345" } });
     const from = (remoteAddress: string) => app.inject({ url: "/api/parts", remoteAddress }).then((r) => r.statusCode);
     expect(await from("172.30.32.2")).toBe(401);
     process.env.PARTAILOR_HOME_ASSISTANT = "true";
