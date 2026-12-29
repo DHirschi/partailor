@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import { collectLicenses, writeLicenses } from "./build/licenses";
-import { analyticsToken, beaconTag, headersFile, previewTags, ROBOTS_TXT, securityTxt, siteUrl } from "./build/online";
+import { analyticsToken, beaconTag, headersFile, pageTitle, previewTags, ROBOTS_TXT, securityTxt, siteUrl } from "./build/online";
 
 /** "Partailor Server" or "Partailor Online" in the page title, the home-screen name and the web app manifest. */
 const APP_NAME = `Partailor ${process.env.VITE_STATIC === "true" ? "Online" : "Server"}`;
@@ -15,7 +15,7 @@ function edition(): Plugin {
     configResolved: (c) => void (outDir = path.resolve(c.root, c.build.outDir)),
     transformIndexHtml: (html) => {
       const boot = JSON.stringify({ static: STATIC_BUILD, source: SOURCE_URL, commit: BUILD_INFO.commit, built: BUILD_INFO.built }).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
-      const named = html.replace("<title>Partailor</title>", `<title>${APP_NAME}</title>\n    <meta name="partailor-boot" content="${boot}" />\n${previewTags(APP_NAME, STATIC_BUILD ? SITE_URL : undefined)}`).replace('name="apple-mobile-web-app-title" content="Partailor"', `name="apple-mobile-web-app-title" content="${APP_NAME}"`);
+      const named = html.replace("<title>Partailor</title>", `<title>${pageTitle(APP_NAME, STATIC_BUILD)}</title>\n    <meta name="partailor-boot" content="${boot}" />\n${previewTags(APP_NAME, STATIC_BUILD ? SITE_URL : undefined)}`).replace('name="apple-mobile-web-app-title" content="Partailor"', `name="apple-mobile-web-app-title" content="${APP_NAME}"`);
       return ANALYTICS_TOKEN ? named.replace("</body>", `  ${beaconTag(ANALYTICS_TOKEN)}\n  </body>`) : named;
     },
     closeBundle() {

@@ -18,7 +18,7 @@ if (!fs.existsSync(path.join(dir, "index.html"))) {
 }
 const html = read("index.html");
 if (/(src|href)="\/(?!\/)/.test(html)) problems.push("index.html uses absolute paths; the site would only work at the domain root");
-if (!html.includes("<title>Partailor Online</title>")) problems.push("index.html is not titled Partailor Online (built without VITE_STATIC=true?)");
+if (!/<title>Partailor Online\b/.test(html)) problems.push("index.html is not titled Partailor Online (built without VITE_STATIC=true?)");
 const manifest = JSON.parse(read("manifest.webmanifest"));
 if (manifest.name !== "Partailor Online") problems.push(`manifest name is "${manifest.name}"`);
 if (!fs.existsSync(path.join(dir, "vendor/bosl2.json"))) problems.push("vendor/bosl2.json is missing");

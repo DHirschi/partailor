@@ -19,6 +19,25 @@ export type ChangeItem = string | { text: string; article: string };
 
 export const CHANGES: Change[] = [
   {
+    id: "2026-12-29-2",
+    en: [
+      { text: "Plate: the parts now sit in the middle of the bed. On the P1S, P1P, X1 Carbon and X1E they stay out of the corner Bambu Studio blocks.", article: "plate" },
+      { text: "The button for the plate is now called “Download whole plate”, so it is not mixed up with the one for a single part.", article: "plate" },
+      { text: "On the phone: the controls for section, overhangs and thin walls sit below the model and no longer cover it.", article: "check" },
+      { text: "Calibrating always shows the whole test piece, also when a section was open before.", article: "calibrate" },
+      { text: "Long part names are no longer cut off after one line in My parts and on the plate.", article: "several" },
+      { text: "New in the help: what to do about holes that point sideways while printing.", article: "calibrate" },
+    ],
+    de: [
+      { text: "Platte: Die Teile liegen jetzt in der Mitte des Druckbetts. Bei P1S, P1P, X1 Carbon und X1E bleiben sie aus der Ecke, die Bambu Studio sperrt.", article: "plate" },
+      { text: "Der Knopf für die Platte heißt jetzt „Ganze Platte laden“, damit man ihn nicht mit dem für ein einzelnes Teil verwechselt.", article: "plate" },
+      { text: "Am Handy: Die Regler für Schnitt, Überhänge und dünne Wände sitzen unter dem Modell und verdecken es nicht mehr.", article: "check" },
+      { text: "Beim Kalibrieren siehst du immer das ganze Teststück, auch wenn vorher ein Schnitt offen war.", article: "calibrate" },
+      { text: "Lange Namen werden in „Meine Teile“ und auf der Platte nicht mehr nach einer Zeile abgeschnitten.", article: "several" },
+      { text: "Neu in der Hilfe: was du bei Löchern tust, die beim Drucken zur Seite zeigen.", article: "calibrate" },
+    ],
+  },
+  {
     id: "2026-12-29",
     en: [
       { text: "Errors in the code now say in plain words what is wrong, such as a missing semicolon or a variable that does not exist.", article: "code" },

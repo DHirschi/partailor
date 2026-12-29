@@ -18,7 +18,7 @@ export function PlateBar({ printer, onDownloaded }: { printer: PrinterSpec; onDo
   const costs = useCosts();
   const ownMaterials = useOwnMaterials();
   const view = usePlateView();
-  const plates = useMemo(() => plateLayout(items, printer.volume).plates, [items, printer.volume]);
+  const plates = useMemo(() => plateLayout(items, printer.volume, printer.name).plates, [items, printer.volume, printer.name]);
   const seconds = useMemo(() => plateSeconds(items, plates, SPEED_FACTOR[printer.speed]), [items, plates, printer.speed]);
   const tooBig = useMemo(() => new Set(items.filter((i) => oversize(pieceSize(i.positions), printer.volume).length > 0).map((i) => i.id)), [items, printer.volume]);
   if (items.length === 0) return null;
@@ -40,7 +40,7 @@ export function PlateBar({ printer, onDownloaded }: { printer: PrinterSpec; onDo
   const download = () => {
     const date = new Date().toISOString().slice(0, 10);
     const name = `${t("plate.file")}_${count}_${date}`;
-    const { blob, plates } = buildPlate3mf(items, name, printer.volume);
+    const { blob, plates } = buildPlate3mf(items, name, printer.volume, printer.name);
     downloadBlob(blob, `${name}.3mf`);
     onDownloaded(platePrints(items));
     toast(plates > 1 ? t("plate.downloadPlates", { count: plates }) : t("toast.download", { kind: "3MF" }));
@@ -81,7 +81,7 @@ export function PlateBar({ printer, onDownloaded }: { printer: PrinterSpec; onDo
         {materials.length > 1 && <p className="chat-note" data-testid="plate-mixed">{t("plate.mixed", { materials: materials.join(", ") })}</p>}
         {nozzles.length > 1 && <p className="chat-note" data-testid="plate-nozzles">{t("plate.nozzles", { nozzles: nozzles.map((n) => fixed(n, 1)).join(" / ") })}</p>}
         <div className="plate-actions">
-          <button className="primary" onClick={download} aria-label={t("plate.downloadLabel")} data-testid="plate-download"><span className="label-long">{t("plate.download")}</span><span className="label-short">3MF</span></button>
+          <button className="primary" onClick={download} aria-label={t("plate.downloadLabel")} data-testid="plate-download"><span className="label-long">{t("plate.download")}</span><span className="label-short">{t("plate.downloadShort")}</span></button>
           <button onClick={() => clearPlate()} data-testid="plate-clear">{t("plate.clear")}</button>
         </div>
         {parts.length > 0 && (

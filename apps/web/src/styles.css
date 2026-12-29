@@ -331,9 +331,10 @@ textarea.code {
   .app {
     /* minmax(0, …): a wide child must not widen the page, or iOS zooms the whole layout */
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto 42vh auto;
+    /* The last row takes what is left, so a short page has one colour down to the bottom bar. */
+    grid-template-rows: auto auto calc(42vh + var(--check-bar, 0px)) 1fr;
     grid-template-areas: "header" "welcome" "stage" "main";
-    height: auto;
+    height: auto; min-height: 100dvh;
     padding-bottom: var(--nav-real, calc(var(--nav-h) + env(safe-area-inset-bottom)));
   }
   .app > * { min-width: 0; }
@@ -345,7 +346,7 @@ textarea.code {
   .app:not(.pane-none) .sidebar { display: none; }
   .app.pane-chat .side-pane { min-height: 0; }
   /* Templates and parts need the room more than the model does. */
-  .app.pane-templates, .app.pane-library { grid-template-rows: auto auto auto; grid-template-areas: "header" "welcome" "main"; }
+  .app.pane-templates, .app.pane-library { grid-template-rows: auto auto 1fr; grid-template-areas: "header" "welcome" "main"; }
   .app.pane-templates .stage, .app.pane-library .stage { display: none; }
   .pane-toggle { display: none; }
   .phone-only { display: block; }
@@ -595,7 +596,10 @@ textarea.code {
 .batch-actions button { flex: 1 1 0; min-height: 40px; }
 .batch-bar progress { width: 100%; accent-color: var(--accent); }
 .part-card.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.part-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.part-name, .plate-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.part-name { font-weight: 500; }
+/* Narrow beside the count, and the version stands at the end. */
+.plate-title { -webkit-line-clamp: 3; }
 .thumb { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: calc(var(--radius-lg) - 8px); background: var(--subtle); display: block; }
 .thumb-small { width: 56px; height: 56px; flex: none; }
 .thumb-none { background: repeating-linear-gradient(45deg, var(--subtle), var(--subtle) 6px, var(--border) 6px, var(--border) 12px); }
@@ -746,7 +750,7 @@ dialog.settings::backdrop { background: var(--backdrop); }
 .settings h3 { margin: 0 0 6px; font-size: 14px; }
 .settings p { margin: 0 0 10px; }
 .settings h3:not(:first-child) { margin-top: 14px; }
-.legal-links { display: flex; gap: 16px; justify-content: center; padding: 14px 16px 18px; font-size: 13px; }
+.legal-links { display: grid; grid-template-columns: auto auto; gap: 4px 24px; justify-content: center; padding: 14px 16px 18px; font-size: 13px; }
 .legal-links a { color: var(--muted); }
 
 .help ul { margin: 6px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
@@ -1061,7 +1065,6 @@ button.toast-tap, button.toast-tap:hover { background: var(--text); color: var(-
 }
 .plate-bar li { display: flex; align-items: center; gap: 8px; }
 .plate-name { flex: 1; min-width: 0; display: grid; }
-.plate-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plate-count { display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); }
 .plate-count button { min-width: 32px; min-height: 32px; padding: 0; }
 .plate-actions { display: flex; gap: 8px; }
@@ -1144,6 +1147,7 @@ dialog.share-dialog { width: min(420px, calc(100vw - 24px)); }
 /* Touch targets, last so they win over the compact sizes above. */
 @media (pointer: coarse) {
   .number .step-button { width: 44px; height: 44px; }
+  .welcome .start-step { min-height: 40px; align-items: center; }
   .number input[type="text"] { min-height: 44px; }
   .history-button { width: 44px; height: 44px; }
   .rating-btn { min-height: 40px; padding: 6px 12px; font-size: 14px; }
@@ -1185,11 +1189,33 @@ dialog.share-dialog { width: min(420px, calc(100vw - 24px)); }
 @media (pointer: coarse) {
   .fit-check-choice select, .fit-check-own input, .fit-check-result .primary, .fit-check-hole button, .fit-check-changed button { min-height: 40px; }
 }
+/*
+ * On a phone the check panel is a bar below the model, not a box over it; the canvas takes what the bar leaves.
+ * Held upright, the view grows by about the bar's height (--check-bar), so the model keeps its size.
+ */
+@media (max-width: 800px) and (orientation: portrait) {
+  .app:has([data-testid="check-readout"]) { --check-bar: 100px; }
+}
+@media (max-width: 800px), (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
+  .stage:has([data-testid="check-readout"]) { display: flex; flex-direction: column; }
+  .stage:has([data-testid="check-readout"]) > [role="application"] { flex: 1 1 0; min-height: 0; height: auto !important; }
+  .viewer-tools:has([data-testid="check-readout"]) { display: contents; }
+  .viewer-tools:has([data-testid="check-readout"]) > .tools-toggle { position: absolute; z-index: 11; right: 8px; top: calc(8px + var(--stage-top, 0px)); }
+  .viewer-tools:has([data-testid="check-readout"]) > .tool-buttons.open { position: absolute; z-index: 11; right: 8px; top: calc(54px + var(--stage-top, 0px)); }
+  .viewer-tools [data-testid="check-readout"] { flex: none; max-width: none; padding: 6px 12px; border-width: 1px 0; border-radius: 0; }
+  .viewer-tools [data-testid="check-readout"] .section-controls { flex-direction: row; align-items: center; gap: 10px; }
+  .viewer-tools [data-testid="check-readout"] .section-controls .feature-kinds { flex: none; flex-wrap: nowrap; }
+  .viewer-tools [data-testid="check-readout"] .section-controls .feature-kinds button { min-width: 40px; }
+  .viewer-tools [data-testid="check-readout"] .section-controls input { flex: 1 1 0; min-width: 0; }
+  .viewer-tools [data-testid="check-readout"] .section-controls > span { min-width: 9ch; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .stage:has([data-testid="check-readout"]) .fullscreen-toggle { left: 8px; right: auto; top: calc(8px + var(--stage-top, 0px)); bottom: auto; }
+  .stage-fullscreen { --stage-top: env(safe-area-inset-top); }
+}
 /* On a phone held upright the model stays in sight while the list below it scrolls. */
 @media (max-width: 800px) and (orientation: portrait) {
-  .app.pane-none:has(.fit-check-open[aria-expanded="true"]) { grid-template-rows: auto auto 30vh auto; }
+  .app.pane-none:has(.fit-check-open[aria-expanded="true"]) { grid-template-rows: auto auto calc(30vh + var(--check-bar, 0px)) 1fr; }
   .app.pane-none:has(.fit-check-open[aria-expanded="true"]) .stage:not(.stage-fullscreen) {
-    grid-row: 3 / 5; position: sticky; top: calc(52px + env(safe-area-inset-top)); align-self: start; height: 30vh; z-index: 6; border-bottom: 1px solid var(--border);
+    grid-row: 3 / 5; position: sticky; top: calc(52px + env(safe-area-inset-top)); align-self: start; height: calc(30vh + var(--check-bar, 0px)); z-index: 6; border-bottom: 1px solid var(--border);
   }
   /* No room for the size and the render time; errors, warnings and the stop button stay. */
   .app.pane-none:has(.fit-check-open[aria-expanded="true"]) .stage:not(.stage-fullscreen) .overlay:not(:has(> :not(:first-child):not(.muted))),

@@ -56,7 +56,13 @@ export function beaconTag(token: string): string {
   return `<script defer src="${BEACON_SCRIPT}/beacon.min.js" data-cf-beacon='${JSON.stringify({ token, spa: false })}'></script>`;
 }
 
-/** The short description search engines and link previews show. */
+/** The page title: search results and shared links show it, so the public site also says what it is for. */
+export const pageTitle = (appName: string, online: boolean) => (online ? `${appName} – 3D-printed parts that fit` : appName);
+
+/** For search engines: there is one page for all languages, so its description is in both. */
+const SEARCH_DESCRIPTION = "3D-printed parts that fit the first time, made for your printer's real tolerances. Free. 3D-Druck-Teile, die beim ersten Mal passen: kostenlos und auf Deutsch.";
+
+/** The short description link previews show. */
 export const DESCRIPTION = {
   en: "Design 3D-printable parts that fit the first time: OpenSCAD templates sized with your printer's calibrated tolerances.",
   de: "3D-Druck-Teile, die beim ersten Mal passen: OpenSCAD-Vorlagen, abgestimmt auf die gemessenen Toleranzen deines Druckers.",
@@ -82,7 +88,7 @@ export function siteUrl(raw: string | undefined): string | undefined {
  * tags only come with a known site address; the description is always there.
  */
 export function previewTags(appName: string, site: string | undefined): string {
-  const tags = [`<meta name="description" content="${escapeAttr(DESCRIPTION.en)}" />`];
+  const tags = [`<meta name="description" content="${escapeAttr(SEARCH_DESCRIPTION)}" />`];
   if (site) {
     const image = new URL("og.png", site).href;
     tags.push(

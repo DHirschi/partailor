@@ -10,6 +10,11 @@ export function plain(n: number, lang = i18n.language): string {
   return lang?.startsWith("de") ? String(n).replace(".", ",") : String(n);
 }
 
+/** A screw size as people write it: M2,5 in German. Any other text stays as it is. */
+export function screwSize(name: string, lang = i18n.language): string {
+  return /^M\d\.\d$/.test(name) && lang?.startsWith("de") ? name.replace(".", ",") : name;
+}
+
 /** A clearance with its sign: +0,25 / -0,10 / 0,00. */
 export function signedMm(n: number, lang = i18n.language): string {
   return `${n > 0 ? "+" : ""}${fixed(n, 2, lang)}`;

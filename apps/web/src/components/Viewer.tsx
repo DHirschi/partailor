@@ -29,6 +29,8 @@ interface Props {
   print?: PrintSettings;
   /** The nozzle it is printed with: how wide a line is, and which walls are thin. */
   nozzle?: Nozzle;
+  /** A calibration piece is shown instead of the part. */
+  testPiece?: boolean;
   /** Shows a build plate of this width and depth (mm) under the model, from (0, 0): the plate preview. */
   bed?: [number, number];
   /** The chosen printer's plate (width, depth in mm): the grid under a single part has this size, centred under it. */
@@ -66,7 +68,7 @@ const PART = "#f97316";
 const OVERHANG = "#dc2626";
 const THIN = "#7c3aed";
 
-export function Viewer({ positions, bbox, onCanvas, viewKey = 0, features, print, nozzle, bed, plate }: Props) {
+export function Viewer({ positions, bbox, onCanvas, viewKey = 0, features, print, nozzle, bed, plate, testPiece }: Props) {
   const { t, i18n } = useTranslation();
   const [placing, setPlacing] = useState<StlFeatureKind | null>(null);
   const [orienting, setOrienting] = useState(false);
@@ -114,6 +116,10 @@ export function Viewer({ positions, bbox, onCanvas, viewKey = 0, features, print
     setShowOverhangs(false);
     setShowThin(false);
   };
+  // A section left open from the part would hide the numbers on the test piece.
+  useEffect(() => {
+    if (testPiece) closeChecks();
+  }, [testPiece]);
 
   const geometry = useMemo(() => {
     if (!positions || positions.length === 0) return undefined;

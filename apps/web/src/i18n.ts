@@ -1,9 +1,10 @@
-import { storageKey } from "./mode";
+import { STATIC, storageKey } from "./mode";
 import { readText, writeText } from "./storage";
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 
 const en = {
+  pageTitle: "Partailor Online – 3D-printed parts that fit",
   tagline: "Calibrate once, everything fits",
   status: { loading: "Loading OpenSCAD…", ready: "Ready", rendering: "Rendering…", error: "Error" },
   error: {
@@ -99,7 +100,8 @@ const en = {
   plate: {
     title: "Plate",
     noPrice: "filament not counted: no spool price for {{materials}}",
-    downloadLabel: "Download plate as 3MF",
+    downloadShort: "Whole plate",
+    downloadLabel: "Download whole plate (3MF)",
     nozzles: "Parts for different nozzles on this plate: {{nozzles}} mm. One print can only use one.",
     mixed: "Different materials on this plate: {{materials}}",
     add: "+ Plate",
@@ -113,7 +115,7 @@ const en = {
     less: "One less",
     more: "One more",
     remove: "Remove from the plate",
-    download: "Download 3MF",
+    download: "Download whole plate",
     downloadPlates: "3MF with {{count}} plates downloaded",
     clear: "Clear plate",
     file: "Plate",
@@ -1139,6 +1141,7 @@ const en = {
 };
 
 const de: typeof en = {
+  pageTitle: "Partailor Online – 3D-Druck-Teile, die passen",
   tagline: "Einmal kalibrieren, alles passt",
   status: { loading: "OpenSCAD wird geladen…", ready: "Bereit", rendering: "Rendert…", error: "Fehler" },
   error: {
@@ -1237,7 +1240,8 @@ const de: typeof en = {
   },
   plate: {
     noPrice: "Filament nicht gezählt: kein Spulenpreis für {{materials}}",
-    downloadLabel: "Platte als 3MF herunterladen",
+    downloadShort: "Ganze Platte",
+    downloadLabel: "Ganze Platte laden (3MF)",
     nozzles: "Teile für verschiedene Düsen auf dieser Platte: {{nozzles}} mm. Ein Druck geht nur mit einer.",
     mixed: "Verschiedene Materialien auf dieser Platte: {{materials}}",
     title: "Platte",
@@ -1252,7 +1256,7 @@ const de: typeof en = {
     less: "Eins weniger",
     more: "Eins mehr",
     remove: "Von der Platte nehmen",
-    download: "3MF herunterladen",
+    download: "Ganze Platte laden",
     downloadPlates: "3MF mit {{count}} Platten heruntergeladen",
     clear: "Leeren",
     file: "Platte",
@@ -2289,8 +2293,14 @@ void i18n.use(initReactI18next).init({
 
 i18n.on("languageChanged", (lng) => {
   writeText(storageKey("lang"), lng);
-  document.documentElement.lang = lng;
+  applyLanguage();
 });
-document.documentElement.lang = i18n.language;
+applyLanguage();
+
+/** The page's language, and in Partailor Online the browser tab's title in it (the file itself says it in English). */
+function applyLanguage(): void {
+  document.documentElement.lang = i18n.language;
+  if (STATIC) document.title = i18n.t("pageTitle");
+}
 
 export default i18n;

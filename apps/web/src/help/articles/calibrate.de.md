@@ -7,4 +7,6 @@ Ein kleiner Testdruck zeigt, wie eng oder weit dein Drucker mit diesem Material 
 4. Probier jedes Loch aus und bewerte es: ✕, Presst, Gleitet oder Wackelt.
 5. Speichere das Ergebnis im Profil.
 
+Die Löcher der Platte zeigen beim Drucken nach oben. Löcher, die zur Seite zeigen, sacken oben etwas durch und werden enger. Dreh das Teil, wenn es geht, oder druck zuerst ein kleines Probestück.
+
 **Tipp:** Kalibriere neu nach einem Düsenwechsel oder wenn ein anderes Filament spürbar anders druckt. Jede Düse und jedes Material hat eigene Werte.

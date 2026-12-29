@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026.12.61
+
+- **Print plate:** parts sit in the middle of the bed. On the P1S, P1P, X1 Carbon and X1E they stay out of the front-left
+  corner that Bambu Studio blocks.
+- The button for the plate is called "Download whole plate", so it is not mixed up with the one for a single part.
+- **Phone:** the controls for section, overhangs and thin walls sit below the model instead of over it.
+- **Fixed:** calibrating shows the whole test piece, also when a section was open before.
+- Long part names are no longer cut off after one line, and My parts has one background down to the bottom.
+
 ## 2026.12.60
 
 - **Errors in plain words:** the console and the code editor say what is wrong, such as a missing semicolon or an unknown

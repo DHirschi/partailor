@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyticsToken, beaconTag, contentSecurityPolicy, headersFile, previewTags, securityTxt, siteUrl } from "./online";
+import { analyticsToken, beaconTag, contentSecurityPolicy, headersFile, pageTitle, previewTags, securityTxt, siteUrl } from "./online";
 
 describe("Partailor Online security headers", () => {
   it("allows only the page itself and the AI providers", () => {
@@ -44,6 +44,14 @@ describe("link preview", () => {
     const tags = previewTags("Partailor Online", "https://a.example/app/");
     expect(tags).toContain('<meta property="og:image" content="https://a.example/app/og.png" />');
     expect(tags).toContain('<meta name="twitter:card" content="summary_large_image" />');
+  });
+
+  it("says in both languages what the site is for", () => {
+    expect(pageTitle("Partailor Online", true)).toBe("Partailor Online – 3D-printed parts that fit");
+    expect(pageTitle("Partailor Server", false)).toBe("Partailor Server");
+    const tags = previewTags("Partailor Online", undefined);
+    expect(tags).toContain("3D-Druck");
+    expect(/name="description" content="([^"]+)"/.exec(tags)![1]!.length).toBeLessThanOrEqual(180);
   });
 
   it("escapes attribute values", () => {

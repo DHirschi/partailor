@@ -666,14 +666,14 @@ export function App() {
   const bed = printerSpec.volume;
   const platePreview = useMemo(() => {
     if (!plateView.open || plate.length === 0 || calibration) return undefined;
-    const layout = plateLayout(plate, bed);
+    const layout = plateLayout(plate, bed, printerSpec.name);
     const shown = Math.min(plateView.plate, layout.plates - 1);
     const positions = platePositions(layout, shown);
     let top = 0;
     for (let i = 2; i < positions.length; i += 3) top = Math.max(top, positions[i]!);
     const bbox = { min: [0, 0, 0] as [number, number, number], max: [bed[0], bed[1], top] as [number, number, number], size: [bed[0], bed[1], top] as [number, number, number] };
     return { positions, bbox, shown, plates: layout.plates };
-  }, [plate, plateView, calibration, bed]);
+  }, [plate, plateView, calibration, bed, printerSpec.name]);
   const fits = useMemo(() => (calibration || !rendered?.result ? [] : parseFitEchoes(rendered.result.echoes)), [rendered, calibration]);
 
   const lastRender = useMemo(
@@ -846,7 +846,7 @@ export function App() {
     if (made.length === 0) return;
     const title = `${fileName(openPart?.name ?? autoName())}_${t("probe.fileAll")}`;
     const items = made.map(({ name, positions }, i) => ({ id: String(i), name, count: 1, positions, settings: print.settings, material, grams: 0 }));
-    const { blob } = buildPlate3mf(items, title, bed);
+    const { blob } = buildPlate3mf(items, title, bed, printerSpec.name);
     if (canRate) reminders.remember(made.map(({ use }) => printOf(use)));
     downloadBlob(blob, `${title}.3mf`);
     toast(t("probe.startedAll", { count: made.length }));
@@ -1222,7 +1222,7 @@ export function App() {
         {!busy && rendered && (errors > 0 ? t("log.errors", { count: errors }) : size ? `${t("viewer.size")}: ${size.map((n) => fixed(n, 1)).join(" × ")} mm` : "")}
       </div>
       <main className={`stage${fullscreen ? " stage-fullscreen" : ""}`}>
-        <Viewer positions={platePreview?.positions ?? rendered?.positions} bbox={platePreview?.bbox ?? rendered?.bbox} viewKey={platePreview ? "plate" : calibration ? `calibration-${calibration.kind}` : viewKey} {...(platePreview ? { bed: [bed[0], bed[1]] as [number, number] } : calibration ? {} : { plate: [bed[0], bed[1]] as [number, number] })} {...(calibration ? {} : { print: print.settings })} nozzle={nozzle} onCanvas={(c) => (canvasRef.current = c)} {...(featureTools && !calibration && !platePreview ? { features: featureTools } : {})} />
+        <Viewer positions={platePreview?.positions ?? rendered?.positions} bbox={platePreview?.bbox ?? rendered?.bbox} viewKey={platePreview ? "plate" : calibration ? `calibration-${calibration.kind}` : viewKey} {...(platePreview ? { bed: [bed[0], bed[1]] as [number, number] } : calibration ? {} : { plate: [bed[0], bed[1]] as [number, number] })} testPiece={!!calibration} {...(calibration ? {} : { print: print.settings })} nozzle={nozzle} onCanvas={(c) => (canvasRef.current = c)} {...(featureTools && !calibration && !platePreview ? { features: featureTools } : {})} />
         <div className="overlay">
           {platePreview ? (
             <span data-testid="plate-preview">{t("plate.preview", { n: platePreview.shown + 1, plates: platePreview.plates, printer: printerSpec.name })}</span>

@@ -18,6 +18,11 @@ describe("plate export", () => {
     expect(plateLayout(items).plates).toBe(1); // P2S, 256 × 256 mm
     expect(plateLayout(items, [180, 180, 180]).plates).toBe(4); // A1 mini: one per plate
   });
+  it("keeps pieces out of the corner a printer cannot use, in the preview and in the 3MF", () => {
+    const many = [item("a", box(20, 10, 5), 200)];
+    for (const p of plateLayout(many, [256, 256, 256], "Bambu Lab P1S").pieces) expect(p.x >= 18 || p.y >= 28).toBe(true);
+    expect(plateLayout(many, [256, 256, 256], "Bambu Lab P2S").pieces.some((p) => p.x < 18 && p.y < 28)).toBe(true);
+  });
 });
 
 describe("plate time and cost", () => {

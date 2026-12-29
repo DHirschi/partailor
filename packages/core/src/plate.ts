@@ -1,6 +1,6 @@
 /**
  * Lays out several pieces on build plates (the chosen printer's, by default a Bambu Lab P2S with 256 × 256 mm) for
- * one 3MF: rows from the front-left corner, a new plate when one is full. Bambu Studio shows plate n at an offset
+ * one 3MF: rows in the middle of the plate, a new plate when one is full. Bambu Studio shows plate n at an offset
  * of 1.2 bed widths per column.
  */
 import { indexMesh, type IndexedMesh } from "./mesh.js";
@@ -20,42 +20,70 @@ export interface PlacedPiece {
   y: number;
 }
 
-/** Shelf packing of footprints [width, depth] in mm, tallest rows first; order of the result = order of the input. */
-export function arrange(footprints: [number, number][], bed: Bed = P2S_BED, gap = 6, margin = 8): PlacedPiece[] {
+export interface ArrangeOptions {
+  /** Space between pieces (mm). */
+  gap?: number;
+  /** Space kept free along the edge (mm). */
+  margin?: number;
+  /** Width and depth of a front-left corner the printer cannot use (blockedCorner). */
+  corner?: readonly [number, number] | undefined;
+}
+
+/**
+ * Shelf packing of footprints [width, depth] in mm, tallest rows first, then each plate's pieces moved to its middle;
+ * order of the result = order of the input.
+ */
+export function arrange(footprints: [number, number][], bed: Bed = P2S_BED, { gap = 6, margin = 8, corner }: ArrangeOptions = {}): PlacedPiece[] {
   const [bw, bd] = bedSize(bed);
   const order = footprints.map((f, i) => ({ f, i })).sort((a, b) => b.f[1] - a.f[1] || b.f[0] - a.f[0]);
   const out: PlacedPiece[] = new Array(footprints.length);
+  // The blocked corner with some room for a brim.
+  const [cx, cy] = corner ? [corner[0] + gap, corner[1] + gap] : [0, 0];
+  /** Where a row can start at height y: right of the blocked corner, or else behind it. */
+  const rowStart = (y: number, w: number): [number, number] => (y >= cy ? [margin, y] : cx + w <= bw - margin ? [cx, y] : [margin, cy]);
   let plate = 0;
-  let x = margin;
-  let y = margin;
+  let next: [number, number] | undefined;
   let rowDepth = 0;
   const oversized: number[] = [];
   for (const { f, i } of order) {
     const [w, d] = f;
-    if (w > bw - 2 * margin || d > bd - 2 * margin) {
+    const first = rowStart(margin, w);
+    if (w > bw - 2 * margin || first[1] + d > bd - margin) {
       oversized.push(i); // too big for any plate: alone on its own, at the end
       continue;
     }
-    if (x > margin && x + w > bw - margin) {
-      // next row
-      x = margin;
-      y += rowDepth + gap;
+    let at = next ?? first;
+    if (next && at[0] + w > bw - margin) {
+      at = rowStart(at[1] + rowDepth + gap, w);
       rowDepth = 0;
     }
-    if (y > margin && y + d > bd - margin) {
-      // next plate
+    if (at[1] + d > bd - margin) {
       plate++;
-      x = margin;
-      y = margin;
+      at = first;
       rowDepth = 0;
     }
-    out[i] = { plate, x, y };
-    x += w + gap;
+    out[i] = { plate, x: at[0], y: at[1] };
+    next = [at[0] + w + gap, at[1]];
     rowDepth = Math.max(rowDepth, d);
   }
   const used = footprints.length > oversized.length ? plate + 1 : 0;
   oversized.forEach((i, k) => (out[i] = { plate: used + k, x: margin, y: margin }));
+  for (let p = 0; p < used + oversized.length; p++) centre(out.filter((o) => o.plate === p), footprints.filter((_, i) => out[i]!.plate === p), [bw, bd], p < used ? [cx, cy] : [0, 0]);
   return out;
+}
+
+/** Moves the pieces of one plate together to its middle, but never into the blocked corner. */
+function centre(pieces: PlacedPiece[], sizes: [number, number][], [bw, bd]: [number, number], [cx, cy]: [number, number]): void {
+  const minX = Math.min(...pieces.map((p) => p.x)), maxX = Math.max(...pieces.map((p, i) => p.x + sizes[i]![0]));
+  const minY = Math.min(...pieces.map((p) => p.y)), maxY = Math.max(...pieces.map((p, i) => p.y + sizes[i]![1]));
+  let dx = (bw - minX - maxX) / 2;
+  let dy = (bd - minY - maxY) / 2;
+  // Away from the corner is always safe; towards it only when nothing ends up inside.
+  if (pieces.some((p) => p.x + dx < cx && p.y + dy < cy)) [dx, dy] = [Math.max(0, dx), Math.max(0, dy)];
+  for (const p of pieces) {
+    p.x += dx;
+    p.y += dy;
+  }
 }
 
 /** Columns Bambu Studio uses for this many plates. */

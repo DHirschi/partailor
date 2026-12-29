@@ -1,5 +1,5 @@
 /** Builds the 3MF for the print plate: every piece as often as asked, arranged on as many plates of the chosen printer as needed. */
-import { arrange, bambuObjectSettings, costRates, estimateFilament, estimatePrintTime, footprint, P2S_BED, placeMesh, plateOrigin, printCost, WARM_UP, write3mf, type Bed, type CostSettings, findOwnMaterial, materialName, type OwnMaterial, type PrintCost, type PrinterRates } from "@partailor/core";
+import { arrange, blockedCorner, bambuObjectSettings, costRates, estimateFilament, estimatePrintTime, footprint, P2S_BED, placeMesh, plateOrigin, printCost, WARM_UP, write3mf, type Bed, type CostSettings, findOwnMaterial, materialName, type OwnMaterial, type PrintCost, type PrinterRates } from "@partailor/core";
 import type { PlateItem } from "./store";
 
 export interface PlateLayout {
@@ -7,11 +7,11 @@ export interface PlateLayout {
   pieces: { item: PlateItem; k: number; plate: number; x: number; y: number }[];
 }
 
-/** Where every copy goes, as in the 3MF. */
-export function plateLayout(items: PlateItem[], bed: Bed = P2S_BED): PlateLayout {
+/** Where every copy goes, as in the 3MF; the printer's name tells which corner stays free. */
+export function plateLayout(items: PlateItem[], bed: Bed = P2S_BED, printer = ""): PlateLayout {
   const copies = items.flatMap((item) => Array.from({ length: item.count }, (_, k) => ({ item, k })));
   if (copies.length === 0) return { plates: 0, pieces: [] };
-  const placed = arrange(copies.map(({ item }) => footprint(item.positions)), bed);
+  const placed = arrange(copies.map(({ item }) => footprint(item.positions)), bed, { corner: blockedCorner(printer) });
   return { plates: Math.max(...placed.map((p) => p.plate)) + 1, pieces: copies.map((c, i) => ({ ...c, ...placed[i]! })) };
 }
 
@@ -37,8 +37,8 @@ export function platePositions(layout: PlateLayout, plate: number): Float32Array
   return out;
 }
 
-export function buildPlate3mf(items: PlateItem[], title: string, bed: Bed = P2S_BED): { blob: Blob; plates: number } {
-  const { plates, pieces } = plateLayout(items, bed);
+export function buildPlate3mf(items: PlateItem[], title: string, bed: Bed = P2S_BED, printer = ""): { blob: Blob; plates: number } {
+  const { plates, pieces } = plateLayout(items, bed, printer);
   if (pieces.length === 0) throw new Error("The plate is empty");
   const objects = pieces.map(({ item, k, ...spot }) => {
     const [ox, oy] = plateOrigin(spot.plate, plates, bed);

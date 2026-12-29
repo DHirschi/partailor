@@ -60,6 +60,6 @@ describe("print plate", () => {
     expect(layout.plates).toBe(3);
     const second = platePositions(layout, 1);
     expect(second.length).toBe(cube(150).length);
-    expect(Math.min(...second.filter((_, i) => i % 3 === 0))).toBe(8);
+    expect(Math.min(...second.filter((_, i) => i % 3 === 0))).toBe(53);
   });
 });

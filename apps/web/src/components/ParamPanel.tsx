@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { foldKey, readFolded, writeFolded } from "../folds";
 import { Icon } from "./Icon";
 import { NumField } from "./NumField";
-import { plain } from "../num";
+import { plain, screwSize } from "../num";
 import { rangeFill } from "./rangeFill";
 import { StepButtons } from "./StepButtons";
 
@@ -121,7 +121,7 @@ function ParamField({ param, value, onChange, tr }: { param: Param; value: ScadV
             }}
           >
             {param.options.map((o) => (
-              <option key={String(o.value)} value={String(o.value)}>{tr[o.label] ?? o.label}</option>
+              <option key={String(o.value)} value={String(o.value)}>{tr[o.label] ?? screwSize(o.label)}</option>
             ))}
           </select>
         </div>

@@ -88,6 +88,14 @@ const CATALOG: Record<string, { volume: [number, number, number]; speed: Printer
   "Voron 0.2": { volume: [120, 120, 120], speed: "fast" },
 };
 
+/**
+ * Width and depth (mm) of the front-left corner a printer cannot use: there the head of these models pushes its
+ * filament cutter. As `bed_exclude_area` in Bambu Studio's printer profiles (December 2026).
+ */
+export function blockedCorner(printer: string): readonly [number, number] | undefined {
+  return ["Bambu Lab P1S", "Bambu Lab P1P", "Bambu Lab X1 Carbon", "Bambu Lab X1E"].includes(printer) ? [18, 28] : undefined;
+}
+
 /** Every printer in the picker, in picker order. */
 export const PRINTER_SPECS: PrinterSpec[] = PRINTERS.map((name) => ({ name, ...CATALOG[name]! }));
 

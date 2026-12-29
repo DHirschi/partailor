@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrange, estimatePrintTime, InputError, isUndescribed, listedSizes, normalizePrinter, oversize, plateOrigin, PRINTERS, PRINTER_SPECS, printerSpec, SPEED_FACTOR } from "../src/index.js";
+import { arrange, blockedCorner, estimatePrintTime, InputError, isUndescribed, listedSizes, normalizePrinter, oversize, plateOrigin, PRINTERS, PRINTER_SPECS, printerSpec, SPEED_FACTOR } from "../src/index.js";
 
 describe("printers", () => {
   it("knows the build volume of every printer in the picker", () => {
@@ -11,6 +11,11 @@ describe("printers", () => {
     expect(printerSpec("Bambu Lab P2S").volume).toEqual([256, 256, 256]);
     expect(printerSpec("Bambu Lab A1 mini").volume).toEqual([180, 180, 180]);
     expect(printerSpec("Prusa MK4S")).toMatchObject({ volume: [250, 210, 220], speed: "normal" });
+  });
+
+  it("knows the printers that cut the filament in the front-left corner", () => {
+    for (const n of ["P1S", "P1P", "X1 Carbon", "X1E"]) expect(blockedCorner(`Bambu Lab ${n}`)).toEqual([18, 28]);
+    for (const n of ["Bambu Lab P2S", "Bambu Lab A1", "Prusa MK4S", "Mein Drucker"]) expect(blockedCorner(n)).toBeUndefined();
   });
 
   it("prefers the user's own sizes and falls back to the default", () => {
@@ -55,7 +60,7 @@ describe("printers", () => {
     // Prusa MK4S: 250 × 210 mm. Two 110 × 90 pieces go side by side, the next row starts above them.
     const placed = arrange([[110, 90], [110, 90], [110, 90], [110, 90], [110, 90]], [250, 210]);
     expect(placed.map((p) => p.plate)).toEqual([0, 0, 0, 0, 1]);
-    expect(placed[2]).toMatchObject({ x: 8, y: 104 });
+    expect(placed[2]).toMatchObject({ x: 12, y: 108 });
     expect(plateOrigin(1, 2, [250, 210])).toEqual([300, 0]);
     expect(plateOrigin(2, 3, [250, 210])).toEqual([0, -252]);
   });
