@@ -19,6 +19,23 @@ export type ChangeItem = string | { text: string; article: string };
 
 export const CHANGES: Change[] = [
   {
+    id: "2026-12-29",
+    en: [
+      { text: "Errors in the code now say in plain words what is wrong, such as a missing semicolon or a variable that does not exist.", article: "code" },
+      { text: "Calibrating on the phone: the headings sit right above their circles.", article: "calibrate" },
+      "Partailor Server: a new password needs at least 10 characters. Yours keeps working, even if it is shorter.",
+      { text: "AI assistants find a matching template with much less text, which leaves more room in the chat.", article: "assistants" },
+      "The privacy policy of Partailor Online now also covers shared links, problem reports and Ko-fi.",
+    ],
+    de: [
+      { text: "Fehler im Code sagen jetzt auf Deutsch, was nicht stimmt, zum Beispiel ein fehlendes Semikolon oder eine Variable, die es nicht gibt.", article: "code" },
+      { text: "Kalibrieren am Handy: Die Überschriften stehen genau über ihren Kreisen.", article: "calibrate" },
+      "Partailor Server: Ein neues Passwort braucht mindestens 10 Zeichen. Deins gilt weiter, auch wenn es kürzer ist.",
+      { text: "KI-Assistenten finden eine passende Vorlage mit viel weniger Text, das lässt mehr Platz im Chat.", article: "assistants" },
+      "Die Datenschutzerklärung von Partailor Online nennt jetzt auch geteilte Links, gemeldete Probleme und Ko-fi.",
+    ],
+  },
+  {
     id: "2026-12-27-4",
     en: [
       { text: "Home Assistant: the new Partailor card shows your last print on the dashboard and asks how it fitted. You install it through HACS.", article: "ha-dashboard" },

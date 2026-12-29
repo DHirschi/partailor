@@ -105,7 +105,7 @@ function capGeometry(shapes: Shape2[], axis: Axis, c: number): THREE.BufferGeome
   const [ua, va] = planeAxes(axis);
   const threeShapes = shapes.map((s) => {
     const shape = new THREE.Shape(s.outer.map(([u, v]) => new THREE.Vector2(u, v)));
-    shape.holes = s.holes.map((h) => new THREE.Path(h.map(([u, v]) => new THREE.Vector2(u, v))));
+    shape.holes.push(...s.holes.map((h) => new THREE.Path(h.map(([u, v]) => new THREE.Vector2(u, v)))));
     return shape;
   });
   const flat = new THREE.ShapeGeometry(threeShapes);

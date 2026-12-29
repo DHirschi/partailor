@@ -83,7 +83,7 @@ describe("server", () => {
 
   it("refuses changing requests from other pages", async () => {
     writeSettings({});
-    const body = { password: "secret1" };
+    const body = { password: "geheim-12345" };
     const foreign = await app.inject({ method: "PUT", url: "/api/auth/password", headers: { host, "sec-fetch-site": "cross-site" }, payload: body });
     expect(foreign.statusCode).toBe(403);
     expect(foreign.json()).toEqual({ error: "cross_site_request" });

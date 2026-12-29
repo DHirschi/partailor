@@ -73,6 +73,7 @@ import { usePrinterSpec } from "./printers";
 import { adoptLegacyWatts, useCosts } from "./costs";
 import { compareScadLibs, saveScadLib, usedScadLibs, useScadLibsRevision } from "./scadLibs";
 import { isPhone } from "./phone";
+import { explain } from "./editor/explain";
 import { problemsOf } from "./editor/problems";
 import { CodeEditor, type CodeEditorHandle } from "./components/CodeEditor";
 import { DesignChat } from "./components/DesignChat";
@@ -790,6 +791,7 @@ export function App() {
   };
   const errors = rendered?.result.errors.length ?? 0;
   const problems = useMemo(() => problemsOf(rendered?.result.errors ?? [], rendered?.result.warnings ?? [], rendered?.code ?? ""), [rendered]);
+  const explained = useMemo(() => problems.map((p) => ({ ...p, text: explain(p.text, t) })), [problems, t]);
   const editorRef = useRef<CodeEditorHandle>(null);
   /** Line to show in the code editor once it is there. */
   const [goToLine, setGoToLine] = useState<{ line: number }>();
@@ -1325,7 +1327,7 @@ export function App() {
                 value={editCode.code}
                 partKey={viewKey}
                 onChange={(c) => setCode(joinMesh(c, editCode.mesh))}
-                problems={rendered?.code === code ? problems : undefined}
+                problems={rendered?.code === code ? explained : undefined}
                 goTo={goToLine}
                 onWent={() => setGoToLine(undefined)}
               />

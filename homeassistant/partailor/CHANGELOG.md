@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026.12.60
+
+- **Errors in plain words:** the console and the code editor say what is wrong, such as a missing semicolon or an unknown
+  variable, in English and German. OpenSCAD's own message stays in the tooltip.
+- **Fixed:** the headings of the calibration table sit above their circles on the iPhone.
+- A new password needs at least 10 characters. Existing ones keep working, also shorter ones.
+- **AI assistants (MCP):** the list of templates is much shorter; the details come for the one that fits.
+
 ## 2026.12.59
 
 - **Dashboard card:** the [Partailor card](https://github.com/DHirschi/partailor-card) for Home Assistant shows the last
